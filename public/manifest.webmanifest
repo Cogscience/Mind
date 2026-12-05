@@ -1,0 +1,19 @@
+{
+  "name": "Mind · 科研工作台",
+  "short_name": "Mind",
+  "description": "任务管理、专注计时、提醒通知、周总结、学习计划、笔记本与网站资源",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f7f9fc",
+  "theme_color": "#1a2540",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

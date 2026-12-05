@@ -1,0 +1,86 @@
+import { CheckCircle2, Circle, Copy } from 'lucide-react'
+import type { Project, Task } from '../../types'
+import { cn, resolveProjectColor, withAlpha } from '../../lib/utils'
+import { useWorkspaceStore } from '../../store/workspace'
+
+/**
+ * 周视图里的任务块：整块用所属项目的颜色上色（左侧一条深色边做强调），
+ * 没有归属项目时用中性灰蓝。
+ */
+export function WeekTaskBlock({
+  task,
+  project,
+  onOpen,
+  onCopy,
+}: {
+  task: Task
+  project?: Project
+  onOpen: (task: Task) => void
+  onCopy: (task: Task) => void
+}) {
+  const toggleTaskDone = useWorkspaceStore((s) => s.toggleTaskDone)
+  const tone = resolveProjectColor(project?.color ?? 'slate')
+  const done = task.status === 'done'
+  const skipped = task.status === 'skipped'
+
+  return (
+    <div
+      draggable
+      data-task-id={task.id}
+      onDragStart={(event) => {
+        event.dataTransfer.setData('text/plain', task.id)
+        event.dataTransfer.effectAllowed = 'move'
+      }}
+      onClick={(event) => {
+        event.stopPropagation()
+        onOpen(task)
+      }}
+      title={task.title}
+      className={cn(
+        'group/task cursor-grab rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
+        (done || skipped) && 'opacity-70',
+      )}
+      style={{
+        background: withAlpha(tone.hex, '2e'),
+        borderLeft: `3px solid ${tone.hex}`,
+      }}
+    >
+      <div className="flex items-start gap-1.5">
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            toggleTaskDone(task.id)
+          }}
+          title={done ? '取消完成' : '完成任务'}
+          className="mt-[1px] shrink-0 text-navy-500/70 hover:text-accent-600"
+        >
+          {done ? <CheckCircle2 size={13} /> : <Circle size={13} />}
+        </button>
+        <span
+          className={cn(
+            'min-w-0 flex-1 text-[12px] font-semibold leading-snug text-navy-800 dark:text-ink-100',
+            done && 'line-through',
+          )}
+        >
+          {task.title}
+        </span>
+      </div>
+      <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-500/90 dark:text-ink-300/90">
+        {project ? <span className="truncate">{project.code || project.name}</span> : null}
+        <button
+          type="button"
+          title="复制任务"
+          onClick={(event) => {
+            event.stopPropagation()
+            onCopy(task)
+          }}
+          className="ml-auto shrink-0 rounded p-0.5 text-navy-400/70 hover:bg-white/70 hover:text-navy-700 dark:hover:bg-ink-800 dark:hover:text-ink-100"
+        >
+          <Copy size={11} />
+        </button>
+      </div>
+    </div>
+  )
+}
+

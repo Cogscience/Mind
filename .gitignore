@@ -1,0 +1,14 @@
+node_modules/
+dist/
+desktop/app/
+desktop/.sdk/
+release/
+backups/
+shots/
+*.log
+dev-server.log
+dev-server.err.log
+tools/.store-check.mjs
+.edge-headless/
+.DS_Store
+*.exe
