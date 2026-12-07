@@ -44,7 +44,7 @@ export function MobileTopBar() {
   return (
     <header className="sticky top-0 z-30 flex items-center justify-between border-b border-navy-100/80 bg-white/90 px-3.5 py-2.5 backdrop-blur-md dark:border-ink-800 dark:bg-ink-950/90 lg:hidden">
       <div className="flex items-baseline gap-2">
-        <span className="brand-mark bg-gradient-to-r from-violet-500 via-accent-500 to-gold-400 bg-clip-text text-[20px] font-black leading-none tracking-tight text-transparent">
+        <span className="brand-mark text-[20px] font-black leading-none tracking-tight">
           Mind
         </span>
         <span className="text-[11.5px] font-medium text-navy-400 dark:text-ink-400">{formatDateCN(todayISO())}</span>

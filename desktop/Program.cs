@@ -567,7 +567,6 @@ namespace MindDesktop
             WindowState = FormWindowState.Maximized;
             Activate();
             BringToFront();
-            ApplyNewBrandColor();
         }
 
         private void ExitApplication()
@@ -708,12 +707,6 @@ namespace MindDesktop
             core.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs args)
             {
                 HandleWebMessage(args.TryGetWebMessageAsString());
-            };
-
-            core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs args)
-            {
-                if (args.IsSuccess)
-                    ApplyBrandColor();
             };
 
             webView.Source = new Uri("https://" + AppHost + "/index.html");

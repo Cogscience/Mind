@@ -47,8 +47,8 @@ export function Sidebar() {
     <aside className="sticky top-0 hidden h-screen w-[286px] shrink-0 px-3 py-4 lg:block">
       <div className="sidebar-shell flex h-full flex-col gap-4 overflow-y-auto p-4">
       <div className="px-1 pb-1 pt-2 text-center">
-        <h1 className="brand-mark bg-gradient-to-r from-violet-500 via-accent-500 to-gold-400 bg-clip-text text-center text-[28px] font-black leading-tight tracking-tight text-transparent">
-          Mind
+        <h1 className="text-center text-[28px] font-black leading-tight tracking-tight">
+          <span className="brand-mark">Mind</span>
         </h1>
       </div>
 

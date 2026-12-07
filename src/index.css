@@ -387,9 +387,36 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
   }
 
+  .brand-mark {
+    display: inline-block;
+    background-image: linear-gradient(
+      90deg,
+      #8b5cf6 0%,
+      #6366f1 16%,
+      #3b82f6 32%,
+      #06b6d4 48%,
+      #10b981 64%,
+      #eab308 80%,
+      #f97316 93%,
+      #ef4444 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
   html.dark .brand-mark {
-    background-image: linear-gradient(90deg, #f5f6f8 5%, #a9c5ef 58%, #80b5ad 100%);
-    filter: saturate(0.78);
+    background-image: linear-gradient(
+      90deg,
+      #a78bfa 0%,
+      #818cf8 16%,
+      #60a5fa 32%,
+      #22d3ee 48%,
+      #34d399 64%,
+      #facc15 80%,
+      #fb923c 93%,
+      #f87171 100%
+    );
   }
 
   html.dark .nav-link {
