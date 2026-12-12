@@ -1,11 +1,11 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { Priority, RepeatFrequency, SlotId, Task, TaskDraft, TaskStatus } from '../../types'
 import { SLOT_LABEL, SLOT_ORDER, WEEKDAY_CN, todayISO } from '../../lib/date'
-import { STATUS_LABEL, uid } from '../../lib/utils'
+import { STATUS_LABEL } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
 import { ConfirmDialog, Modal } from '../ui/Modal'
-import { Button, IconButton, Chip } from '../ui'
+import { Button, Chip } from '../ui'
 import { Field, Select, TextArea, TextInput } from '../ui/form'
 import { RepeatDatePicker } from './RepeatDatePicker'
 
@@ -46,8 +46,6 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
   const updateTask = useWorkspaceStore((s) => s.updateTask)
   const deleteTask = useWorkspaceStore((s) => s.deleteTask)
   const [form, setForm] = useState(EMPTY_FORM)
-  const [subtasks, setSubtasks] = useState<Task['subtasks']>([])
-  const [newSubtask, setNewSubtask] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   useEffect(() => {
@@ -74,7 +72,6 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
         linkedRefs: task.linkedRefs.join(', '),
         learningItemId: task.learningItemId ?? '',
       })
-      setSubtasks(task.subtasks)
       return
     }
     setForm({
@@ -89,7 +86,6 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       priority: defaults?.priority ?? 'medium',
       estimatedMinutes: defaults?.estimatedMinutes ?? 0,
     })
-    setSubtasks(defaults?.subtasks ?? [])
   }, [open, task, defaults])
 
   const activeProjects = useMemo(() => projects.filter((p) => p.status !== 'archived'), [projects])
@@ -134,7 +130,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       endTime: form.endTime || null,
       estimatedMinutes: Number(form.estimatedMinutes) || 0,
       actualMinutes: Number(form.actualMinutes) || 0,
-      subtasks,
+      subtasks: task?.subtasks ?? defaults?.subtasks ?? [],
       linkedRefs: form.linkedRefs
         .split(',')
         .map((v) => v.trim())
@@ -156,7 +152,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       <Modal
         open={open}
         title={task ? '编辑任务' : '新建任务'}
-        subtitle="任务可归属于项目、精确到时段，并支持重复与子任务"
+        subtitle="任务可归属于项目、精确到时段，并支持重复"
         onClose={onClose}
         width="max-w-3xl"
         footer={
@@ -364,52 +360,6 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </div>
         ) : null}
 
-        <div className="col-span-2">
-          <span className="field-label">子任务</span>
-          <div className="space-y-1.5">
-            {subtasks.map((st) => (
-              <div key={st.id} className="flex items-center gap-2 rounded-xl border border-navy-100 px-3 py-1.5 dark:border-ink-800">
-                <input
-                  type="checkbox"
-                  checked={st.done}
-                  onChange={() => setSubtasks((list) => list.map((x) => (x.id === st.id ? { ...x, done: !x.done } : x)))}
-                  className="h-3.5 w-3.5 accent-navy-700"
-                />
-                <input
-                  value={st.title}
-                  onChange={(e) => setSubtasks((list) => list.map((x) => (x.id === st.id ? { ...x, title: e.target.value } : x)))}
-                  className="flex-1 bg-transparent text-[13px] text-navy-700 outline-none dark:text-ink-100"
-                />
-                <IconButton title="删除子任务" onClick={() => setSubtasks((list) => list.filter((x) => x.id !== st.id))}>
-                  <Trash2 size={13} />
-                </IconButton>
-              </div>
-            ))}
-            <div className="flex items-center gap-2">
-              <TextInput
-                value={newSubtask}
-                placeholder="添加子任务后回车"
-                onChange={(e) => setNewSubtask(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && newSubtask.trim()) {
-                    setSubtasks((list) => [...list, { id: uid('st'), title: newSubtask.trim(), done: false }])
-                    setNewSubtask('')
-                  }
-                }}
-              />
-              <Button
-                onClick={() => {
-                  if (!newSubtask.trim()) return
-                  setSubtasks((list) => [...list, { id: uid('st'), title: newSubtask.trim(), done: false }])
-                  setNewSubtask('')
-                }}
-              >
-                <Plus size={13} />
-                添加
-              </Button>
-            </div>
-          </div>
-        </div>
       </div>
       </Modal>
 
