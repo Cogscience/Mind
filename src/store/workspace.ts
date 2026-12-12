@@ -13,6 +13,7 @@ import type {
   PomodoroRuntime,
   PomodoroSession,
   Project,
+  ProjectStage,
   Reminder,
   ReminderDraft,
   SessionStatus,
@@ -60,6 +61,7 @@ function snapshot(state: WorkspaceState, includeNoteBodies = false): Persisted {
   return clone({
     settings: state.settings,
     projects: state.projects,
+    projectStages: state.projectStages,
     tasks: state.tasks,
     sessions: state.sessions,
     checkIns: state.checkIns,
@@ -125,9 +127,21 @@ export interface WorkspaceState extends WorkspaceData {
   updateSettings: (patch: Partial<UserSettings>) => void
   toggleTheme: () => void
 
-  // 项目
+  // 项目与项目进展
   upsertProject: (input: Partial<Project> & { name: string }) => string
   deleteProject: (id: string) => void
+  createProjectStage: (input: {
+    projectId: string
+    title: string
+    startDate: string
+    endDate: string
+    description?: string
+  }) => string
+  updateProjectStage: (
+    id: string,
+    patch: Partial<Pick<ProjectStage, 'title' | 'startDate' | 'endDate' | 'description' | 'order'>>,
+  ) => void
+  deleteProjectStage: (id: string) => void
 
   // 任务
   createTask: (draft: TaskDraft) => string
@@ -265,6 +279,7 @@ function normalizePersisted(persisted: unknown): WorkspaceData {
   return {
     settings,
     projects: p.projects ?? [],
+    projectStages: Array.isArray(p.projectStages) ? p.projectStages : [],
     tasks: p.tasks ?? [],
     sessions: p.sessions ?? {},
     checkIns: p.checkIns ?? {},
@@ -391,11 +406,55 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set((s) =>
           mutate(s, '删除项目', {
             projects: s.projects.filter((p) => p.id !== id),
-            tasks: s.tasks.map((t) => (t.projectId === id ? { ...t, projectId: null } : t)),
+            projectStages: s.projectStages.filter((stage) => stage.projectId !== id),
+            tasks: s.tasks.map((t) => (t.projectId === id ? { ...t, projectId: null, stageId: null } : t)),
             reminders: s.reminders.map((r) => (r.projectId === id ? { ...r, projectId: null } : r)),
           }),
         )
         toast('项目已删除，关联任务已移出该项目', 'warning')
+      },
+
+      createProjectStage: (input) => {
+        const id = uid('stage')
+        const now = nowISO()
+        set((s) => {
+          const existingCount = s.projectStages.filter((st) => st.projectId === input.projectId).length
+          const stage: ProjectStage = {
+            id,
+            projectId: input.projectId,
+            title: input.title.trim() || '未命名进展',
+            startDate: input.startDate,
+            endDate: input.endDate,
+            description: input.description?.trim() ?? '',
+            order: existingCount,
+            createdAt: now,
+            updatedAt: now,
+          }
+          return mutate(s, '新建项目进展', { projectStages: [...s.projectStages, stage] })
+        })
+        toast('项目进展已创建', 'success')
+        return id
+      },
+
+      updateProjectStage: (id, patch) => {
+        set((s) =>
+          mutate(s, '更新项目进展', {
+            projectStages: s.projectStages.map((stage) =>
+              stage.id === id ? { ...stage, ...patch, updatedAt: nowISO() } : stage,
+            ),
+          }),
+        )
+        toast('项目进展已更新', 'success')
+      },
+
+      deleteProjectStage: (id) => {
+        set((s) =>
+          mutate(s, '删除项目进展', {
+            projectStages: s.projectStages.filter((stage) => stage.id !== id),
+            tasks: s.tasks.map((t) => (t.stageId === id ? { ...t, stageId: null } : t)),
+          }),
+        )
+        toast('项目进展已删除，关联任务保留在项目下', 'warning')
       },
 
       /* ---------------- 任务 ---------------- */
@@ -411,6 +470,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             title: draft.title.trim() || '未命名任务',
             description: draft.description ?? '',
             projectId: draft.projectId ?? null,
+            stageId: draft.stageId ?? null,
             priority: draft.priority ?? 'medium',
             status: draft.status ?? 'todo',
             dueDate: draft.dueDate ?? null,
@@ -1344,6 +1404,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           mutate(s, '导入数据', {
             settings: { ...s.settings, ...data.settings, updatedAt: nowISO() },
             projects: data.projects ?? [],
+            projectStages: data.projectStages ?? [],
             tasks: data.tasks ?? [],
             sessions: data.sessions ?? {},
             checkIns: data.checkIns ?? {},
@@ -1413,6 +1474,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set((s) =>
           mutate(s, '清空本地数据', {
             projects: [],
+            projectStages: [],
             tasks: [],
             sessions: {},
             checkIns: {},

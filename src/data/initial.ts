@@ -52,6 +52,7 @@ export function createInitialData(): WorkspaceData {
         updatedAt: now,
       },
     ],
+    projectStages: [],
     tasks: [
       {
         id: 'task_lit_review',

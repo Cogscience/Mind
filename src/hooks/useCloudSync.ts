@@ -35,6 +35,7 @@ export function useCloudSync() {
       const dataChanged =
         state.settings !== prev.settings ||
         state.projects !== prev.projects ||
+        state.projectStages !== prev.projectStages ||
         state.tasks !== prev.tasks ||
         state.sessions !== prev.sessions ||
         state.checkIns !== prev.checkIns ||

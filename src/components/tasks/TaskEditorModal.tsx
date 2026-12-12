@@ -20,6 +20,7 @@ const EMPTY_FORM = {
   title: '',
   description: '',
   projectId: '',
+  stageId: '',
   priority: 'medium' as Priority,
   status: 'todo' as TaskStatus,
   dueDate: '',
@@ -39,6 +40,7 @@ const EMPTY_FORM = {
 
 export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
   const projects = useWorkspaceStore((s) => s.projects)
+  const projectStages = useWorkspaceStore((s) => s.projectStages)
   const learningItems = useWorkspaceStore((s) => s.learningItems)
   const createTask = useWorkspaceStore((s) => s.createTask)
   const updateTask = useWorkspaceStore((s) => s.updateTask)
@@ -55,6 +57,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
         title: task.title,
         description: task.description,
         projectId: task.projectId ?? '',
+        stageId: task.stageId ?? '',
         priority: task.priority,
         status: task.status,
         dueDate: task.dueDate ?? '',
@@ -79,6 +82,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       scheduledDate: defaults?.scheduledDate ?? todayISO(),
       slot: defaults?.slot ?? 'morning',
       projectId: defaults?.projectId ?? '',
+      stageId: defaults?.stageId ?? '',
       dueDate: defaults?.dueDate ?? '',
       startTime: defaults?.startTime ?? '',
       endTime: defaults?.endTime ?? '',
@@ -89,6 +93,13 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
   }, [open, task, defaults])
 
   const activeProjects = useMemo(() => projects.filter((p) => p.status !== 'archived'), [projects])
+  const availableStages = useMemo(
+    () =>
+      projectStages
+        .filter((st) => st.projectId === form.projectId)
+        .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.order - b.order),
+    [projectStages, form.projectId],
+  )
 
   // 结束日期不能早于开始日期；选了「指定日期」时至少要选一天
   const invalidRange = Boolean(form.scheduledDate && form.dueDate && form.dueDate < form.scheduledDate)
@@ -112,6 +123,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       title: form.title.trim(),
       description: form.description,
       projectId: form.projectId || null,
+      stageId: form.projectId && form.stageId ? form.stageId : null,
       priority: form.priority,
       status: form.status,
       dueDate: form.dueDate || null,
@@ -180,12 +192,32 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
         </Field>
 
         <Field label="所属项目">
-          <Select value={form.projectId} onChange={(e) => setForm((f) => ({ ...f, projectId: e.target.value }))}>
+          <Select
+            value={form.projectId}
+            onChange={(e) => setForm((f) => ({ ...f, projectId: e.target.value, stageId: '' }))}
+          >
             <option value="">未归属项目</option>
             {activeProjects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
                 {p.code ? `（${p.code}）` : ''}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        <Field label="所属项目进展">
+          <Select
+            value={form.stageId}
+            disabled={!form.projectId || availableStages.length === 0}
+            onChange={(e) => setForm((f) => ({ ...f, stageId: e.target.value }))}
+          >
+            <option value="">
+              {!form.projectId ? '请先选择项目' : availableStages.length === 0 ? '该项目暂无进展阶段' : '不归属具体进展'}
+            </option>
+            {availableStages.map((stage) => (
+              <option key={stage.id} value={stage.id}>
+                {stage.title}（{stage.startDate} ~ {stage.endDate}）
               </option>
             ))}
           </Select>

@@ -17,6 +17,7 @@ export const PROJECT_STATUS_LABEL: Record<Project['status'], string> = {
 export function ProjectCard({
   project,
   tasks,
+  stageCount = 0,
   onOpenDetail,
   onEditProject,
   onCreateTask,
@@ -24,6 +25,7 @@ export function ProjectCard({
   /** null 表示「未归属项目」那一组 */
   project: Project | null
   tasks: Task[]
+  stageCount?: number
   onOpenDetail: () => void
   onEditProject?: (project: Project) => void
   onCreateTask: (projectId: string | null) => void
@@ -124,6 +126,7 @@ export function ProjectCard({
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
               待开始 {breakdown.todo}
             </span>
+            {stageCount > 0 ? <span className="text-navy-500 dark:text-ink-300">{stageCount} 个进展</span> : null}
             {weekCompleted > 0 ? <span className="font-mono text-accent-600 dark:text-accent-300">本周 +{weekCompleted}</span> : null}
           </div>
         </div>

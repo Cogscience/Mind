@@ -184,6 +184,7 @@ function collectWorkspaceForCloud(): { payload: WorkspaceData; noteBodies: Array
   const payload: WorkspaceData = {
     settings: s.settings,
     projects: s.projects,
+    projectStages: s.projectStages,
     tasks: s.tasks,
     sessions: s.sessions,
     checkIns: s.checkIns,

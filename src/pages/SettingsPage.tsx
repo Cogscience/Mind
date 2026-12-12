@@ -21,6 +21,7 @@ export function SettingsPage() {
   const importData = useWorkspaceStore((s) => s.importData)
   const tasks = useWorkspaceStore((s) => s.tasks)
   const projects = useWorkspaceStore((s) => s.projects)
+  const projectStages = useWorkspaceStore((s) => s.projectStages)
   const sessions = useWorkspaceStore((s) => s.sessions)
   const checkIns = useWorkspaceStore((s) => s.checkIns)
   const plans = useWorkspaceStore((s) => s.plans)
@@ -42,6 +43,7 @@ export function SettingsPage() {
   const collect = (): WorkspaceData => ({
     settings,
     projects,
+    projectStages,
     tasks,
     sessions,
     checkIns,

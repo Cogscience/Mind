@@ -100,6 +100,8 @@ export interface Task {
   title: string
   description: string
   projectId: string | null
+  /** 所属项目进展 id（可选，属于某个项目下的阶段/子模块） */
+  stageId?: string | null
   priority: Priority
   status: TaskStatus
   /** 截止日期 YYYY-MM-DD */
@@ -174,6 +176,21 @@ export interface Project {
   status: ProjectStatus
   deadline: string | null
   tags: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+/** 项目进展（项目下的阶段/子模块，可设定起止日期，下面挂具体任务） */
+export interface ProjectStage {
+  id: string
+  projectId: string
+  title: string
+  /** 开始日期 YYYY-MM-DD */
+  startDate: string
+  /** 结束日期 YYYY-MM-DD */
+  endDate: string
+  description: string
+  order: number
   createdAt: string
   updatedAt: string
 }
@@ -358,6 +375,8 @@ export interface PlanGoal {
 export interface WorkspaceData {
   settings: UserSettings
   projects: Project[]
+  /** 项目进展（阶段/子项目，带起止日期） */
+  projectStages: ProjectStage[]
   tasks: Task[]
   /** key = `${date}::${slot}` */
   sessions: Record<string, TaskSession>
@@ -384,6 +403,7 @@ export interface TaskDraft {
   title: string
   description?: string
   projectId?: string | null
+  stageId?: string | null
   priority?: Priority
   status?: TaskStatus
   dueDate?: string | null
