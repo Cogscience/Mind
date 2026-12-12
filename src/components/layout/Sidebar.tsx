@@ -25,7 +25,7 @@ import { cn } from '../../lib/utils'
 const NAV = [
   { to: '/', label: '总览首页', icon: LayoutDashboard },
   { to: '/study-plan', label: '学习计划', icon: CalendarRange },
-  { to: '/tasks', label: '任务管理', icon: ListChecks },
+  { to: '/tasks', label: '项目管理', icon: ListChecks },
   { to: '/notes', label: '笔记本', icon: NotebookPen },
   { to: '/resources', label: '网站资源', icon: BookMarked },
   { to: '/settings', label: '数据设置', icon: Settings2 },

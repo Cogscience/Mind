@@ -126,7 +126,7 @@ export function ProjectCard({
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
               待开始 {breakdown.todo}
             </span>
-            {stageCount > 0 ? <span className="text-navy-500 dark:text-ink-300">{stageCount} 个进展</span> : null}
+            {stageCount > 0 ? <span className="text-navy-500 dark:text-ink-300">{stageCount} 个子项目</span> : null}
             {weekCompleted > 0 ? <span className="font-mono text-accent-600 dark:text-accent-300">本周 +{weekCompleted}</span> : null}
           </div>
         </div>

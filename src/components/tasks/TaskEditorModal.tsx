@@ -206,14 +206,14 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </Select>
         </Field>
 
-        <Field label="所属项目进展">
+        <Field label="所属子项目">
           <Select
             value={form.stageId}
             disabled={!form.projectId || availableStages.length === 0}
             onChange={(e) => setForm((f) => ({ ...f, stageId: e.target.value }))}
           >
             <option value="">
-              {!form.projectId ? '请先选择项目' : availableStages.length === 0 ? '该项目暂无进展阶段' : '不归属具体进展'}
+              {!form.projectId ? '请先选择项目' : availableStages.length === 0 ? '该项目暂无子项目' : '不归属子项目'}
             </option>
             {availableStages.map((stage) => (
               <option key={stage.id} value={stage.id}>

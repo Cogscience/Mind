@@ -430,31 +430,31 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             createdAt: now,
             updatedAt: now,
           }
-          return mutate(s, '新建项目进展', { projectStages: [...s.projectStages, stage] })
+          return mutate(s, '新建子项目', { projectStages: [...s.projectStages, stage] })
         })
-        toast('项目进展已创建', 'success')
+        toast('子项目已创建', 'success')
         return id
       },
 
       updateProjectStage: (id, patch) => {
         set((s) =>
-          mutate(s, '更新项目进展', {
+          mutate(s, '更新子项目', {
             projectStages: s.projectStages.map((stage) =>
               stage.id === id ? { ...stage, ...patch, updatedAt: nowISO() } : stage,
             ),
           }),
         )
-        toast('项目进展已更新', 'success')
+        toast('子项目已更新', 'success')
       },
 
       deleteProjectStage: (id) => {
         set((s) =>
-          mutate(s, '删除项目进展', {
+          mutate(s, '删除子项目', {
             projectStages: s.projectStages.filter((stage) => stage.id !== id),
             tasks: s.tasks.map((t) => (t.stageId === id ? { ...t, stageId: null } : t)),
           }),
         )
-        toast('项目进展已删除，关联任务保留在项目下', 'warning')
+        toast('子项目已删除，关联任务保留在项目下', 'warning')
       },
 
       /* ---------------- 任务 ---------------- */

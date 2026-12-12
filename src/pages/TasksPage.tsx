@@ -200,7 +200,7 @@ export function TasksPage() {
   return (
     <>
       <PageHeader
-        title="任务管理"
+        title="项目管理"
         description={`共 ${projects.length} 个项目、${visibleTasks.length} 条任务`}
         actions={
           <>
@@ -271,7 +271,7 @@ export function TasksPage() {
               {detailGroup.project ? (
                 <Button onClick={() => openCreateStage(detailGroup.project!.id)}>
                   <Layers size={13} />
-                  新建项目进展
+                  新建子项目
                 </Button>
               ) : null}
               <Button variant="primary" onClick={() => openTask(null, { projectId: detailGroup.project?.id ?? null })}>
@@ -370,7 +370,7 @@ export function TasksPage() {
                   <div className="flex items-center gap-2">
                     <Layers size={15} className="text-accent-600 dark:text-accent-300" />
                     <h4 className="text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
-                      项目进展
+                      子项目
                       {detailGroup.stages.length > 0 ? (
                         <span className="ml-1.5 font-mono text-[12px] font-medium text-navy-400">
                           ({detailGroup.stages.length})
@@ -380,13 +380,13 @@ export function TasksPage() {
                   </div>
                   <Button size="xs" variant="soft" onClick={() => openCreateStage(detailGroup.project!.id)}>
                     <Plus size={12} />
-                    新建项目进展
+                    新建子项目
                   </Button>
                 </div>
 
                 {detailGroup.stages.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-navy-200 px-4 py-5 text-center text-[12px] text-navy-400 dark:border-ink-700">
-                    还没有划分项目进展阶段。可以按时间段拆分（例如「12月睡眠分期」「EEG 预处理」），再在每个进展下添加具体任务。
+                    还没有创建子项目。可以按阶段或模块拆分（例如「12月睡眠分期」「EEG 预处理」），再在每个子项目下添加具体任务。
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -411,7 +411,7 @@ export function TasksPage() {
                                 setCollapsedStages((prev) => ({ ...prev, [stage.id]: !prev[stage.id] }))
                               }
                               className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-navy-400 hover:bg-navy-100 hover:text-navy-700 dark:hover:bg-ink-800 dark:hover:text-ink-100"
-                              title={isCollapsed ? '展开该进展任务' : '收起该进展任务'}
+                              title={isCollapsed ? '展开子项目任务' : '收起子项目任务'}
                             >
                               <ChevronDown
                                 size={15}
@@ -462,10 +462,10 @@ export function TasksPage() {
                                 <Plus size={12} />
                                 添加任务
                               </Button>
-                              <IconButton title="编辑进展" onClick={() => openEditStage(stage)}>
+                              <IconButton title="编辑子项目" onClick={() => openEditStage(stage)}>
                                 <Pencil size={13} />
                               </IconButton>
-                              <IconButton title="删除进展" onClick={() => setPendingDeleteStage(stage)}>
+                              <IconButton title="删除子项目" onClick={() => setPendingDeleteStage(stage)}>
                                 <Trash2 size={13} />
                               </IconButton>
                             </div>
@@ -475,7 +475,7 @@ export function TasksPage() {
                             <div className="border-t border-navy-100/70 p-3 dark:border-ink-800/70">
                               {stageTasks.length === 0 ? (
                                 <p className="rounded-xl border border-dashed border-navy-100 py-4 text-center text-[11.5px] text-navy-400 dark:border-ink-800">
-                                  该进展下还没有任务，点右上角「添加任务」拆解具体步骤或被试
+                                  该子项目下还没有任务，点右上角「添加任务」拆解具体步骤或被试
                                 </p>
                               ) : (
                                 <div className="space-y-2">
@@ -504,14 +504,14 @@ export function TasksPage() {
               <div className="space-y-2">
                 {detailGroup.stages.length > 0 ? (
                   <h4 className="text-[12.5px] font-semibold text-navy-500 dark:text-ink-300">
-                    未归属具体进展的任务（{detailUnstagedTasks.length}）
+                    未归属子项目的任务（{detailUnstagedTasks.length}）
                   </h4>
                 ) : null}
 
                 {detailUnstagedTasks.length === 0 ? (
                   detailGroup.stages.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-navy-200 py-6 text-center text-[12px] text-navy-400 dark:border-ink-700">
-                      这个项目还没有任务，点击下方「新建任务」或先创建「项目进展」吧
+                      这个项目还没有任务，点击下方「新建任务」或先创建「子项目」吧
                     </p>
                   ) : null
                 ) : (
@@ -543,8 +543,8 @@ export function TasksPage() {
       {/* 新建 / 编辑项目进展弹窗 */}
       <Modal
         open={stageModalOpen}
-        title={editingStage ? '编辑项目进展' : '新建项目进展'}
-        subtitle="为阶段或子项目设定起止日期，随后可在其下方拆解具体任务"
+        title={editingStage ? '编辑子项目' : '新建子项目'}
+        subtitle="为子项目设定起止日期，随后可在其下方拆解具体任务"
         onClose={() => {
           setStageModalOpen(false)
           setEditingStage(null)
@@ -565,13 +565,13 @@ export function TasksPage() {
               onClick={submitStage}
               disabled={!stageForm.title.trim() || !stageForm.startDate || !stageForm.endDate || invalidStageRange}
             >
-              {editingStage ? '保存修改' : '创建进展'}
+              {editingStage ? '保存修改' : '创建子项目'}
             </Button>
           </>
         }
       >
         <div className="grid grid-cols-2 gap-4">
-          <Field label="进展名称" className="col-span-2">
+          <Field label="子项目名称" className="col-span-2">
             <TextInput
               autoFocus
               value={stageForm.title}
@@ -604,7 +604,7 @@ export function TasksPage() {
           {invalidStageRange ? (
             <p className="col-span-2 text-[12px] text-danger-500">结束日期不能早于开始日期</p>
           ) : null}
-          <Field label="阶段说明（可选）" className="col-span-2">
+          <Field label="子项目说明（可选）" className="col-span-2">
             <TextArea
               value={stageForm.description}
               placeholder="记录这个阶段的目标、数据范围或验收标准…"
@@ -641,8 +641,8 @@ export function TasksPage() {
 
       <ConfirmDialog
         open={Boolean(pendingDeleteStage)}
-        title="删除项目进展"
-        description={`确认删除进展「${pendingDeleteStage?.title ?? ''}」？该进展下的任务不会被删除，会保留在项目下。`}
+        title="删除子项目"
+        description={`确认删除子项目「${pendingDeleteStage?.title ?? ''}」？该子项目下的任务不会被删除，会保留在项目下。`}
         danger
         confirmText="删除"
         onCancel={() => setPendingDeleteStage(null)}
