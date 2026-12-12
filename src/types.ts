@@ -174,6 +174,9 @@ export interface Project {
   /** 颜色键，见 lib/utils.ts 的 PROJECT_COLORS */
   color: string
   status: ProjectStatus
+  /** 开始日期 YYYY-MM-DD（可选） */
+  startDate?: string | null
+  /** 结束 / 截止日期 YYYY-MM-DD（可选） */
   deadline: string | null
   tags: string[]
   createdAt: string

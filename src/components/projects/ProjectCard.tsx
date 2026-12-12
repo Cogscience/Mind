@@ -134,26 +134,20 @@ export function ProjectCard({
                         {project.code}
                       </Badge>
                     ) : null}
-                    {project ? (
-                      <Badge
-                        className={
-                          project.status === 'active'
-                            ? 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-100'
-                            : 'border-navy-100 bg-white text-navy-400 dark:border-ink-800 dark:bg-ink-900'
-                        }
-                      >
-                        {PROJECT_STATUS_LABEL[project.status]}
-                      </Badge>
-                    ) : null}
-                    {project?.deadline ? (
+                    {project && (project.startDate || project.deadline) ? (
                       <Badge
                         className={cn(
-                          'border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300',
+                          'border-navy-100 bg-white font-mono text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300',
                           overdueDeadline &&
                             'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200',
                         )}
                       >
-                        截止 {relativeDayLabel(project.deadline)}
+                        <CalendarRange size={11} />
+                        {project.startDate && project.deadline
+                          ? `${project.startDate} ~ ${project.deadline}`
+                          : project.startDate
+                            ? `始于 ${project.startDate}`
+                            : `截止 ${relativeDayLabel(project.deadline as string)}`}
                       </Badge>
                     ) : null}
                   </div>

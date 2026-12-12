@@ -1,28 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import type { Project, ProjectStatus } from '../../types'
+import type { Project } from '../../types'
 import { PROJECT_COLORS, cn, isHexColor } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
 import { ConfirmDialog, Modal } from '../ui/Modal'
 import { Button } from '../ui'
-import { Field, Select, TextArea, TextInput } from '../ui/form'
+import { Field, TextArea, TextInput } from '../ui/form'
 import { ProjectProgressRing } from './ProjectProgressRing'
 
 const COLOR_KEYS = Object.keys(PROJECT_COLORS)
-const STATUS_LABEL: Record<ProjectStatus, string> = {
-  active: '进行中',
-  paused: '已暂停',
-  archived: '已归档',
-}
 
 const EMPTY = {
   name: '',
   code: '',
   description: '',
   color: 'navy',
-  status: 'active' as ProjectStatus,
+  startDate: '',
   deadline: '',
-  tags: '',
 }
 
 /** 单个项目的新建 / 编辑 / 删除（项目视图里点项目卡片右上角的小铅笔） */
@@ -51,28 +45,27 @@ export function ProjectEditorModal({
             code: project.code,
             description: project.description,
             color: project.color,
-            status: project.status,
+            startDate: project.startDate ?? '',
             deadline: project.deadline ?? '',
-            tags: project.tags.join(', '),
           }
         : EMPTY,
     )
   }, [open, project])
 
+  const invalidRange = Boolean(draft.startDate && draft.deadline && draft.deadline < draft.startDate)
+
   const save = () => {
-    if (!draft.name.trim()) return
+    if (!draft.name.trim() || invalidRange) return
     upsertProject({
       id: project?.id,
       name: draft.name.trim(),
       code: draft.code.trim(),
       description: draft.description,
       color: draft.color,
-      status: draft.status,
+      status: project?.status ?? 'active',
+      startDate: draft.startDate || null,
       deadline: draft.deadline || null,
-      tags: draft.tags
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter(Boolean),
+      tags: project?.tags ?? [],
     })
     onClose()
   }
@@ -96,7 +89,7 @@ export function ProjectEditorModal({
               </Button>
             ) : null}
             <Button onClick={onClose}>取消</Button>
-            <Button variant="primary" onClick={save} disabled={!draft.name.trim()}>
+            <Button variant="primary" onClick={save} disabled={!draft.name.trim() || invalidRange}>
               {project ? '保存' : '创建项目'}
             </Button>
           </>
@@ -111,37 +104,33 @@ export function ProjectEditorModal({
               onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
             />
           </Field>
-          <Field label="简称 / 代码">
+          <Field label="简称 / 代码" className="col-span-2">
             <TextInput
               value={draft.code}
               placeholder="EEG-MS"
               onChange={(e) => setDraft((d) => ({ ...d, code: e.target.value }))}
             />
           </Field>
-          <Field label="状态">
-            <Select
-              value={draft.status}
-              onChange={(e) => setDraft((d) => ({ ...d, status: e.target.value as ProjectStatus }))}
-            >
-              {(Object.keys(STATUS_LABEL) as ProjectStatus[]).map((status) => (
-                <option key={status} value={status}>
-                  {STATUS_LABEL[status]}
-                </option>
-              ))}
-            </Select>
+          <Field label="开始日期">
+            <TextInput
+              type="date"
+              value={draft.startDate}
+              onChange={(e) => {
+                const start = e.target.value
+                setDraft((d) => ({
+                  ...d,
+                  startDate: start,
+                  deadline: d.deadline && d.deadline < start ? start : d.deadline,
+                }))
+              }}
+            />
           </Field>
-          <Field label="截止日期">
+          <Field label="结束日期" hint={invalidRange ? '结束日期不能早于开始日期' : undefined}>
             <TextInput
               type="date"
               value={draft.deadline}
+              min={draft.startDate || undefined}
               onChange={(e) => setDraft((d) => ({ ...d, deadline: e.target.value }))}
-            />
-          </Field>
-          <Field label="标签（逗号分隔）">
-            <TextInput
-              value={draft.tags}
-              placeholder="EEG, 微状态"
-              onChange={(e) => setDraft((d) => ({ ...d, tags: e.target.value }))}
             />
           </Field>
           <Field label="颜色（进度环、进度条、任务标记都会用这个色）" className="col-span-2">
