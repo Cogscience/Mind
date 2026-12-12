@@ -332,8 +332,7 @@ export function TasksPage() {
                   openTask(null, {
                     projectId: detailView.project?.id ?? null,
                     stageId: detailView.stage?.id ?? null,
-                    scheduledDate: detailView.stage?.startDate ?? today,
-                    dueDate: detailView.stage?.endDate ?? null,
+                    scheduledDate: today,
                   })
                 }
               >
@@ -393,7 +392,7 @@ export function TasksPage() {
                   <span />
                   <span>任务</span>
                   <span>状态</span>
-                  <span>截止</span>
+                  <span>日期</span>
                   <span>备注</span>
                   <span className="text-right">操作</span>
                 </div>

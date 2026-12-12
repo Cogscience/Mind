@@ -24,7 +24,8 @@ export function ProjectTaskRow({
   const done = task.status === 'done'
   const doneSubtasks = task.subtasks.filter((s) => s.done).length
   const repeatText = describeRepeat(task)
-  const overdue = Boolean(task.dueDate) && !done && diffDays(task.dueDate as string, todayISO()) < 0
+  const taskDate = task.scheduledDate ?? task.dueDate
+  const overdue = Boolean(taskDate) && !done && diffDays(taskDate as string, todayISO()) < 0
 
   return (
     <div className="rounded-xl border border-navy-100 bg-white transition-colors hover:border-navy-200 dark:border-ink-800 dark:bg-ink-950 dark:hover:border-ink-700">
@@ -60,7 +61,7 @@ export function ProjectTaskRow({
             ) : null}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-navy-400 xl:hidden">
-            {task.dueDate ? <span className={overdue ? 'font-semibold text-danger-500' : ''}>截止 {relativeDayLabel(task.dueDate)}</span> : null}
+            {taskDate ? <span className={overdue ? 'font-semibold text-danger-500' : ''}>{relativeDayLabel(taskDate)}</span> : null}
           </div>
         </div>
 
@@ -69,7 +70,7 @@ export function ProjectTaskRow({
         </div>
 
         <span className={cn('hidden text-[11.5px] text-navy-500 dark:text-ink-300 xl:block', overdue && 'font-semibold text-danger-500')}>
-          {task.dueDate ? relativeDayLabel(task.dueDate) : '—'}
+          {taskDate ? relativeDayLabel(taskDate) : '—'}
         </span>
 
         <span className="hidden truncate text-[11.5px] text-navy-400 xl:block" title={task.description}>

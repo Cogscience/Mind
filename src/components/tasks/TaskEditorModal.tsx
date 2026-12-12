@@ -60,8 +60,8 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
         stageId: task.stageId ?? '',
         priority: task.priority,
         status: task.status,
-        dueDate: task.dueDate ?? '',
-        scheduledDate: task.scheduledDate ?? '',
+        dueDate: task.repeat && task.repeat.frequency !== 'none' ? (task.dueDate ?? '') : '',
+        scheduledDate: task.scheduledDate ?? task.dueDate ?? '',
         slot: task.slot,
         startTime: task.startTime ?? '',
         endTime: task.endTime ?? '',
@@ -83,7 +83,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       slot: defaults?.slot ?? 'morning',
       projectId: defaults?.projectId ?? '',
       stageId: defaults?.stageId ?? '',
-      dueDate: defaults?.dueDate ?? '',
+      dueDate: '',
       startTime: defaults?.startTime ?? '',
       endTime: defaults?.endTime ?? '',
       priority: defaults?.priority ?? 'medium',
@@ -101,8 +101,9 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
     [projectStages, form.projectId],
   )
 
-  // 结束日期不能早于开始日期；选了「指定日期」时至少要选一天
-  const invalidRange = Boolean(form.scheduledDate && form.dueDate && form.dueDate < form.scheduledDate)
+  const isRepeating = form.repeatFrequency !== 'none'
+  // 重复任务时，重复截止日期不能早于任务日期；选了「指定日期」时至少要选一天
+  const invalidRange = isRepeating && Boolean(form.scheduledDate && form.dueDate && form.dueDate < form.scheduledDate)
   const datesMissing = form.repeatFrequency === 'dates' && form.dates.length === 0
   const canSubmit = Boolean(form.title.trim()) && !invalidRange && !datesMissing
 
@@ -126,7 +127,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       stageId: form.projectId && form.stageId ? form.stageId : null,
       priority: form.priority,
       status: form.status,
-      dueDate: form.dueDate || null,
+      dueDate: isRepeating ? (form.dueDate || null) : (form.scheduledDate || null),
       scheduledDate: form.scheduledDate || null,
       slot: form.slot,
       startTime: form.startTime || null,
@@ -233,7 +234,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </Select>
         </Field>
 
-        <Field label="开始日期" hint="决定任务出现在日历的哪一天，留空则不排期">
+        <Field label="日期" hint="决定任务出现在日历的哪一天，留空则不排期">
           <TextInput
             type="date"
             value={form.scheduledDate}
@@ -242,22 +243,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
               setForm((f) => ({
                 ...f,
                 scheduledDate: value,
-                dates: f.dates.filter((date) => date >= value && date <= (f.dueDate || value)),
-              }))
-            }}
-          />
-        </Field>
-
-        <Field label="结束日期" hint={invalidRange ? '结束日期不能早于开始日期' : undefined}>
-          <TextInput
-            type="date"
-            value={form.dueDate}
-            onChange={(e) => {
-              const value = e.target.value
-              setForm((f) => ({
-                ...f,
-                dueDate: value,
-                dates: f.dates.filter((date) => date >= f.scheduledDate && date <= (value || f.scheduledDate)),
+                dates: f.dates.filter((date) => date >= value && (!f.dueDate || date <= f.dueDate)),
               }))
             }}
           />
@@ -270,6 +256,27 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
                 {SLOT_LABEL[s]}
               </option>
             ))}
+          </Select>
+        </Field>
+
+        <Field label="重复">
+          <Select
+            value={form.repeatFrequency}
+            onChange={(e) => {
+              const value = e.target.value as RepeatFrequency
+              setForm((f) => ({
+                ...f,
+                repeatFrequency: value,
+                // 切到「选择具体日期」时，默认先选中当天
+                dates: value === 'dates' && f.dates.length === 0 && f.scheduledDate ? [f.scheduledDate] : f.dates,
+              }))
+            }}
+          >
+            <option value="none">不重复</option>
+            <option value="daily">每天</option>
+            <option value="weekly">每周</option>
+            <option value="custom">自定义间隔</option>
+            <option value="dates">选择具体日期</option>
           </Select>
         </Field>
 
@@ -289,26 +296,22 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </Field>
         ) : null}
 
-        <Field label="重复">
-          <Select
-            value={form.repeatFrequency}
-            onChange={(e) => {
-              const value = e.target.value as RepeatFrequency
-              setForm((f) => ({
-                ...f,
-                repeatFrequency: value,
-                // 切到「选择具体日期」时，默认先选中开始那天
-                dates: value === 'dates' && f.dates.length === 0 && f.scheduledDate ? [f.scheduledDate] : f.dates,
-              }))
-            }}
-          >
-            <option value="none">不重复</option>
-            <option value="daily">每天</option>
-            <option value="weekly">每周</option>
-            <option value="custom">自定义间隔</option>
-            <option value="dates">选择具体日期</option>
-          </Select>
-        </Field>
+        {isRepeating ? (
+          <Field label="重复截止日期" hint={invalidRange ? '截止日期不能早于任务日期' : '留空则默认往后 30 天'}>
+            <TextInput
+              type="date"
+              value={form.dueDate}
+              onChange={(e) => {
+                const value = e.target.value
+                setForm((f) => ({
+                  ...f,
+                  dueDate: value,
+                  dates: f.dates.filter((date) => date >= f.scheduledDate && (!value || date <= value)),
+                }))
+              }}
+            />
+          </Field>
+        ) : null}
 
         {form.repeatFrequency === 'dates' ? (
           <div className="col-span-2">
