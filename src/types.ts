@@ -357,7 +357,7 @@ export interface Note {
 }
 
 /** 长期规划的维度：学期 / 月份 */
-export type PlanScope = 'semester' | 'month'
+export type PlanScope = 'semester' | 'month' | 'year'
 
 /**
  * 长期目标：只属于「学习规划」页面的宏观目标，

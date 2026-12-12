@@ -5,7 +5,7 @@ import { Chip } from '../components/ui'
 import { CalendarPage } from './CalendarPage'
 import { PlanningPage } from './PlanningPage'
 
-export type StudyPlanView = 'week' | 'month' | 'semester'
+export type StudyPlanView = 'week' | 'month' | 'year'
 
 const VIEW_OPTIONS: Array<{
   key: StudyPlanView
@@ -14,7 +14,7 @@ const VIEW_OPTIONS: Array<{
 }> = [
   { key: 'week', label: '周视图', icon: CalendarDays },
   { key: 'month', label: '月视图', icon: CalendarRange },
-  { key: 'semester', label: '学期视图', icon: Target },
+  { key: 'year', label: '年视图', icon: Target },
 ]
 
 export function StudyPlanPage({ initialView = 'week' }: { initialView?: StudyPlanView }) {

@@ -1,14 +1,14 @@
 import { CalendarRange, ChevronLeft, ChevronRight, Target } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { PlanGoal, PlanScope } from '../types'
-import { ALL_SEMESTERS, MONTHS, SEMESTER_GROUPS, monthKey, semesterSubtitle } from '../lib/planning'
+import { MONTHS, YEAR_HALVES, monthKey, yearHalfKey } from '../lib/planning'
 import { useWorkspaceStore } from '../store/workspace'
 import { cn, percent } from '../lib/utils'
 import { PageHeader } from '../components/layout/PageHeader'
 import { GoalList } from '../components/planning/GoalList'
 import { Badge, Button, Card, CardHeader, Chip, Progress } from '../components/ui'
 
-type ViewMode = 'semester' | 'month'
+type ViewMode = 'year' | 'month'
 
 /** 学习计划：长期宏观目标（不进入任务 / 日历） */
 export function PlanningPage({
@@ -24,12 +24,14 @@ export function PlanningPage({
   const deletePlanGoal = useWorkspaceStore((s) => s.deletePlanGoal)
   const togglePlanGoal = useWorkspaceStore((s) => s.togglePlanGoal)
 
-  const [internalView, setInternalView] = useState<ViewMode>('semester')
+  const [internalView, setInternalView] = useState<ViewMode>('year')
   const view = controlledView ?? internalView
   const setView = (next: ViewMode) => setInternalView(next)
   const [year, setYear] = useState(() => new Date().getFullYear())
-  const thisYear = new Date().getFullYear()
-  const thisMonthKey = monthKey(thisYear, new Date().getMonth() + 1)
+  const now = new Date()
+  const thisYear = now.getFullYear()
+  const thisMonthKey = monthKey(thisYear, now.getMonth() + 1)
+  const thisHalfKey = yearHalfKey(thisYear, now.getMonth() < 6 ? 'H1' : 'H2')
 
   const goalsOf = (scope: PlanScope, period: string): PlanGoal[] =>
     planGoals.filter((goal) => goal.scope === scope && goal.period === period)
@@ -40,8 +42,12 @@ export function PlanningPage({
     rate: percent(goals.filter((goal) => goal.done).length, goals.length),
   })
 
-  const semesterTotal = ALL_SEMESTERS.reduce((sum, semester) => sum + goalsOf('semester', semester.key).length, 0)
-  const semesterDone = planGoals.filter((goal) => goal.scope === 'semester' && goal.done).length
+  const yearGoals = useMemo(
+    () => YEAR_HALVES.flatMap((item) => goalsOf('year', yearHalfKey(year, item.half))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [planGoals, year],
+  )
+  const yearDone = yearGoals.filter((goal) => goal.done).length
   const monthGoals = useMemo(
     () => MONTHS.flatMap((month) => goalsOf('month', monthKey(year, month.month))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -54,13 +60,13 @@ export function PlanningPage({
       {!embedded ? (
         <PageHeader
           title="学习计划"
-          description={`长期宏观规划 · 学期 ${semesterDone}/${semesterTotal}、${year} 年月度目标 ${monthDone}/${monthGoals.length} 已完成`}
+          description={`长期宏观规划 · ${year} 年目标 ${yearDone}/${yearGoals.length}、月度目标 ${monthDone}/${monthGoals.length} 已完成`}
           actions={
             <div className="flex items-center gap-1 rounded-xl border border-navy-100 bg-white p-1 dark:border-ink-800 dark:bg-ink-900">
-              <Chip active={view === 'semester'} onClick={() => setView('semester')}>
+              <Chip active={view === 'year'} onClick={() => setView('year')}>
                 <span className="inline-flex items-center gap-1">
                   <Target size={12} />
-                  学期视图
+                  年视图
                 </span>
               </Chip>
               <Chip active={view === 'month'} onClick={() => setView('month')}>
@@ -74,73 +80,78 @@ export function PlanningPage({
         />
       ) : null}
 
-      {view === 'semester' ? (
-        <div className="space-y-4">
-          {SEMESTER_GROUPS.map((group) => {
-            const groupGoals = group.semesters.flatMap((semester) => goalsOf('semester', semester.key))
-            const stats = statsOf(groupGoals)
-            const accent = group.group === '硕士' ? 'navy' : 'violet'
-            return (
-              <Card key={group.group}>
-                <CardHeader
-                  title={group.label}
-                  subtitle={`${group.semesters.length} 个学期 · ${stats.done}/${stats.total} 个目标已完成`}
-                  action={
-                    <div className="w-32">
-                      <Progress
-                        value={stats.rate}
-                        barClassName={accent === 'navy' ? 'bg-navy-600' : 'bg-violet-500'}
-                      />
+      {view === 'year' ? (
+        <Card>
+          <CardHeader
+            title={`${year} 年度目标`}
+            action={
+              <div className="flex items-center gap-1.5">
+                <Badge className="border-navy-100 bg-white font-mono text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
+                  {yearDone}/{yearGoals.length} 完成
+                </Badge>
+                <Button size="sm" onClick={() => setYear((value) => value - 1)}>
+                  <ChevronLeft size={14} />
+                </Button>
+                <Button size="sm" onClick={() => setYear(thisYear)}>
+                  今年
+                </Button>
+                <Button size="sm" onClick={() => setYear((value) => value + 1)}>
+                  <ChevronRight size={14} />
+                </Button>
+              </div>
+            }
+          />
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {YEAR_HALVES.map((item) => {
+              const key = yearHalfKey(year, item.half)
+              const goals = goalsOf('year', key)
+              const stats = statsOf(goals)
+              const isCurrent = key === thisHalfKey
+              return (
+                <div
+                  key={key}
+                  className={cn(
+                    'flex min-h-[360px] flex-col rounded-2xl border border-navy-100 p-4 dark:border-ink-800',
+                    isCurrent
+                      ? 'border-accent-300 bg-accent-50/40 ring-1 ring-accent-300/60 dark:border-accent-800 dark:bg-accent-900/10'
+                      : 'bg-white dark:bg-ink-950',
+                  )}
+                >
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-2">
+                      <h3 className="text-[17px] font-black text-navy-900 dark:text-ink-50">{item.label}</h3>
+                      <span className="font-mono text-[11.5px] text-navy-400 dark:text-ink-400">{item.range}</span>
+                      {isCurrent ? (
+                        <Badge className="border-accent-200 bg-accent-100 px-1.5 text-accent-700 dark:border-accent-800 dark:bg-accent-900/40 dark:text-accent-100">
+                          当前
+                        </Badge>
+                      ) : null}
                     </div>
-                  }
-                />
-                <div className="space-y-2.5">
-                  {group.semesters.map((semester) => {
-                    const goals = goalsOf('semester', semester.key)
-                    const semesterStats = statsOf(goals)
-                    return (
-                      <div
-                        key={semester.key}
-                        className={cn(
-                          'rounded-2xl border border-navy-100 bg-white p-3 dark:border-ink-800 dark:bg-ink-950 md:grid md:grid-cols-[168px_minmax(0,1fr)] md:gap-4',
-                          group.group === '硕士'
-                            ? 'border-l-4 border-l-navy-300 dark:border-l-navy-500'
-                            : 'border-l-4 border-l-violet-300 dark:border-l-violet-500',
-                        )}
-                      >
-                        <div className="mb-3 md:mb-0">
-                          <p className="text-[16px] font-black tracking-tight text-navy-900 dark:text-ink-50">
-                            {semester.label}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-navy-400 dark:text-ink-400">{semesterSubtitle(semester)}</p>
-                          <div className="mt-2 flex items-center gap-2">
-                            <Progress
-                              value={semesterStats.rate}
-                              className="h-1 flex-1"
-                              barClassName={group.group === '硕士' ? 'bg-navy-500' : 'bg-violet-500'}
-                            />
-                            <span className="shrink-0 font-mono text-[10.5px] text-navy-400 dark:text-ink-400">
-                              {semesterStats.done}/{semesterStats.total}
-                            </span>
-                          </div>
-                        </div>
-                        <GoalList
-                          goals={goals}
-                          compact
-                          placeholder={`给 ${semester.label} 写一条长期目标，回车添加`}
-                          onAdd={(text) => addPlanGoal('semester', semester.key, text)}
-                          onToggle={togglePlanGoal}
-                          onUpdate={(id, text) => updatePlanGoal(id, { text })}
-                          onDelete={deletePlanGoal}
-                        />
-                      </div>
-                    )
-                  })}
+                    <span className="font-mono text-[11.5px] text-navy-400 dark:text-ink-400">
+                      {stats.done}/{stats.total}
+                    </span>
+                  </div>
+                  <Progress
+                    value={stats.rate}
+                    className="mb-3 h-1.5"
+                    barClassName={isCurrent ? 'bg-accent-500' : 'bg-navy-500'}
+                  />
+                  <div className="flex-1">
+                    <GoalList
+                      goals={goals}
+                      placeholder={`给 ${year} 年${item.label}写目标，回车添加`}
+                      onAdd={(text) => addPlanGoal('year', key, text)}
+                      onToggle={togglePlanGoal}
+                      onUpdate={(id, text) => updatePlanGoal(id, { text })}
+                      onDelete={deletePlanGoal}
+                    />
+                  </div>
                 </div>
-              </Card>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        </Card>
       ) : (
         <Card>
           <CardHeader

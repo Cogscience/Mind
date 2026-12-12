@@ -60,7 +60,7 @@ export default function App() {
         <Route path="calendar" element={<StudyPlanPage initialView="week" />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="notes" element={<NotesPage />} />
-        <Route path="planning" element={<StudyPlanPage initialView="semester" />} />
+        <Route path="planning" element={<StudyPlanPage initialView="year" />} />
         <Route path="resources" element={<ResourcesPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Dashboard />} />

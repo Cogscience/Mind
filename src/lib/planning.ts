@@ -29,6 +29,13 @@ export const MONTHS = Array.from({ length: 12 }, (_, index) => ({
 
 export const monthKey = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
 
+export const YEAR_HALVES = [
+  { half: 'H1' as const, label: '上半年', range: '1月 - 6月' },
+  { half: 'H2' as const, label: '下半年', range: '7月 - 12月' },
+]
+
+export const yearHalfKey = (year: number, half: 'H1' | 'H2') => `${year}-${half}`
+
 export function semesterSubtitle(semester: SemesterDef): string {
   const year = Math.floor(semester.index / 2) + 1
   return `${semester.group}第 ${year} 学年 · ${semester.index % 2 === 0 ? '上学期' : '下学期'}`
