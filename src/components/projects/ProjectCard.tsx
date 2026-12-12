@@ -1,4 +1,4 @@
-import { CalendarRange, ChevronRight, FolderKanban, GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { CalendarRange, ChevronRight, FolderKanban, GripVertical, Layers, Pencil, Trash2 } from 'lucide-react'
 import { useMemo, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task } from '../../types'
 import { diffDays, relativeDayLabel, todayISO } from '../../lib/date'
@@ -43,6 +43,7 @@ export function ProjectCard({
   tasks,
   onOpenStage,
   onOpenUnstaged,
+  onCreateStage,
   onEditStage,
   onDeleteStage,
   onEditProject,
@@ -59,6 +60,7 @@ export function ProjectCard({
   tasks: Task[]
   onOpenStage: (stage: ProjectStage) => void
   onOpenUnstaged: () => void
+  onCreateStage?: (projectId: string) => void
   onEditStage: (stage: ProjectStage) => void
   onDeleteStage: (stage: ProjectStage) => void
   onEditProject?: (project: Project) => void
@@ -183,19 +185,31 @@ export function ProjectCard({
                   </span>
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-navy-400">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent-500" />
-                    已完成 {breakdown.done}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-400" />
-                    进行中 {breakdown.inProgress}
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
-                    待开始 {breakdown.todo}
-                  </span>
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-navy-400">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent-500" />
+                      已完成 {breakdown.done}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-400" />
+                      进行中 {breakdown.inProgress}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
+                      待开始 {breakdown.todo}
+                    </span>
+                  </div>
+
+                  {project && onCreateStage ? (
+                    <IconButton
+                      title="新建子项目"
+                      className="-mr-1 shrink-0"
+                      onClick={() => onCreateStage(project.id)}
+                    >
+                      <Layers size={14} />
+                    </IconButton>
+                  ) : null}
                 </div>
               </div>
             </div>

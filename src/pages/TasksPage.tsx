@@ -288,6 +288,7 @@ export function TasksPage() {
                 tasks={group.tasks}
                 onOpenStage={(stage) => setActiveDetail({ kind: 'stage', stageId: stage.id })}
                 onOpenUnstaged={() => setActiveDetail({ kind: 'unstaged', projectId })}
+                onCreateStage={(id) => openCreateStage(id)}
                 onEditStage={(stage) => openEditStage(stage)}
                 onDeleteStage={(stage) => setPendingDeleteStage(stage)}
                 onEditProject={(project) => openProject(project)}
