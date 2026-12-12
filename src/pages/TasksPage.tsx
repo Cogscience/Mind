@@ -1,19 +1,17 @@
-import { CalendarRange, ChevronDown, FolderPlus, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
+import { CalendarRange, FolderPlus, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../types'
-import { addDays, diffDays, relativeDayLabel, todayISO } from '../lib/date'
-import { isCompletedExpired, projectBreakdown, projectCompletionSeries } from '../lib/stats'
-import { cn, percent, resolveProjectColor } from '../lib/utils'
+import { addDays, diffDays, todayISO } from '../lib/date'
+import { isCompletedExpired } from '../lib/stats'
+import { percent, resolveProjectColor } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
 import { PageHeader } from '../components/layout/PageHeader'
-import { PROJECT_STATUS_LABEL, ProjectCard } from '../components/projects/ProjectCard'
+import { ProjectCard, stageTimeStatus } from '../components/projects/ProjectCard'
 import { ProjectEditorModal } from '../components/projects/ProjectEditorModal'
-import { ProjectProgressRing } from '../components/projects/ProjectProgressRing'
-import { ProgressSparkline } from '../components/projects/ProgressSparkline'
 import { ProjectTaskRow } from '../components/projects/ProjectTaskRow'
 import { TaskEditorModal } from '../components/tasks/TaskEditorModal'
 import { ConfirmDialog, Modal } from '../components/ui/Modal'
-import { Badge, Button, Card, Dot, EmptyState, IconButton, Progress } from '../components/ui'
+import { Badge, Button, Card, Dot, EmptyState, Progress } from '../components/ui'
 import { Field, TextArea, TextInput } from '../components/ui/form'
 
 /** 「未归属项目」这一组的 key */
@@ -26,24 +24,10 @@ const STATUS_WEIGHT: Record<TaskStatus, number> = {
   skipped: 3,
 }
 
-function stageTimeStatus(stage: ProjectStage, today: string): { label: string; tone: string } {
-  if (stage.endDate && today > stage.endDate) {
-    return {
-      label: '已到期',
-      tone: 'border-navy-200 bg-navy-50 text-navy-500 dark:border-ink-700 dark:bg-ink-800 dark:text-ink-300',
-    }
-  }
-  if (stage.startDate && today < stage.startDate) {
-    return {
-      label: '未开始',
-      tone: 'border-gold-200 bg-gold-50 text-gold-700 dark:border-gold-800 dark:bg-gold-900/30 dark:text-gold-200',
-    }
-  }
-  return {
-    label: '进行中',
-    tone: 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-200',
-  }
-}
+type ActiveDetail =
+  | { kind: 'stage'; stageId: string }
+  | { kind: 'unstaged'; projectId: string | null }
+  | null
 
 export function TasksPage() {
   const projects = useWorkspaceStore((s) => s.projects)
@@ -54,8 +38,7 @@ export function TasksPage() {
   const updateProjectStage = useWorkspaceStore((s) => s.updateProjectStage)
   const deleteProjectStage = useWorkspaceStore((s) => s.deleteProjectStage)
 
-  const [detailKey, setDetailKey] = useState<string | null>(null)
-  const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>({})
+  const [activeDetail, setActiveDetail] = useState<ActiveDetail>(null)
   const [taskEditorOpen, setTaskEditorOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [taskDefaults, setTaskDefaults] = useState<Partial<TaskDraft>>({})
@@ -63,7 +46,7 @@ export function TasksPage() {
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null)
 
-  // 项目进展新建 / 编辑弹窗状态
+  // 子项目新建 / 编辑弹窗状态
   const [stageModalOpen, setStageModalOpen] = useState(false)
   const [editingStage, setEditingStage] = useState<ProjectStage | null>(null)
   const [stageForm, setStageForm] = useState({
@@ -82,17 +65,17 @@ export function TasksPage() {
 
   const projectIds = useMemo(() => new Set(projects.map((project) => project.id)), [projects])
 
-  const groups = useMemo(() => {
-    const sortTasks = (list: Task[]) =>
-      [...list].sort((a, b) => {
-        const weight = STATUS_WEIGHT[a.status] - STATUS_WEIGHT[b.status]
-        if (weight !== 0) return weight
-        const aDate = a.dueDate ?? a.scheduledDate ?? '9999-12-31'
-        const bDate = b.dueDate ?? b.scheduledDate ?? '9999-12-31'
-        if (aDate !== bDate) return aDate.localeCompare(bDate)
-        return a.order - b.order
-      })
+  const sortTasks = (list: Task[]) =>
+    [...list].sort((a, b) => {
+      const weight = STATUS_WEIGHT[a.status] - STATUS_WEIGHT[b.status]
+      if (weight !== 0) return weight
+      const aDate = a.dueDate ?? a.scheduledDate ?? '9999-12-31'
+      const bDate = b.dueDate ?? b.scheduledDate ?? '9999-12-31'
+      if (aDate !== bDate) return aDate.localeCompare(bDate)
+      return a.order - b.order
+    })
 
+  const groups = useMemo(() => {
     const list = projects.map((project) => ({
       key: project.id,
       project: project as Project | null,
@@ -109,20 +92,49 @@ export function TasksPage() {
     return list
   }, [projects, projectStages, visibleTasks, projectIds])
 
-  const detailGroup = useMemo(
-    () => (detailKey ? groups.find((group) => group.key === detailKey) ?? null : null),
-    [detailKey, groups],
-  )
+  // 当前打开的子项目详情数据
+  const detailView = useMemo(() => {
+    if (!activeDetail) return null
+    if (activeDetail.kind === 'stage') {
+      const stage = projectStages.find((st) => st.id === activeDetail.stageId)
+      if (!stage) return null
+      const project = projects.find((p) => p.id === stage.projectId) ?? null
+      const stageTasks = sortTasks(visibleTasks.filter((t) => t.stageId === stage.id))
+      const counted = stageTasks.filter((t) => t.status !== 'skipped')
+      const done = counted.filter((t) => t.status === 'done').length
+      return {
+        kind: 'stage' as const,
+        stage,
+        project,
+        tasks: stageTasks,
+        done,
+        total: counted.length,
+        rate: percent(done, counted.length),
+      }
+    }
 
-  const detailBreakdown = useMemo(
-    () => (detailGroup ? projectBreakdown(detailGroup.tasks, detailGroup.project?.id ?? null) : null),
-    [detailGroup],
-  )
-
-  const detailSeries = useMemo(
-    () => (detailGroup ? projectCompletionSeries(detailGroup.tasks, detailGroup.project?.id ?? null, 8) : []),
-    [detailGroup],
-  )
+    const project = activeDetail.projectId ? projects.find((p) => p.id === activeDetail.projectId) ?? null : null
+    const stageIdSet = new Set(projectStages.filter((st) => st.projectId === activeDetail.projectId).map((st) => st.id))
+    const unstagedTasks = sortTasks(
+      visibleTasks.filter((t) => {
+        const sameProject = activeDetail.projectId
+          ? t.projectId === activeDetail.projectId
+          : !t.projectId || !projectIds.has(t.projectId)
+        return sameProject && (!t.stageId || !stageIdSet.has(t.stageId))
+      }),
+    )
+    const counted = unstagedTasks.filter((t) => t.status !== 'skipped')
+    const done = counted.filter((t) => t.status === 'done').length
+    return {
+      kind: 'unstaged' as const,
+      stage: null,
+      project,
+      tasks: unstagedTasks,
+      done,
+      total: counted.length,
+      rate: percent(done, counted.length),
+    }
+  }, [activeDetail, projectStages, projects, visibleTasks, projectIds])
 
   const openTask = (task: Task | null, defaults: Partial<TaskDraft> = {}) => {
     setEditingTask(task)
@@ -183,25 +195,13 @@ export function TasksPage() {
     setEditingStage(null)
   }
 
-  const detailPalette = resolveProjectColor(detailGroup?.project?.color ?? 'slate')
-  const detailCounted = detailBreakdown ? detailBreakdown.total - detailBreakdown.skipped : 0
-  const detailOverdue =
-    Boolean(detailGroup?.project?.deadline) && diffDays(detailGroup!.project!.deadline as string, today) < 0
-
-  const detailStageIds = useMemo(
-    () => new Set((detailGroup?.stages ?? []).map((stage) => stage.id)),
-    [detailGroup],
-  )
-  const detailUnstagedTasks = useMemo(
-    () => (detailGroup ? detailGroup.tasks.filter((task) => !task.stageId || !detailStageIds.has(task.stageId)) : []),
-    [detailGroup, detailStageIds],
-  )
+  const detailPalette = resolveProjectColor(detailView?.project?.color ?? 'slate')
 
   return (
     <>
       <PageHeader
         title="项目管理"
-        description={`共 ${projects.length} 个项目、${visibleTasks.length} 条任务`}
+        description={`共 ${projects.length} 个项目、${projectStages.length} 个子项目、${visibleTasks.length} 条任务`}
         actions={
           <>
             <Button onClick={() => openProject(null)}>
@@ -221,7 +221,7 @@ export function TasksPage() {
           <EmptyState
             icon={<FolderPlus size={22} />}
             title="还没有项目"
-            description="先建一个项目（比如「脑电微状态分析」），再把任务挂上去，就能看到进度条一点点往上走了。"
+            description="先建一个项目（比如「脑电微状态分析」），再在右侧拆分出子项目和具体任务。"
             action={
               <div className="flex gap-2">
                 <Button variant="primary" onClick={() => openProject(null)}>
@@ -237,44 +237,57 @@ export function TasksPage() {
           />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-4">
           {groups.map((group) => (
             <ProjectCard
               key={group.key}
               project={group.project}
+              stages={group.stages}
               tasks={group.tasks}
-              stageCount={group.stages.length}
-              onOpenDetail={() => setDetailKey(group.key)}
+              onOpenStage={(stage) => setActiveDetail({ kind: 'stage', stageId: stage.id })}
+              onOpenUnstaged={() => setActiveDetail({ kind: 'unstaged', projectId: group.project?.id ?? null })}
+              onCreateStage={(projectId) => openCreateStage(projectId)}
+              onEditStage={(stage) => openEditStage(stage)}
+              onDeleteStage={(stage) => setPendingDeleteStage(stage)}
               onEditProject={(project) => openProject(project)}
-              onCreateTask={(projectId) => openTask(null, { projectId })}
             />
           ))}
         </div>
       )}
 
-      {/* 项目详情弹窗：项目进度概览 + 项目进展（带起止日期） + 进展下的任务 */}
+      {/* 子项目详情弹窗：查看该子项目进度、起止日期、任务列表，并可直接新建任务 */}
       <Modal
-        open={Boolean(detailGroup)}
-        title={detailGroup?.project ? detailGroup.project.name : '未归属项目'}
-        subtitle={detailGroup?.project?.description || undefined}
-        onClose={() => setDetailKey(null)}
-        width="max-w-4xl"
+        open={Boolean(detailView)}
+        title={
+          detailView?.stage
+            ? detailView.stage.title
+            : detailView?.project
+              ? `${detailView.project.name} · 其他任务`
+              : '未归属项目的任务'
+        }
+        subtitle={detailView?.stage?.description || undefined}
+        onClose={() => setActiveDetail(null)}
+        width="max-w-3xl"
         footer={
-          detailGroup ? (
+          detailView ? (
             <>
-              {detailGroup.project ? (
-                <Button onClick={() => openProject(detailGroup.project)}>
+              {detailView.stage ? (
+                <Button onClick={() => openEditStage(detailView.stage!)}>
                   <Pencil size={13} />
-                  编辑项目
+                  编辑子项目
                 </Button>
               ) : null}
-              {detailGroup.project ? (
-                <Button onClick={() => openCreateStage(detailGroup.project!.id)}>
-                  <Layers size={13} />
-                  新建子项目
-                </Button>
-              ) : null}
-              <Button variant="primary" onClick={() => openTask(null, { projectId: detailGroup.project?.id ?? null })}>
+              <Button
+                variant="primary"
+                onClick={() =>
+                  openTask(null, {
+                    projectId: detailView.project?.id ?? null,
+                    stageId: detailView.stage?.id ?? null,
+                    scheduledDate: detailView.stage?.startDate ?? today,
+                    dueDate: detailView.stage?.endDate ?? null,
+                  })
+                }
+              >
                 <Plus size={13} />
                 新建任务
               </Button>
@@ -282,269 +295,78 @@ export function TasksPage() {
           ) : null
         }
       >
-        {detailGroup && detailBreakdown ? (
-          <div className="space-y-5">
-            {/* 项目进度概览 */}
-            <div className="flex flex-col gap-4 rounded-2xl border border-navy-100 bg-navy-50/40 p-4 dark:border-ink-800 dark:bg-ink-900/40 md:flex-row md:items-center">
-              <div className="flex items-center gap-4 md:flex-1">
-                <ProjectProgressRing value={detailBreakdown.rate} color={detailGroup.project?.color ?? 'slate'} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
+        {detailView ? (
+          <div className="space-y-4">
+            {/* 子项目进度与起止日期摘要 */}
+            <div className="rounded-2xl border border-navy-100 bg-navy-50/40 p-4 dark:border-ink-800 dark:bg-ink-900/40">
+              <div className="flex flex-wrap items-center gap-2">
+                {detailView.project ? (
+                  <Badge className="border-navy-100 bg-white text-navy-600 dark:border-ink-800 dark:bg-ink-950 dark:text-ink-200">
                     <Dot style={{ background: detailPalette.hex }} />
-                    {detailGroup.project?.code ? (
-                      <Badge className="border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
-                        {detailGroup.project.code}
-                      </Badge>
-                    ) : null}
-                    {detailGroup.project ? (
-                      <Badge className="border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-100">
-                        {PROJECT_STATUS_LABEL[detailGroup.project.status]}
-                      </Badge>
-                    ) : null}
-                    {detailGroup.project?.deadline ? (
-                      <Badge
-                        className={cn(
-                          'border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300',
-                          detailOverdue &&
-                            'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200',
-                        )}
-                      >
-                        截止 {relativeDayLabel(detailGroup.project.deadline)}
-                      </Badge>
-                    ) : null}
-                    {detailGroup.project?.tags.map((tag) => (
-                      <Badge
-                        key={tag}
-                        className="border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300"
-                      >
-                        {tag}
-                      </Badge>
-                    ))}
-                  </div>
-
-                  <div className="mt-2.5 flex items-center gap-3">
-                    <Progress
-                      value={detailBreakdown.rate}
-                      className="h-1.5 flex-1"
-                      barClassName={detailPalette.barClass || undefined}
-                      barStyle={detailPalette.custom ? { background: detailPalette.hex } : undefined}
-                    />
-                    <span className="shrink-0 font-mono text-[12px] text-navy-600 dark:text-ink-200">
-                      完成 {detailBreakdown.done}/{detailCounted || 0} ({detailBreakdown.rate}%)
-                    </span>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-navy-400">
-                    <span>已完成 {detailBreakdown.done}</span>
-                    <span>进行中 {detailBreakdown.inProgress}</span>
-                    <span>待开始 {detailBreakdown.todo}</span>
-                    {detailBreakdown.skipped > 0 ? <span>已跳过 {detailBreakdown.skipped}</span> : null}
-                  </div>
-                </div>
+                    {detailView.project.name}
+                  </Badge>
+                ) : null}
+                {detailView.stage ? (
+                  <>
+                    <Badge className="border-navy-100 bg-white font-mono text-navy-600 dark:border-ink-800 dark:bg-ink-950 dark:text-ink-200">
+                      <CalendarRange size={11} />
+                      {detailView.stage.startDate} 至 {detailView.stage.endDate}（
+                      {Math.max(1, diffDays(detailView.stage.endDate, detailView.stage.startDate) + 1)}天）
+                    </Badge>
+                    <Badge className={stageTimeStatus(detailView.stage, today).tone}>
+                      {stageTimeStatus(detailView.stage, today).label}
+                    </Badge>
+                  </>
+                ) : null}
               </div>
 
-              <div className="w-full shrink-0 md:w-[190px]">
-                <p className="text-[11px] text-navy-400">近 8 周累计完成</p>
-                {detailSeries.some((point) => point.cumulative > 0) ? (
-                  <ProgressSparkline
-                    points={detailSeries.map((point) => point.cumulative)}
-                    color={detailGroup.project?.color ?? 'slate'}
-                    height={52}
-                  />
-                ) : (
-                  <div className="flex h-[52px] items-center justify-center rounded-lg border border-dashed border-navy-100 text-[11px] text-navy-300 dark:border-ink-800 dark:text-ink-600">
-                    暂无完成记录
-                  </div>
-                )}
-                <p className="mt-0.5 font-mono text-[11px] text-navy-400">
-                  本周 +{detailSeries[detailSeries.length - 1]?.completed ?? 0} · 累计{' '}
-                  {detailSeries[detailSeries.length - 1]?.cumulative ?? 0}
-                </p>
+              <div className="mt-3 flex items-center gap-3">
+                <Progress
+                  value={detailView.rate}
+                  className="h-2 flex-1"
+                  barClassName={detailPalette.barClass || undefined}
+                  barStyle={detailPalette.custom ? { background: detailPalette.hex } : undefined}
+                />
+                <span className="shrink-0 font-mono text-[12px] font-semibold text-navy-600 dark:text-ink-200">
+                  完成 {detailView.done}/{detailView.total} ({detailView.rate}%)
+                </span>
               </div>
             </div>
 
-            {/* 项目进展（阶段 / 子项目，每个进展有起止日期，下面挂任务） */}
-            {detailGroup.project ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Layers size={15} className="text-accent-600 dark:text-accent-300" />
-                    <h4 className="text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
-                      子项目
-                      {detailGroup.stages.length > 0 ? (
-                        <span className="ml-1.5 font-mono text-[12px] font-medium text-navy-400">
-                          ({detailGroup.stages.length})
-                        </span>
-                      ) : null}
-                    </h4>
-                  </div>
-                  <Button size="xs" variant="soft" onClick={() => openCreateStage(detailGroup.project!.id)}>
-                    <Plus size={12} />
-                    新建子项目
-                  </Button>
-                </div>
-
-                {detailGroup.stages.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-navy-200 px-4 py-5 text-center text-[12px] text-navy-400 dark:border-ink-700">
-                    还没有创建子项目。可以按阶段或模块拆分（例如「12月睡眠分期」「EEG 预处理」），再在每个子项目下添加具体任务。
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {detailGroup.stages.map((stage) => {
-                      const stageTasks = detailGroup.tasks.filter((t) => t.stageId === stage.id)
-                      const countedStage = stageTasks.filter((t) => t.status !== 'skipped')
-                      const doneStage = countedStage.filter((t) => t.status === 'done').length
-                      const stageRate = percent(doneStage, countedStage.length)
-                      const durationDays = Math.max(1, diffDays(stage.endDate, stage.startDate) + 1)
-                      const statusMeta = stageTimeStatus(stage, today)
-                      const isCollapsed = Boolean(collapsedStages[stage.id])
-
-                      return (
-                        <div
-                          key={stage.id}
-                          className="overflow-hidden rounded-2xl border border-navy-100 bg-white dark:border-ink-800 dark:bg-ink-900/40"
-                        >
-                          <div className="flex flex-wrap items-center gap-3 bg-navy-50/40 px-3.5 py-2.5 dark:bg-ink-900/70">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCollapsedStages((prev) => ({ ...prev, [stage.id]: !prev[stage.id] }))
-                              }
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-navy-400 hover:bg-navy-100 hover:text-navy-700 dark:hover:bg-ink-800 dark:hover:text-ink-100"
-                              title={isCollapsed ? '展开子项目任务' : '收起子项目任务'}
-                            >
-                              <ChevronDown
-                                size={15}
-                                className={cn('transition-transform duration-150', isCollapsed && '-rotate-90')}
-                              />
-                            </button>
-
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
-                                  {stage.title}
-                                </span>
-                                <Badge className="border-navy-100 bg-white font-mono text-navy-600 dark:border-ink-700 dark:bg-ink-950 dark:text-ink-200">
-                                  <CalendarRange size={10} />
-                                  {stage.startDate} 至 {stage.endDate}（{durationDays}天）
-                                </Badge>
-                                <Badge className={statusMeta.tone}>{statusMeta.label}</Badge>
-                              </div>
-                              {stage.description ? (
-                                <p className="mt-1 text-[11.5px] text-navy-400">{stage.description}</p>
-                              ) : null}
-                              <div className="mt-1.5 flex items-center gap-2.5">
-                                <Progress
-                                  value={stageRate}
-                                  className="h-1 flex-1 max-w-[220px]"
-                                  barClassName={detailPalette.barClass || undefined}
-                                  barStyle={detailPalette.custom ? { background: detailPalette.hex } : undefined}
-                                />
-                                <span className="font-mono text-[11px] text-navy-400">
-                                  {doneStage}/{countedStage.length} ({stageRate}%)
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex shrink-0 items-center gap-1">
-                              <Button
-                                size="xs"
-                                variant="soft"
-                                onClick={() =>
-                                  openTask(null, {
-                                    projectId: detailGroup.project!.id,
-                                    stageId: stage.id,
-                                    scheduledDate: stage.startDate,
-                                    dueDate: stage.endDate,
-                                  })
-                                }
-                              >
-                                <Plus size={12} />
-                                添加任务
-                              </Button>
-                              <IconButton title="编辑子项目" onClick={() => openEditStage(stage)}>
-                                <Pencil size={13} />
-                              </IconButton>
-                              <IconButton title="删除子项目" onClick={() => setPendingDeleteStage(stage)}>
-                                <Trash2 size={13} />
-                              </IconButton>
-                            </div>
-                          </div>
-
-                          {!isCollapsed ? (
-                            <div className="border-t border-navy-100/70 p-3 dark:border-ink-800/70">
-                              {stageTasks.length === 0 ? (
-                                <p className="rounded-xl border border-dashed border-navy-100 py-4 text-center text-[11.5px] text-navy-400 dark:border-ink-800">
-                                  该子项目下还没有任务，点右上角「添加任务」拆解具体步骤或被试
-                                </p>
-                              ) : (
-                                <div className="space-y-2">
-                                  {stageTasks.map((task) => (
-                                    <ProjectTaskRow
-                                      key={task.id}
-                                      task={task}
-                                      onEdit={(t) => openTask(t)}
-                                      onDelete={(t) => setPendingDelete(t)}
-                                    />
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          ) : null}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : null}
-
-            {/* 未归属具体进展的任务 */}
-            {detailUnstagedTasks.length > 0 || detailGroup.stages.length === 0 ? (
+            {/* 子项目下的任务列表 */}
+            {detailView.tasks.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-navy-200 py-8 text-center text-[12.5px] text-navy-400 dark:border-ink-700">
+                这个子项目下还没有任务，点击右下角「新建任务」添加第一条吧
+              </p>
+            ) : (
               <div className="space-y-2">
-                {detailGroup.stages.length > 0 ? (
-                  <h4 className="text-[12.5px] font-semibold text-navy-500 dark:text-ink-300">
-                    未归属子项目的任务（{detailUnstagedTasks.length}）
-                  </h4>
-                ) : null}
-
-                {detailUnstagedTasks.length === 0 ? (
-                  detailGroup.stages.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-navy-200 py-6 text-center text-[12px] text-navy-400 dark:border-ink-700">
-                      这个项目还没有任务，点击下方「新建任务」或先创建「子项目」吧
-                    </p>
-                  ) : null
-                ) : (
-                  <div className="space-y-2">
-                    <div className="hidden grid-cols-[34px_minmax(0,1.9fr)_104px_104px_minmax(0,1.1fr)_64px] gap-3 px-3 pb-1 text-[11px] text-navy-400 md:grid">
-                      <span />
-                      <span>任务</span>
-                      <span>状态</span>
-                      <span>截止</span>
-                      <span>备注</span>
-                      <span className="text-right">操作</span>
-                    </div>
-                    {detailUnstagedTasks.map((task) => (
-                      <ProjectTaskRow
-                        key={task.id}
-                        task={task}
-                        onEdit={(t) => openTask(t)}
-                        onDelete={(t) => setPendingDelete(t)}
-                      />
-                    ))}
-                  </div>
-                )}
+                <div className="hidden grid-cols-[34px_minmax(0,1.9fr)_104px_104px_minmax(0,1.1fr)_64px] gap-3 px-3 pb-1 text-[11px] text-navy-400 md:grid">
+                  <span />
+                  <span>任务</span>
+                  <span>状态</span>
+                  <span>截止</span>
+                  <span>备注</span>
+                  <span className="text-right">操作</span>
+                </div>
+                {detailView.tasks.map((task) => (
+                  <ProjectTaskRow
+                    key={task.id}
+                    task={task}
+                    onEdit={(t) => openTask(t)}
+                    onDelete={(t) => setPendingDelete(t)}
+                  />
+                ))}
               </div>
-            ) : null}
+            )}
           </div>
         ) : null}
       </Modal>
 
-      {/* 新建 / 编辑项目进展弹窗 */}
+      {/* 新建 / 编辑子项目弹窗 */}
       <Modal
         open={stageModalOpen}
         title={editingStage ? '编辑子项目' : '新建子项目'}
-        subtitle="为子项目设定起止日期，随后可在其下方拆解具体任务"
+        subtitle="为子项目设定起止日期，点击子项目卡片即可在其下方管理具体任务"
         onClose={() => {
           setStageModalOpen(false)
           setEditingStage(null)
@@ -607,7 +429,7 @@ export function TasksPage() {
           <Field label="子项目说明（可选）" className="col-span-2">
             <TextArea
               value={stageForm.description}
-              placeholder="记录这个阶段的目标、数据范围或验收标准…"
+              placeholder="记录这个子项目的目标、数据范围或验收标准…"
               onChange={(e) => setStageForm((f) => ({ ...f, description: e.target.value }))}
             />
           </Field>
@@ -647,7 +469,12 @@ export function TasksPage() {
         confirmText="删除"
         onCancel={() => setPendingDeleteStage(null)}
         onConfirm={() => {
-          if (pendingDeleteStage) deleteProjectStage(pendingDeleteStage.id)
+          if (pendingDeleteStage) {
+            if (activeDetail?.kind === 'stage' && activeDetail.stageId === pendingDeleteStage.id) {
+              setActiveDetail(null)
+            }
+            deleteProjectStage(pendingDeleteStage.id)
+          }
           setPendingDeleteStage(null)
         }}
       />
