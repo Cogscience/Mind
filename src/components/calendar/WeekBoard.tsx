@@ -51,9 +51,6 @@ export function WeekBoard({
 
   const days = weekDays(viewDate)
   const activeDate = days.includes(selectedDate) ? selectedDate : (days.find((d) => isToday(d)) ?? days[0])
-  const slotTotals = SLOT_ORDER.map((slot) =>
-    days.reduce((sum, date) => sum + tasks.filter((t) => t.scheduledDate === date && t.slot === slot).length, 0),
-  )
   const weekTasks = days.flatMap((date) => tasks.filter((t) => t.scheduledDate === date))
   const weekDone = weekTasks.filter((t) => t.status === 'done').length
 
@@ -402,17 +399,8 @@ export function WeekBoard({
             slotIndex > 0 && 'border-t-2 border-navy-100 dark:border-ink-700',
           )}
         >
-          <div className="flex flex-col gap-1 border-r border-navy-100 px-3 py-3 dark:border-ink-800">
+          <div className="flex flex-col border-r border-navy-100 px-3 py-3 dark:border-ink-800">
             <span className="text-[13px] font-bold text-navy-800 dark:text-ink-100">{SLOT_LABEL[slot]}</span>
-            <span className="font-mono text-[10.5px] text-navy-400">{SLOT_TIME_HINT[slot]}</span>
-            <span className="whitespace-nowrap text-[10px] text-navy-400">本周 {slotTotals[slotIndex]} 项</span>
-            <IconButton
-              title={`在${SLOT_LABEL[slot]}批量新建任务`}
-              className="mt-1 h-6 w-6 self-start"
-              onClick={() => onQuickAdd(selectedDate, slot)}
-            >
-              <Plus size={13} />
-            </IconButton>
           </div>
 
           {days.map((date) => {
@@ -480,9 +468,7 @@ export function WeekBoard({
                     />
                   ))}
                   {slotTasks.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-navy-100 py-3 text-center text-[10.5px] text-navy-300 dark:border-ink-800 dark:text-ink-600">
-                      暂无任务
-                    </p>
+                    <div className="h-10 rounded-lg border border-dashed border-navy-100 dark:border-ink-800" />
                   ) : null}
                 </div>
 
@@ -491,13 +477,6 @@ export function WeekBoard({
           })}
         </div>
       ))}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-navy-100 bg-navy-50/50 px-3 py-2 text-[11px] text-navy-400 dark:border-ink-700 dark:bg-ink-900/40">
-        <span>任务块颜色 = 所属项目的颜色（未归属项目为灰蓝）；拖拽任务块可换天或换时段</span>
-        <span className="font-mono">
-          本周 {weekTasks.length} 项 · 完成 {weekDone}
-        </span>
-      </div>
       </div>
     </div>
     </>

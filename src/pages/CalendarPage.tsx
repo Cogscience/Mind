@@ -150,16 +150,6 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean }) {
               </div>
 
               <div className="flex items-center gap-2">
-                {embedded ? (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => openEditor(null, { scheduledDate: selectedDate })}
-                  >
-                    <Plus size={14} />
-                    新建任务
-                  </Button>
-                ) : null}
                 <span className="text-[12px] text-navy-400">快速跳转</span>
                 <TextInput
                   type="date"
