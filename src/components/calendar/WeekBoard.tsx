@@ -399,8 +399,9 @@ export function WeekBoard({
             slotIndex > 0 && 'border-t-2 border-navy-100 dark:border-ink-700',
           )}
         >
-          <div className="flex flex-col border-r border-navy-100 px-3 py-3 dark:border-ink-800">
+          <div className="flex flex-col gap-1 border-r border-navy-100 px-3 py-3 dark:border-ink-800">
             <span className="text-[13px] font-bold text-navy-800 dark:text-ink-100">{SLOT_LABEL[slot]}</span>
+            <span className="font-mono text-[10.5px] text-navy-400">{SLOT_TIME_HINT[slot]}</span>
           </div>
 
           {days.map((date) => {
@@ -468,7 +469,9 @@ export function WeekBoard({
                     />
                   ))}
                   {slotTasks.length === 0 ? (
-                    <div className="h-10 rounded-lg border border-dashed border-navy-100 dark:border-ink-800" />
+                    <p className="rounded-lg border border-dashed border-navy-100 py-3 text-center text-[10.5px] text-navy-300 dark:border-ink-800 dark:text-ink-600">
+                      暂无任务
+                    </p>
                   ) : null}
                 </div>
 
