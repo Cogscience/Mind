@@ -39,50 +39,62 @@ export function GoalList({
         {goals.map((goal) => (
           <div
             key={goal.id}
-            className="group flex items-start gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-navy-50/60 dark:hover:bg-ink-900/60"
+            className={cn(
+              'group rounded-lg px-1.5 py-1 transition-colors hover:bg-navy-50/60 dark:hover:bg-ink-900/60',
+              !compact && 'flex items-start gap-2',
+            )}
           >
-            <button
-              type="button"
-              onClick={() => onToggle(goal.id)}
-              title={goal.done ? '取消完成' : '标记为完成'}
-              className={cn(
-                'mt-[2px] flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
-                goal.done
-                  ? 'border-accent-500 bg-accent-500 text-white'
-                  : 'border-navy-200 text-transparent hover:border-accent-400 dark:border-ink-700',
-              )}
-            >
-              <Check size={11} />
-            </button>
-            {editingId === goal.id ? (
-              <input
-                autoFocus
-                value={editingText}
-                onChange={(event) => setEditingText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    onUpdate(goal.id, editingText.trim() || goal.text)
-                    setEditingId(null)
-                  }
-                  if (event.key === 'Escape') setEditingId(null)
-                }}
-                onBlur={() => {
-                  onUpdate(goal.id, editingText.trim() || goal.text)
-                  setEditingId(null)
-                }}
-                className="min-w-0 flex-1 rounded-md border border-navy-200 bg-white px-1.5 py-0.5 text-[12px] outline-none dark:border-ink-700 dark:bg-ink-900"
-              />
-            ) : (
-              <span
+            <div className={cn('flex items-start gap-2', !compact && 'min-w-0 flex-1')}>
+              <button
+                type="button"
+                onClick={() => onToggle(goal.id)}
+                title={goal.done ? '取消完成' : '标记为完成'}
                 className={cn(
-                  'min-w-0 flex-1 font-semibold leading-relaxed text-navy-900 dark:text-ink-50',
-                  goal.done && 'font-medium text-navy-400 line-through dark:text-ink-500',
+                  'mt-[2px] flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                  goal.done
+                    ? 'border-accent-500 bg-accent-500 text-white'
+                    : 'border-navy-200 text-transparent hover:border-accent-400 dark:border-ink-700',
                 )}
               >
-                {goal.text}
-              </span>
-            )}
-            <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
+                <Check size={11} />
+              </button>
+              {editingId === goal.id ? (
+                <input
+                  autoFocus
+                  value={editingText}
+                  onChange={(event) => setEditingText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      onUpdate(goal.id, editingText.trim() || goal.text)
+                      setEditingId(null)
+                    }
+                    if (event.key === 'Escape') setEditingId(null)
+                  }}
+                  onBlur={() => {
+                    onUpdate(goal.id, editingText.trim() || goal.text)
+                    setEditingId(null)
+                  }}
+                  className="min-w-0 flex-1 rounded-md border border-navy-200 bg-white px-1.5 py-0.5 text-[12px] outline-none dark:border-ink-700 dark:bg-ink-900"
+                />
+              ) : (
+                <span
+                  className={cn(
+                    'min-w-0 flex-1 font-semibold leading-relaxed text-navy-900 dark:text-ink-50',
+                    goal.done && 'font-medium text-navy-400 line-through dark:text-ink-500',
+                  )}
+                >
+                  {goal.text}
+                </span>
+              )}
+            </div>
+            <div
+              className={cn(
+                'items-center',
+                compact
+                  ? 'mt-0.5 hidden justify-end gap-0.5 group-hover:flex'
+                  : 'flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100',
+              )}
+            >
               <IconButton
                 title="编辑目标"
                 className="h-6 w-6"
