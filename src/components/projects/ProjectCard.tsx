@@ -186,12 +186,8 @@ export function ProjectCard({
                       已完成 {breakdown.done}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-400" />
-                      进行中 {breakdown.inProgress}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
                       <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
-                      待开始 {breakdown.todo}
+                      待办 {breakdown.todo + breakdown.inProgress}
                     </span>
                   </div>
 

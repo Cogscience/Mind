@@ -57,7 +57,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
         projectId: task.projectId ?? '',
         stageId: task.stageId ?? '',
         priority: task.priority,
-        status: task.status,
+        status: task.status === 'done' ? 'done' : 'todo',
         dueDate: task.repeat && task.repeat.frequency !== 'none' ? (task.dueDate ?? '') : '',
         scheduledDate: task.scheduledDate ?? task.dueDate ?? '',
         slot: task.slot,
@@ -222,7 +222,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
 
         <Field label="状态">
           <Select value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as TaskStatus }))}>
-            {(['todo', 'in_progress', 'done', 'skipped'] as TaskStatus[]).map((s) => (
+            {(['todo', 'done'] as TaskStatus[]).map((s) => (
               <option key={s} value={s}>
                 {STATUS_LABEL[s]}
               </option>
