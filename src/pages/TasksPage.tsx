@@ -1,5 +1,5 @@
-import { CalendarRange, FolderPlus, Pencil, Plus } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { CalendarRange, FolderPlus, Layers, Pencil, Plus } from 'lucide-react'
+import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../types'
 import { addDays, diffDays, todayISO } from '../lib/date'
 import { isCompletedExpired } from '../lib/stats'
@@ -12,7 +12,7 @@ import { ProjectTaskRow } from '../components/projects/ProjectTaskRow'
 import { TaskEditorModal } from '../components/tasks/TaskEditorModal'
 import { ConfirmDialog, Modal } from '../components/ui/Modal'
 import { Badge, Button, Card, Dot, EmptyState, Progress } from '../components/ui'
-import { Field, TextArea, TextInput } from '../components/ui/form'
+import { Field, Select, TextArea, TextInput } from '../components/ui/form'
 
 /** 「未归属项目」这一组的 key */
 const UNASSIGNED = '__unassigned__'
@@ -34,9 +34,13 @@ export function TasksPage() {
   const projectStages = useWorkspaceStore((s) => s.projectStages)
   const tasks = useWorkspaceStore((s) => s.tasks)
   const deleteTask = useWorkspaceStore((s) => s.deleteTask)
+  const moveProject = useWorkspaceStore((s) => s.moveProject)
   const createProjectStage = useWorkspaceStore((s) => s.createProjectStage)
   const updateProjectStage = useWorkspaceStore((s) => s.updateProjectStage)
   const deleteProjectStage = useWorkspaceStore((s) => s.deleteProjectStage)
+
+  const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null)
+  const [dragTarget, setDragTarget] = useState<{ id: string; placement: 'before' | 'after' } | null>(null)
 
   const [activeDetail, setActiveDetail] = useState<ActiveDetail>(null)
   const [taskEditorOpen, setTaskEditorOpen] = useState(false)
@@ -147,10 +151,10 @@ export function TasksPage() {
     setProjectEditorOpen(true)
   }
 
-  const openCreateStage = (projectId: string) => {
+  const openCreateStage = (projectId?: string) => {
     setEditingStage(null)
     setStageForm({
-      projectId,
+      projectId: projectId || projects[0]?.id || '',
       title: '',
       startDate: today,
       endDate: addDays(today, 7),
@@ -171,10 +175,42 @@ export function TasksPage() {
     setStageModalOpen(true)
   }
 
+  const handleProjectDragStart = (projectId: string, event: DragEvent<HTMLDivElement>) => {
+    setDraggedProjectId(projectId)
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', projectId)
+  }
+
+  const handleProjectDragOver = (targetProjectId: string, event: DragEvent<HTMLDivElement>) => {
+    if (!draggedProjectId || draggedProjectId === targetProjectId) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    const rect = event.currentTarget.getBoundingClientRect()
+    const placement: 'before' | 'after' = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+    setDragTarget((prev) => (prev?.id === targetProjectId && prev.placement === placement ? prev : { id: targetProjectId, placement }))
+  }
+
+  const handleProjectDrop = (targetProjectId: string, event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const sourceId = draggedProjectId || event.dataTransfer.getData('text/plain')
+    if (sourceId && sourceId !== targetProjectId) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const placement: 'before' | 'after' = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+      moveProject(sourceId, targetProjectId, placement)
+    }
+    setDraggedProjectId(null)
+    setDragTarget(null)
+  }
+
+  const handleProjectDragEnd = () => {
+    setDraggedProjectId(null)
+    setDragTarget(null)
+  }
+
   const invalidStageRange = Boolean(stageForm.startDate && stageForm.endDate && stageForm.endDate < stageForm.startDate)
 
   const submitStage = () => {
-    if (!stageForm.title.trim() || !stageForm.startDate || !stageForm.endDate || invalidStageRange) return
+    if (!stageForm.projectId || !stageForm.title.trim() || !stageForm.startDate || !stageForm.endDate || invalidStageRange) return
     if (editingStage) {
       updateProjectStage(editingStage.id, {
         title: stageForm.title.trim(),
@@ -208,6 +244,10 @@ export function TasksPage() {
               <FolderPlus size={14} />
               新建项目
             </Button>
+            <Button onClick={() => openCreateStage()} disabled={projects.length === 0}>
+              <Layers size={14} />
+              新建子项目
+            </Button>
             <Button variant="primary" onClick={() => openTask(null)}>
               <Plus size={14} />
               新建任务
@@ -238,20 +278,28 @@ export function TasksPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {groups.map((group) => (
-            <ProjectCard
-              key={group.key}
-              project={group.project}
-              stages={group.stages}
-              tasks={group.tasks}
-              onOpenStage={(stage) => setActiveDetail({ kind: 'stage', stageId: stage.id })}
-              onOpenUnstaged={() => setActiveDetail({ kind: 'unstaged', projectId: group.project?.id ?? null })}
-              onCreateStage={(projectId) => openCreateStage(projectId)}
-              onEditStage={(stage) => openEditStage(stage)}
-              onDeleteStage={(stage) => setPendingDeleteStage(stage)}
-              onEditProject={(project) => openProject(project)}
-            />
-          ))}
+          {groups.map((group) => {
+            const projectId = group.project?.id ?? null
+            return (
+              <ProjectCard
+                key={group.key}
+                project={group.project}
+                stages={group.stages}
+                tasks={group.tasks}
+                onOpenStage={(stage) => setActiveDetail({ kind: 'stage', stageId: stage.id })}
+                onOpenUnstaged={() => setActiveDetail({ kind: 'unstaged', projectId })}
+                onEditStage={(stage) => openEditStage(stage)}
+                onDeleteStage={(stage) => setPendingDeleteStage(stage)}
+                onEditProject={(project) => openProject(project)}
+                isDragging={Boolean(projectId && draggedProjectId === projectId)}
+                dropPlacement={projectId && dragTarget?.id === projectId ? dragTarget.placement : null}
+                onDragStart={projectId ? (event) => handleProjectDragStart(projectId, event) : undefined}
+                onDragOver={projectId ? (event) => handleProjectDragOver(projectId, event) : undefined}
+                onDrop={projectId ? (event) => handleProjectDrop(projectId, event) : undefined}
+                onDragEnd={handleProjectDragEnd}
+              />
+            )
+          })}
         </div>
       )}
 
@@ -385,7 +433,7 @@ export function TasksPage() {
             <Button
               variant="primary"
               onClick={submitStage}
-              disabled={!stageForm.title.trim() || !stageForm.startDate || !stageForm.endDate || invalidStageRange}
+              disabled={!stageForm.projectId || !stageForm.title.trim() || !stageForm.startDate || !stageForm.endDate || invalidStageRange}
             >
               {editingStage ? '保存修改' : '创建子项目'}
             </Button>
@@ -393,6 +441,19 @@ export function TasksPage() {
         }
       >
         <div className="grid grid-cols-2 gap-4">
+          <Field label="所属项目" className="col-span-2">
+            <Select
+              value={stageForm.projectId}
+              disabled={Boolean(editingStage)}
+              onChange={(e) => setStageForm((f) => ({ ...f, projectId: e.target.value }))}
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Field label="子项目名称" className="col-span-2">
             <TextInput
               autoFocus

@@ -1,10 +1,10 @@
-import { CalendarRange, ChevronRight, FolderKanban, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useMemo } from 'react'
+import { CalendarRange, ChevronRight, FolderKanban, GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { useMemo, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task } from '../../types'
 import { diffDays, relativeDayLabel, todayISO } from '../../lib/date'
 import { projectBreakdown } from '../../lib/stats'
 import { cn, percent, resolveProjectColor } from '../../lib/utils'
-import { Badge, Button, Card, Dot, IconButton, Progress } from '../ui'
+import { Badge, Card, Dot, IconButton, Progress } from '../ui'
 import { ProjectProgressRing } from './ProjectProgressRing'
 
 export const PROJECT_STATUS_LABEL: Record<Project['status'], string> = {
@@ -43,10 +43,15 @@ export function ProjectCard({
   tasks,
   onOpenStage,
   onOpenUnstaged,
-  onCreateStage,
   onEditStage,
   onDeleteStage,
   onEditProject,
+  isDragging = false,
+  dropPlacement = null,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
 }: {
   /** null 表示「未归属项目」那一组 */
   project: Project | null
@@ -54,10 +59,15 @@ export function ProjectCard({
   tasks: Task[]
   onOpenStage: (stage: ProjectStage) => void
   onOpenUnstaged: () => void
-  onCreateStage?: (projectId: string) => void
   onEditStage: (stage: ProjectStage) => void
   onDeleteStage: (stage: ProjectStage) => void
   onEditProject?: (project: Project) => void
+  isDragging?: boolean
+  dropPlacement?: 'before' | 'after' | null
+  onDragStart?: (event: DragEvent<HTMLDivElement>) => void
+  onDragOver?: (event: DragEvent<HTMLDivElement>) => void
+  onDrop?: (event: DragEvent<HTMLDivElement>) => void
+  onDragEnd?: () => void
 }) {
   const today = todayISO()
   const breakdown = useMemo(() => projectBreakdown(tasks, project?.id ?? null), [tasks, project?.id])
@@ -75,121 +85,129 @@ export function ProjectCard({
   const unstagedRate = percent(unstagedDone, unstagedCounted.length)
 
   return (
-    <Card padded={false} className="overflow-hidden">
-      <div className="grid grid-cols-1 divide-y divide-navy-100/80 dark:divide-ink-800/80 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-        {/* 左侧：项目总览 */}
-        <div className="flex flex-col justify-between gap-3 p-4 lg:col-span-5">
-          <div className="flex items-start gap-4">
-            <div className="shrink-0 pt-0.5">
-              <ProjectProgressRing value={breakdown.rate} color={project?.color ?? 'slate'} />
-            </div>
+    <div
+      draggable={Boolean(project)}
+      onDragStart={project ? onDragStart : undefined}
+      onDragOver={project ? onDragOver : undefined}
+      onDrop={project ? onDrop : undefined}
+      onDragEnd={project ? onDragEnd : undefined}
+      className="relative"
+    >
+      {dropPlacement === 'before' ? (
+        <div className="pointer-events-none absolute -top-2.5 left-2 right-2 z-10 h-1 rounded-full bg-accent-500 shadow-sm" />
+      ) : null}
+      <Card
+        padded={false}
+        className={cn(
+          'overflow-hidden transition-all',
+          project && 'cursor-grab active:cursor-grabbing',
+          isDragging && 'scale-[0.99] opacity-50 ring-2 ring-accent-400/60',
+        )}
+      >
+        <div className="grid grid-cols-1 divide-y divide-navy-100/80 dark:divide-ink-800/80 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          {/* 左侧：项目总览 */}
+          <div className="flex items-center gap-3 p-4 lg:col-span-5">
+            {project ? (
+              <div
+                title="拖动调整项目顺序"
+                className="-ml-1 shrink-0 text-navy-300 transition-colors hover:text-navy-500 dark:text-ink-600 dark:hover:text-ink-300"
+              >
+                <GripVertical size={16} />
+              </div>
+            ) : null}
+            <div className="flex min-w-0 flex-1 items-start gap-4">
+              <div className="shrink-0 pt-0.5">
+                <ProjectProgressRing value={breakdown.rate} color={project?.color ?? 'slate'} />
+              </div>
 
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <Dot style={{ background: palette.hex }} />
-                  <h3 className="truncate text-[15px] font-bold text-navy-900 dark:text-ink-50">
-                    {project ? project.name : '未归属项目'}
-                  </h3>
-                  {project?.code ? (
-                    <Badge className="border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
-                      {project.code}
-                    </Badge>
-                  ) : null}
-                  {project ? (
-                    <Badge
-                      className={
-                        project.status === 'active'
-                          ? 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-100'
-                          : 'border-navy-100 bg-white text-navy-400 dark:border-ink-800 dark:bg-ink-900'
-                      }
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <Dot style={{ background: palette.hex }} />
+                    <h3 className="truncate text-[15px] font-bold text-navy-900 dark:text-ink-50">
+                      {project ? project.name : '未归属项目'}
+                    </h3>
+                    {project?.code ? (
+                      <Badge className="border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
+                        {project.code}
+                      </Badge>
+                    ) : null}
+                    {project ? (
+                      <Badge
+                        className={
+                          project.status === 'active'
+                            ? 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-100'
+                            : 'border-navy-100 bg-white text-navy-400 dark:border-ink-800 dark:bg-ink-900'
+                        }
+                      >
+                        {PROJECT_STATUS_LABEL[project.status]}
+                      </Badge>
+                    ) : null}
+                    {project?.deadline ? (
+                      <Badge
+                        className={cn(
+                          'border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300',
+                          overdueDeadline &&
+                            'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200',
+                        )}
+                      >
+                        截止 {relativeDayLabel(project.deadline)}
+                      </Badge>
+                    ) : null}
+                  </div>
+
+                  {project && onEditProject ? (
+                    <IconButton
+                      title="编辑项目"
+                      className="-mr-1 -mt-1 shrink-0"
+                      onClick={() => onEditProject(project)}
                     >
-                      {PROJECT_STATUS_LABEL[project.status]}
-                    </Badge>
-                  ) : null}
-                  {project?.deadline ? (
-                    <Badge
-                      className={cn(
-                        'border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300',
-                        overdueDeadline &&
-                          'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200',
-                      )}
-                    >
-                      截止 {relativeDayLabel(project.deadline)}
-                    </Badge>
+                      <Pencil size={14} />
+                    </IconButton>
                   ) : null}
                 </div>
 
-                {project && onEditProject ? (
-                  <IconButton
-                    title="编辑项目"
-                    className="-mr-1 -mt-1 shrink-0"
-                    onClick={() => onEditProject(project)}
-                  >
-                    <Pencil size={14} />
-                  </IconButton>
+                {project?.description ? (
+                  <p className="mt-1 line-clamp-2 text-[12px] text-navy-400">{project.description}</p>
                 ) : null}
-              </div>
 
-              {project?.description ? (
-                <p className="mt-1 line-clamp-2 text-[12px] text-navy-400">{project.description}</p>
-              ) : null}
+                <div className="mt-3 flex items-center gap-2.5">
+                  <Progress
+                    value={breakdown.rate}
+                    className="h-1.5 flex-1"
+                    barClassName={palette.barClass || undefined}
+                    barStyle={palette.custom ? { background: palette.hex } : undefined}
+                  />
+                  <span className="shrink-0 font-mono text-[11.5px] text-navy-500 dark:text-ink-300">
+                    {breakdown.done}/{counted || 0}
+                  </span>
+                </div>
 
-              <div className="mt-3 flex items-center gap-2.5">
-                <Progress
-                  value={breakdown.rate}
-                  className="h-1.5 flex-1"
-                  barClassName={palette.barClass || undefined}
-                  barStyle={palette.custom ? { background: palette.hex } : undefined}
-                />
-                <span className="shrink-0 font-mono text-[11.5px] text-navy-500 dark:text-ink-300">
-                  {breakdown.done}/{counted || 0}
-                </span>
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-navy-400">
-                <span className="inline-flex items-center gap-1">
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent-500" />
-                  已完成 {breakdown.done}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-400" />
-                  进行中 {breakdown.inProgress}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
-                  待开始 {breakdown.todo}
-                </span>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-navy-400">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent-500" />
+                    已完成 {breakdown.done}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-gold-400" />
+                    进行中 {breakdown.inProgress}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
+                    待开始 {breakdown.todo}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
-          {project && onCreateStage ? (
-            <div className="flex items-center justify-between border-t border-navy-50 pt-2.5 dark:border-ink-800/80">
-              <span className="text-[11.5px] text-navy-400">
-                共 {stages.length} 个子项目
-              </span>
-              <Button size="xs" variant="soft" onClick={() => onCreateStage(project.id)}>
-                <Plus size={12} />
-                新建子项目
-              </Button>
-            </div>
-          ) : null}
-        </div>
-
-        {/* 右侧：子项目列表（每个子项目带进度条 + 起止日期，点击进入子项目详情） */}
-        <div className="flex flex-col justify-center gap-2 bg-navy-50/25 p-3.5 dark:bg-ink-900/25 lg:col-span-7">
-          {stages.length === 0 && unstagedTasks.length === 0 ? (
-            <div className="flex h-full min-h-[112px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-navy-200/80 px-4 py-5 text-center dark:border-ink-800">
-              <p className="text-[12px] text-navy-400">还没有子项目，点击下方按钮拆分阶段或子模块</p>
-              {project && onCreateStage ? (
-                <Button size="xs" variant="soft" onClick={() => onCreateStage(project.id)}>
-                  <Plus size={12} />
-                  新建子项目
-                </Button>
-              ) : null}
-            </div>
-          ) : (
+          {/* 右侧：子项目列表（每个子项目带进度条 + 起止日期，点击进入子项目详情） */}
+          <div className="flex flex-col justify-center gap-2 bg-navy-50/25 p-3.5 dark:bg-ink-900/25 lg:col-span-7">
+            {stages.length === 0 && unstagedTasks.length === 0 ? (
+              <div className="flex h-full min-h-[92px] items-center justify-center rounded-xl border border-dashed border-navy-200/80 px-4 py-4 text-center dark:border-ink-800">
+                <p className="text-[12px] text-navy-400">暂无子项目</p>
+              </div>
+            ) : (
             <div className="space-y-2">
               {stages.map((stage) => {
                 const stageTasks = tasks.filter((t) => t.stageId === stage.id)
@@ -309,7 +327,11 @@ export function ProjectCard({
             </div>
           )}
         </div>
-      </div>
-    </Card>
+        </div>
+      </Card>
+      {dropPlacement === 'after' ? (
+        <div className="pointer-events-none absolute -bottom-2.5 left-2 right-2 z-10 h-1 rounded-full bg-accent-500 shadow-sm" />
+      ) : null}
+    </div>
   )
 }

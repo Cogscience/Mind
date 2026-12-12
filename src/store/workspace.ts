@@ -127,9 +127,10 @@ export interface WorkspaceState extends WorkspaceData {
   updateSettings: (patch: Partial<UserSettings>) => void
   toggleTheme: () => void
 
-  // 项目与项目进展
+  // 项目与子项目
   upsertProject: (input: Partial<Project> & { name: string }) => string
   deleteProject: (id: string) => void
+  moveProject: (sourceId: string, targetId: string, placement: 'before' | 'after') => void
   createProjectStage: (input: {
     projectId: string
     title: string
@@ -412,6 +413,23 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           }),
         )
         toast('项目已删除，关联任务已移出该项目', 'warning')
+      },
+
+      moveProject: (sourceId, targetId, placement) => {
+        const { projects } = get()
+        const sourceIndex = projects.findIndex((project) => project.id === sourceId)
+        const targetIndex = projects.findIndex((project) => project.id === targetId)
+        if (sourceIndex < 0 || targetIndex < 0 || sourceId === targetId) return
+
+        const next = [...projects]
+        const [source] = next.splice(sourceIndex, 1)
+        const remainingTargetIndex = next.findIndex((project) => project.id === targetId)
+        const insertAt = placement === 'before' ? remainingTargetIndex : remainingTargetIndex + 1
+        next.splice(insertAt, 0, source)
+
+        if (next.every((project, index) => project.id === projects[index]?.id)) return
+        set((s) => mutate(s, '调整项目顺序', { projects: next }))
+        toast('项目顺序已更新', 'success')
       },
 
       createProjectStage: (input) => {
