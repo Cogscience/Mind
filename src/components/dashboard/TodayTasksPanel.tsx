@@ -1,11 +1,11 @@
-import { CheckCircle2, ChevronDown, Circle, ListChecks, Pencil, Play, Square } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Circle, ListChecks, Play, Square } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
 import type { Task } from '../../types'
 import { SLOT_LABEL, SLOT_ORDER, SLOT_TIME_HINT, formatDuration, formatSeconds, todayISO } from '../../lib/date'
 import { focusColorForTask, isTaskFocusing, runningFocusSecondsForTask } from '../../lib/focus'
 import { cn, resolveProjectColor, withAlpha } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
-import { Badge, Card, CardHeader, IconButton, Progress } from '../ui'
+import { Badge, Card, CardHeader, Progress } from '../ui'
 import { TaskEditorModal } from '../tasks/TaskEditorModal'
 
 export function TodayTasksPanel({ now }: { now: Date }) {
@@ -101,10 +101,17 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                           } as CSSProperties
                         }
                       >
-                        <div className="flex items-center gap-2 px-2.5 py-2">
+                        <div
+                          onClick={() => openEditor(task)}
+                          title="点击编辑任务"
+                          className="flex cursor-pointer items-center gap-2 px-2.5 py-2"
+                        >
                           <button
                             type="button"
-                            onClick={() => toggleTaskDone(task.id)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleTaskDone(task.id)
+                            }}
                             title={done ? '取消完成' : '完成任务'}
                             className="shrink-0 text-navy-400/80 hover:text-accent-600"
                           >
@@ -134,14 +141,15 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                                   <button
                                     type="button"
                                     title={subtasksExpanded ? '收起子任务' : '展开子任务'}
-                                    onClick={() =>
+                                    onClick={(e) => {
+                                      e.stopPropagation()
                                       setExpandedSubtasks((current) => {
                                         const next = new Set(current)
                                         if (next.has(task.id)) next.delete(task.id)
                                         else next.add(task.id)
                                         return next
                                       })
-                                    }
+                                    }}
                                     className="inline-flex items-center gap-1 rounded-full border border-white/70 bg-white/70 px-2 py-0.5 text-[10.5px] font-medium text-navy-600 transition-colors hover:bg-white dark:border-ink-700 dark:bg-ink-900/70 dark:text-ink-200 dark:hover:bg-ink-900"
                                   >
                                     <ListChecks size={10} />
@@ -158,7 +166,10 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                           <button
                             type="button"
                             title={running ? `停止专注：${task.title}` : `开始专注：${task.title}`}
-                            onClick={() => toggleTaskFocus(task.id)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleTaskFocus(task.id)
+                            }}
                             className={cn(
                               'flex h-8 min-w-[58px] shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold transition-colors',
                               running
@@ -179,13 +190,6 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                                   : '开始'}
                             </span>
                           </button>
-                          <IconButton
-                            title="编辑"
-                            onClick={() => openEditor(task)}
-                            className="h-6 w-6 opacity-0 group-hover:opacity-100"
-                          >
-                            <Pencil size={12} />
-                          </IconButton>
                         </div>
 
                         {subtasksExpanded ? (
