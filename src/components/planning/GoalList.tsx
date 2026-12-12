@@ -1,17 +1,18 @@
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { PlanGoal } from '../../types'
 import { cn } from '../../lib/utils'
 import { IconButton } from '../ui'
 import { TextInput } from '../ui/form'
 
-/** 长期目标列表：勾选完成、点击铅笔改名、删除、底部回车新增 */
+/** 长期目标列表：勾选完成、点击文字直接编辑、拖拽到底部删除、底部回车新增 */
 export function GoalList({
   goals,
   onAdd,
   onToggle,
   onUpdate,
-  onDelete,
+  onDragStart,
+  onDragEnd,
   compact,
   placeholder = '写一条长期目标，回车添加',
 }: {
@@ -19,7 +20,8 @@ export function GoalList({
   onAdd: (text: string) => void
   onToggle: (id: string) => void
   onUpdate: (id: string, text: string) => void
-  onDelete: (id: string) => void
+  onDragStart?: (goal: PlanGoal) => void
+  onDragEnd?: () => void
   compact?: boolean
   placeholder?: string
 }) {
@@ -36,15 +38,24 @@ export function GoalList({
   return (
     <div className="flex h-full flex-col">
       <div className={cn('flex-1 space-y-1', compact ? 'text-[12px]' : 'text-[13px]')}>
-        {goals.map((goal) => (
-          <div
-            key={goal.id}
-            className={cn(
-              'group rounded-lg px-1.5 py-1 transition-colors hover:bg-navy-50/60 dark:hover:bg-ink-900/60',
-              !compact && 'flex items-start gap-2',
-            )}
-          >
-            <div className={cn('flex items-start gap-2', !compact && 'min-w-0 flex-1')}>
+        {goals.map((goal) => {
+          const isEditing = editingId === goal.id
+          return (
+            <div
+              key={goal.id}
+              draggable={!isEditing}
+              onDragStart={(event) => {
+                if (isEditing) return
+                event.dataTransfer.setData('text/plain', goal.id)
+                event.dataTransfer.effectAllowed = 'move'
+                onDragStart?.(goal)
+              }}
+              onDragEnd={() => onDragEnd?.()}
+              className={cn(
+                'flex items-start gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-navy-50/60 dark:hover:bg-ink-900/60',
+                !isEditing && 'cursor-grab active:cursor-grabbing',
+              )}
+            >
               <button
                 type="button"
                 onClick={() => onToggle(goal.id)}
@@ -58,7 +69,7 @@ export function GoalList({
               >
                 <Check size={11} />
               </button>
-              {editingId === goal.id ? (
+              {isEditing ? (
                 <input
                   autoFocus
                   value={editingText}
@@ -78,8 +89,13 @@ export function GoalList({
                 />
               ) : (
                 <span
+                  title="点击编辑，拖动到底部删除"
+                  onClick={() => {
+                    setEditingId(goal.id)
+                    setEditingText(goal.text)
+                  }}
                   className={cn(
-                    'min-w-0 flex-1 font-semibold leading-relaxed text-navy-900 dark:text-ink-50',
+                    'min-w-0 flex-1 cursor-pointer font-semibold leading-relaxed text-navy-900 dark:text-ink-50',
                     goal.done && 'font-medium text-navy-400 line-through dark:text-ink-500',
                   )}
                 >
@@ -87,30 +103,8 @@ export function GoalList({
                 </span>
               )}
             </div>
-            <div
-              className={cn(
-                'items-center',
-                compact
-                  ? 'mt-0.5 hidden justify-end gap-0.5 group-hover:flex'
-                  : 'flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100',
-              )}
-            >
-              <IconButton
-                title="编辑目标"
-                className="h-6 w-6"
-                onClick={() => {
-                  setEditingId(goal.id)
-                  setEditingText(goal.text)
-                }}
-              >
-                <Pencil size={11} />
-              </IconButton>
-              <IconButton title="删除目标" className="h-6 w-6" onClick={() => onDelete(goal.id)}>
-                <Trash2 size={11} />
-              </IconButton>
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
 
       <div className="mt-2 flex items-center gap-1.5">

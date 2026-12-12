@@ -5,7 +5,9 @@ import { MONTHS, YEAR_HALVES, monthKey, yearHalfKey } from '../lib/planning'
 import { useWorkspaceStore } from '../store/workspace'
 import { cn, percent } from '../lib/utils'
 import { PageHeader } from '../components/layout/PageHeader'
+import { TrashDropZone } from '../components/calendar/TrashDropZone'
 import { GoalList } from '../components/planning/GoalList'
+import { ConfirmDialog } from '../components/ui/Modal'
 import { Badge, Button, Card, CardHeader, Chip, Progress } from '../components/ui'
 
 type ViewMode = 'year' | 'month'
@@ -28,6 +30,8 @@ export function PlanningPage({
   const view = controlledView ?? internalView
   const setView = (next: ViewMode) => setInternalView(next)
   const [year, setYear] = useState(() => new Date().getFullYear())
+  const [dragging, setDragging] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<PlanGoal | null>(null)
   const now = new Date()
   const thisYear = now.getFullYear()
   const thisMonthKey = monthKey(thisYear, now.getMonth() + 1)
@@ -144,7 +148,8 @@ export function PlanningPage({
                       onAdd={(text) => addPlanGoal('year', key, text)}
                       onToggle={togglePlanGoal}
                       onUpdate={(id, text) => updatePlanGoal(id, { text })}
-                      onDelete={deletePlanGoal}
+                      onDragStart={() => setDragging(true)}
+                      onDragEnd={() => setDragging(false)}
                     />
                   </div>
                 </div>
@@ -216,7 +221,8 @@ export function PlanningPage({
                       onAdd={(text) => addPlanGoal('month', key, text)}
                       onToggle={togglePlanGoal}
                       onUpdate={(id, text) => updatePlanGoal(id, { text })}
-                      onDelete={deletePlanGoal}
+                      onDragStart={() => setDragging(true)}
+                      onDragEnd={() => setDragging(false)}
                     />
                   </div>
                 </div>
@@ -225,6 +231,30 @@ export function PlanningPage({
           </div>
         </Card>
       )}
+
+      {/* 拖拽到屏幕底部删除（与周视图一致） */}
+      <TrashDropZone
+        active={dragging}
+        onDrop={(goalId) => {
+          setDragging(false)
+          const goal = planGoals.find((item) => item.id === goalId)
+          if (goal) setPendingDelete(goal)
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="确定要删除该目标吗？"
+        description={`「${pendingDelete?.text ?? ''}」删除后可在侧边栏点「撤销」找回。`}
+        confirmText="确定"
+        cancelText="取消"
+        danger
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) deletePlanGoal(pendingDelete.id)
+          setPendingDelete(null)
+        }}
+      />
     </>
   )
 }
