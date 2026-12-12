@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mind-pwa-v1'
+const CACHE_NAME = 'mind-pwa-v2'
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './favicon.svg', './manifest.webmanifest']).catch(() => undefined)),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './favicon.svg', './icon-192.png', './icon-512.png', './manifest.webmanifest']).catch(() => undefined)),
   )
 })
 
