@@ -1,5 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#1a2b4a" />
-  <path d="M16 45V19l16 17 16-17v26" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
-  <circle cx="47" cy="47" r="5" fill="#2f9e8f" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="68%">
+      <stop offset="0%" stop-color="#3B0764"/>
+      <stop offset="55%" stop-color="#1E1B4B"/>
+      <stop offset="100%" stop-color="#090D1A"/>
+    </radialGradient>
+    <clipPath id="squircle">
+      <rect x="24" y="24" width="976" height="976" rx="228"/>
+    </clipPath>
+    <filter id="orbitBlur" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+    <linearGradient id="waveGrad" gradientUnits="userSpaceOnUse" x1="150" y1="540" x2="874" y2="480">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.72"/>
+      <stop offset="28%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#818CF8"/>
+      <stop offset="80%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.82"/>
+    </linearGradient>
+    <filter id="waveGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="11" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="waveOuter" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#squircle)">
+    <!-- Variant 08 Background -->
+    <rect x="24" y="24" width="976" height="976" rx="228" fill="url(#bg)"/>
+
+    <!-- Variant 08 Softly Blurred Quantum Orbits -->
+    <g filter="url(#orbitBlur)" opacity="0.34" fill="none" stroke-width="22">
+      <ellipse cx="512" cy="512" rx="346" ry="132" stroke="#F472B6" transform="rotate(-30 512 512)"/>
+      <ellipse cx="512" cy="512" rx="346" ry="132" stroke="#818CF8" transform="rotate(30 512 512)"/>
+      <ellipse cx="512" cy="512" rx="346" ry="132" stroke="#38BDF8" transform="rotate(90 512 512)"/>
+    </g>
+
+    <!-- Variant 07 Foreground Breathing Light-Trail Wave -->
+    <path d="M 152 530 C 224 530 258 398 322 398 C 388 398 412 670 484 670 C 558 670 576 296 644 296 C 712 296 748 558 872 510"
+          fill="none" stroke="url(#waveGrad)" stroke-width="82" stroke-linecap="round" opacity="0.34" filter="url(#waveOuter)"/>
+    <path d="M 152 530 C 224 530 258 398 322 398 C 388 398 412 670 484 670 C 558 670 576 296 644 296 C 712 296 748 558 872 510"
+          fill="none" stroke="url(#waveGrad)" stroke-width="58" stroke-linecap="round" filter="url(#waveGlow)"/>
+    <path d="M 152 530 C 224 530 258 398 322 398 C 388 398 412 670 484 670 C 558 670 576 296 644 296 C 712 296 748 558 872 510"
+          fill="none" stroke="#FFFFFF" stroke-width="13" stroke-linecap="round" opacity="0.65"/>
+  </g>
+
+  <!-- Subtle luminous rim -->
+  <rect x="30" y="30" width="964" height="964" rx="222" fill="none" stroke="#E879F9" stroke-opacity="0.22" stroke-width="6"/>
 </svg>
