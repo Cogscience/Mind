@@ -1,30 +1,22 @@
-import { CheckCircle2, ChevronDown, Circle, ListChecks, Pencil, Play, Plus, Square } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Circle, ListChecks, Pencil, Play, Square } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
-import type { SlotId, Task } from '../../types'
+import type { Task } from '../../types'
 import { SLOT_LABEL, SLOT_ORDER, SLOT_TIME_HINT, formatDuration, formatSeconds, todayISO } from '../../lib/date'
 import { focusColorForTask, isTaskFocusing, runningFocusSecondsForTask } from '../../lib/focus'
 import { cn, resolveProjectColor, withAlpha } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
-import { Badge, Button, Card, CardHeader, IconButton, Progress } from '../ui'
-import { TextInput } from '../ui/form'
+import { Badge, Card, CardHeader, IconButton, Progress } from '../ui'
 import { TaskEditorModal } from '../tasks/TaskEditorModal'
 
 export function TodayTasksPanel({ now }: { now: Date }) {
   const tasks = useWorkspaceStore((s) => s.tasks)
   const projects = useWorkspaceStore((s) => s.projects)
-  const createTask = useWorkspaceStore((s) => s.createTask)
   const toggleTaskDone = useWorkspaceStore((s) => s.toggleTaskDone)
   const taskFocusSessions = useWorkspaceStore((s) => s.taskFocusSessions)
   const taskFocusTimer = useWorkspaceStore((s) => s.taskFocusTimer)
   const toggleTaskFocus = useWorkspaceStore((s) => s.toggleTaskFocus)
   const toggleSubtask = useWorkspaceStore((s) => s.toggleSubtask)
 
-  const [quick, setQuick] = useState<Record<SlotId, string>>({
-    allday: '',
-    morning: '',
-    afternoon: '',
-    evening: '',
-  })
   const [editing, setEditing] = useState<Task | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [expandedSubtasks, setExpandedSubtasks] = useState<Set<string>>(() => new Set())
@@ -42,17 +34,9 @@ export function TodayTasksPanel({ now }: { now: Date }) {
       <CardHeader
         title="今日任务"
         action={
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-[12.5px] font-semibold text-navy-700 dark:text-ink-100">
-                完成 {todayDone}/{todayTasks.length}
-              </p>
-            </div>
-            <Button variant="soft" size="sm" onClick={() => openEditor(null)}>
-              <Plus size={13} />
-              新建任务
-            </Button>
-          </div>
+          <p className="text-[12.5px] font-semibold text-navy-700 dark:text-ink-100">
+            完成 {todayDone}/{todayTasks.length}
+          </p>
         }
       />
 
@@ -231,18 +215,6 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                   })
                 )}
               </div>
-
-              <TextInput
-                className="mt-2 py-1.5 text-[12px]"
-                value={quick[slot]}
-                placeholder="快速添加任务，回车确认"
-                onChange={(e) => setQuick((q) => ({ ...q, [slot]: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || !quick[slot].trim()) return
-                  createTask({ title: quick[slot].trim(), scheduledDate: today, slot, dueDate: today })
-                  setQuick((q) => ({ ...q, [slot]: '' }))
-                }}
-              />
             </div>
           )
         })}
