@@ -24,7 +24,6 @@ export function StudyPlanPage({ initialView = 'week' }: { initialView?: StudyPla
     <>
       <PageHeader
         title="学习计划"
-        description="周视图用于安排任务与打卡；月视图和学期视图用于记录长期目标。"
         actions={
           <div
             data-study-plan-tabs

@@ -1,4 +1,4 @@
-import { CalendarRange, ChevronLeft, ChevronRight, Info, Target } from 'lucide-react'
+import { CalendarRange, ChevronLeft, ChevronRight, Target } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { PlanGoal, PlanScope } from '../types'
 import { ALL_SEMESTERS, MONTHS, SEMESTER_GROUPS, monthKey, semesterSubtitle } from '../lib/planning'
@@ -74,12 +74,6 @@ export function PlanningPage({
         />
       ) : null}
 
-      <div className="mb-4 flex items-center gap-2 rounded-xl border border-navy-100 bg-white px-3 py-2 text-[12px] text-navy-500 dark:border-ink-800 dark:bg-ink-950 dark:text-ink-300">
-        <Info size={13} className="shrink-0 text-accent-500" />
-        这里记录的是长期目标，<strong className="font-semibold">不会参与任务管理和日历</strong>；需要执行时，再去
-        「任务管理」把它拆成具体任务。
-      </div>
-
       {view === 'semester' ? (
         <div className="space-y-4">
           {SEMESTER_GROUPS.map((group) => {
@@ -151,7 +145,6 @@ export function PlanningPage({
         <Card>
           <CardHeader
             title={`${year} 年月度目标`}
-            subtitle="每月写下这个月想达到的状态（同样不进入任务系统）"
             action={
               <div className="flex items-center gap-1.5">
                 <Badge className="border-navy-100 bg-white font-mono text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
@@ -170,7 +163,7 @@ export function PlanningPage({
             }
           />
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {MONTHS.map((month) => {
               const key = monthKey(year, month.month)
               const goals = goalsOf('month', key)
@@ -180,7 +173,7 @@ export function PlanningPage({
                 <div
                   key={key}
                   className={cn(
-                    'flex min-h-[184px] flex-col rounded-2xl border border-navy-100 p-3 dark:border-ink-800',
+                    'flex min-h-[148px] flex-col rounded-2xl border border-navy-100 p-2.5 dark:border-ink-800',
                     isCurrent
                       ? 'border-accent-300 bg-accent-50/40 ring-1 ring-accent-300/60 dark:border-accent-800 dark:bg-accent-900/10'
                       : 'bg-white dark:bg-ink-950',
