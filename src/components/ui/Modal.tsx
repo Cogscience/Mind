@@ -1,7 +1,10 @@
 import { X } from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from '../../lib/utils'
 import { Button, IconButton } from './index'
+
+/** 全局弹窗计数：支持多层嵌套弹窗（如子项目详情内再打开新建任务），全部关闭后才恢复页面滚动 */
+let openModalCount = 0
 
 export function Modal({
   open,
@@ -20,19 +23,27 @@ export function Modal({
   footer?: ReactNode
   width?: string
 }) {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    openModalCount += 1
+    if (openModalCount === 1) {
+      document.body.style.overflow = 'hidden'
+    }
     return () => {
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
+      openModalCount = Math.max(0, openModalCount - 1)
+      if (openModalCount === 0) {
+        document.body.style.overflow = ''
+      }
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 
