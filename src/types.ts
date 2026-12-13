@@ -47,7 +47,21 @@ export type PomodoroMode = 'focus' | 'break'
 export type ThemeMode = 'light' | 'dark'
 
 /** 强调色主题：按钮、选中导航、进度条等会跟着变 */
-export type AccentTheme = 'navy' | 'teal' | 'violet' | 'gold' | 'rose' | 'sky'
+export type AccentTheme =
+  | 'navy'
+  | 'indigo'
+  | 'violet'
+  | 'fuchsia'
+  | 'pink'
+  | 'rose'
+  | 'crimson'
+  | 'orange'
+  | 'gold'
+  | 'lime'
+  | 'emerald'
+  | 'teal'
+  | 'cyan'
+  | 'sky'
 
 /** 用户设置 */
 export interface UserSettings {

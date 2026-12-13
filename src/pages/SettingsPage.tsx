@@ -185,7 +185,10 @@ export function SettingsPage() {
                       : 'border-navy-100 text-navy-500 hover:border-navy-300 dark:border-ink-800 dark:text-ink-300',
                   )}
                 >
-                  <span className="h-3.5 w-3.5 rounded-full" style={{ background: item.hex }} />
+                  <span
+                    className="h-3.5 w-3.5 rounded-full"
+                    style={{ background: settings.theme === 'dark' ? item.darkHex : item.hex }}
+                  />
                   {item.label}
                 </button>
               ))}

@@ -2,13 +2,21 @@ import type { Priority, ReminderType, SlotId, TaskStatus } from '../types'
 import type { AccentTheme } from '../types'
 
 /** 可选的强调色主题（按钮 / 选中导航 / 进度条等会跟着变） */
-export const ACCENT_THEMES: Array<{ key: AccentTheme; label: string; hex: string; soft: string }> = [
-  { key: 'navy', label: '藏青', hex: '#1a2b4a', soft: '#eef2f8' },
-  { key: 'teal', label: '青绿', hex: '#1f6a5f', soft: '#e9f6f3' },
-  { key: 'violet', label: '紫罗兰', hex: '#574a8a', soft: '#f1eefb' },
-  { key: 'gold', label: '琥珀', hex: '#8a6a12', soft: '#fbf4e0' },
-  { key: 'rose', label: '玫瑰', hex: '#8f3f45', soft: '#fbeceb' },
-  { key: 'sky', label: '天蓝', hex: '#255f85', soft: '#eaf3f9' },
+export const ACCENT_THEMES: Array<{ key: AccentTheme; label: string; hex: string; darkHex: string; soft: string }> = [
+  { key: 'navy', label: '藏青', hex: '#1a2b4a', darkHex: '#3b82f6', soft: '#eef2f8' },
+  { key: 'indigo', label: '靛蓝', hex: '#3f46b5', darkHex: '#6366f1', soft: '#eef0fd' },
+  { key: 'violet', label: '紫罗兰', hex: '#574a8a', darkHex: '#8b5cf6', soft: '#f1eefb' },
+  { key: 'fuchsia', label: '霓虹紫', hex: '#9c279b', darkHex: '#d946ef', soft: '#faebfa' },
+  { key: 'pink', label: '樱花粉', hex: '#b8326a', darkHex: '#ec4899', soft: '#fcebf3' },
+  { key: 'rose', label: '玫瑰', hex: '#8f3f45', darkHex: '#f43f5e', soft: '#fbeceb' },
+  { key: 'crimson', label: '绯红', hex: '#b53030', darkHex: '#ef4444', soft: '#fdecec' },
+  { key: 'orange', label: '落日橙', hex: '#c2541a', darkHex: '#f97316', soft: '#fef1e8' },
+  { key: 'gold', label: '琥珀', hex: '#8a6a12', darkHex: '#f59e0b', soft: '#fbf4e0' },
+  { key: 'lime', label: '青柠', hex: '#4d7c0f', darkHex: '#84cc16', soft: '#f0f9e4' },
+  { key: 'emerald', label: '翡翠绿', hex: '#0f7655', darkHex: '#10b981', soft: '#e8f7f1' },
+  { key: 'teal', label: '青绿', hex: '#1f6a5f', darkHex: '#14b8a6', soft: '#e9f6f3' },
+  { key: 'cyan', label: '湖青', hex: '#0e7490', darkHex: '#06b6d4', soft: '#e8f7fa' },
+  { key: 'sky', label: '天蓝', hex: '#255f85', darkHex: '#0ea5e9', soft: '#eaf3f9' },
 ]
 
 /** 极简 className 合并 */
