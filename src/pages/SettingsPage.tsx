@@ -9,7 +9,6 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { CloudSyncCard } from '../components/settings/CloudSyncCard'
 import { ConfirmDialog } from '../components/ui/Modal'
 import { Badge, Button, Card, CardHeader, StatCard } from '../components/ui'
-import { Field, TextInput } from '../components/ui/form'
 
 
 export function SettingsPage() {
@@ -194,16 +193,6 @@ export function SettingsPage() {
               ))}
             </div>
             <p className="mt-2 text-[11px] text-navy-400">切换后立即生效；深色模式下会自动用更亮的同色系。</p>
-          </div>
-
-          <div className="mt-4 border-t border-navy-50 pt-4 dark:border-ink-800">
-            <Field label="称呼">
-              <TextInput
-                value={settings.userName}
-                onChange={(e) => updateSettings({ userName: e.target.value })}
-                placeholder="PhD"
-              />
-            </Field>
           </div>
         </Card>
 
