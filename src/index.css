@@ -596,8 +596,9 @@
     box-shadow: inset 0 1px 2px rgba(8, 12, 22, 0.25);
   }
 
-  html.dark .input::placeholder {
-    color: #9fb0c8;
+  html.dark .input::placeholder,
+  html.dark textarea::placeholder {
+    color: #b0bdd2;
   }
 
   html.dark .input:focus,
@@ -688,6 +689,17 @@
       color-mix(in srgb, var(--task-color) 74%, transparent),
       color-mix(in srgb, var(--task-color) 32%, transparent)
     ) !important;
+  }
+
+  /* 深色模式下未单独标注 dark:text-* 的浅色小字自动提亮为柔和白灰（不喧宾夺主） */
+  :where(html.dark) .text-navy-300 {
+    color: #b0bdd2;
+  }
+  :where(html.dark) .text-navy-400 {
+    color: #c2cce0;
+  }
+  :where(html.dark) .text-navy-500 {
+    color: #cfd8e8;
   }
 
   /* 笔记本深色模式：纯黑灰底 + 鲜明纯白字，自动消除粘贴带来的白色背景条与黑色字体 */
