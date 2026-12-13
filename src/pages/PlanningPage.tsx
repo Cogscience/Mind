@@ -118,7 +118,7 @@ export function PlanningPage({
                   className={cn(
                     'flex min-h-[360px] flex-col rounded-2xl p-4',
                     isCurrent
-                      ? 'border-2 border-accent-500 bg-accent-100/65 shadow-sm dark:border-white/90 dark:bg-emerald-500/20 dark:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
+                      ? 'border-2 border-accent-500 bg-accent-100/65 shadow-sm dark:border-white/85 dark:bg-white/[0.07] dark:shadow-[0_0_16px_rgba(255,255,255,0.08)]'
                       : 'border border-navy-100 bg-white dark:border-ink-800 dark:bg-ink-950',
                   )}
                 >
@@ -127,7 +127,7 @@ export function PlanningPage({
                       <h3 className="text-[17px] font-black text-navy-900 dark:text-ink-50">{item.label}</h3>
                       <span className="font-mono text-[11.5px] text-navy-400 dark:text-ink-400">{item.range}</span>
                       {isCurrent ? (
-                        <Badge className="border-accent-500 bg-accent-500 px-1.5 text-white dark:border-emerald-300 dark:bg-emerald-500 dark:text-white">
+                        <Badge className="border-accent-500 bg-accent-500 px-1.5 text-white dark:border-white/40 dark:bg-white/20 dark:text-white">
                           当前
                         </Badge>
                       ) : null}
@@ -191,7 +191,7 @@ export function PlanningPage({
                   className={cn(
                     'flex min-h-[148px] flex-col rounded-2xl p-2.5',
                     isCurrent
-                      ? 'border-2 border-accent-500 bg-accent-100/65 shadow-sm dark:border-white/90 dark:bg-emerald-500/20 dark:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
+                      ? 'border-2 border-accent-500 bg-accent-100/65 shadow-sm dark:border-white/85 dark:bg-white/[0.07] dark:shadow-[0_0_16px_rgba(255,255,255,0.08)]'
                       : 'border border-navy-100 bg-white dark:border-ink-800 dark:bg-ink-950',
                   )}
                 >
@@ -199,7 +199,7 @@ export function PlanningPage({
                     <div className="flex items-baseline gap-1.5">
                       <h3 className="text-[15px] font-black text-navy-900 dark:text-ink-50">{month.label}</h3>
                       {isCurrent ? (
-                        <Badge className="border-accent-500 bg-accent-500 px-1.5 text-white dark:border-emerald-300 dark:bg-emerald-500 dark:text-white">
+                        <Badge className="border-accent-500 bg-accent-500 px-1.5 text-white dark:border-white/40 dark:bg-white/20 dark:text-white">
                           本月
                         </Badge>
                       ) : null}

@@ -254,7 +254,7 @@ export function WeekBoard({
                   className={cn(
                     'rounded-2xl border bg-white p-3 dark:bg-ink-900/50',
                     today
-                      ? 'border-2 border-accent-500 bg-accent-50/70 dark:border-white/90 dark:bg-emerald-500/20'
+                      ? 'border-2 border-accent-500 bg-accent-50/70 dark:border-white/85 dark:bg-white/[0.07]'
                       : 'border-navy-100 dark:border-ink-800',
                   )}
                 >
@@ -344,7 +344,7 @@ export function WeekBoard({
               className={cn(
                 'px-2.5 py-2 text-left transition-colors',
                 isToday(date)
-                  ? 'relative z-10 border-x-2 border-t-2 border-accent-500 bg-accent-100/85 dark:border-white/90 dark:bg-emerald-500/30'
+                  ? 'relative z-10 border-x-2 border-t-2 border-accent-500 bg-accent-100/85 dark:border-white/85 dark:bg-white/[0.12]'
                   : 'border-l border-navy-100 hover:bg-navy-50/70 dark:border-ink-800 dark:hover:bg-ink-900/50',
                 active && !isToday(date) && 'ring-1 ring-inset ring-navy-700 dark:ring-ink-400',
               )}
@@ -362,7 +362,7 @@ export function WeekBoard({
                   <span className="font-mono text-[10.5px] text-navy-400">{formatDateShort(date)}</span>
                 </span>
                 {isToday(date) ? (
-                  <Badge className="border-accent-500 bg-accent-500 px-1.5 text-white dark:border-emerald-300 dark:bg-emerald-500 dark:text-white">
+                  <Badge className="border-accent-500 bg-accent-500 px-1.5 text-white dark:border-white/40 dark:bg-white/20 dark:text-white">
                     今天
                   </Badge>
                 ) : null}
@@ -432,11 +432,11 @@ export function WeekBoard({
                   'group relative min-h-[152px] px-2 py-2 transition-colors',
                   isToday(date)
                     ? cn(
-                        'z-10 border-x-2 border-accent-500 bg-accent-100/55 dark:border-white/90 dark:bg-emerald-500/20',
+                        'z-10 border-x-2 border-accent-500 bg-accent-100/55 dark:border-white/85 dark:bg-white/[0.07]',
                         slotIndex === SLOT_ORDER.length - 1 && 'border-b-2',
                       )
                     : 'border-l border-navy-100 dark:border-ink-800',
-                  isHover && 'bg-accent-100/80 ring-2 ring-inset ring-accent-400/70 dark:bg-emerald-500/35',
+                  isHover && 'bg-accent-100/80 ring-2 ring-inset ring-accent-400/70 dark:bg-white/[0.16] dark:ring-white/50',
                 )}
               >
                 <div className="mb-1.5 flex items-center justify-end gap-0.5">
