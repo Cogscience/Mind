@@ -565,40 +565,49 @@
   }
 
   html.dark .today-task {
-    border-color: color-mix(in srgb, var(--task-color) 72%, #ffffff 28%) !important;
-    border-left: 4px solid color-mix(in srgb, var(--task-color) 52%, #ffffff 48%) !important;
+    border-color: color-mix(in srgb, var(--task-color) 62%, rgba(255, 255, 255, 0.22)) !important;
+    border-left: 4px solid color-mix(in srgb, var(--task-color) 75%, #ffffff 25%) !important;
     background: linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--task-color) 90%, #ffffff 10%),
-      color-mix(in srgb, var(--task-color) 76%, #0f172a 24%)
+      90deg,
+      color-mix(in srgb, var(--task-color) 64%, transparent),
+      color-mix(in srgb, var(--task-color) 24%, transparent)
     ) !important;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 3px 10px color-mix(in srgb, var(--task-color) 32%, rgba(8, 12, 22, 0.35));
-    text-shadow: 0 1px 2px rgba(15, 23, 42, 0.28);
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 4px 12px color-mix(in srgb, var(--task-color) 22%, rgba(10, 14, 24, 0.28));
+    text-shadow: 0 1px 2px rgba(10, 14, 24, 0.35);
   }
 
   html.dark .today-task:hover {
-    border-color: color-mix(in srgb, var(--task-color) 55%, #ffffff 45%) !important;
-    filter: brightness(1.06);
+    border-color: color-mix(in srgb, var(--task-color) 78%, rgba(255, 255, 255, 0.35)) !important;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--task-color) 74%, transparent),
+      color-mix(in srgb, var(--task-color) 32%, transparent)
+    ) !important;
   }
 
   html.dark .week-task-block {
-    border: 1px solid color-mix(in srgb, var(--task-color) 72%, #ffffff 28%);
-    border-left: 4px solid color-mix(in srgb, var(--task-color) 52%, #ffffff 48%) !important;
+    border: 1px solid color-mix(in srgb, var(--task-color) 62%, rgba(255, 255, 255, 0.22));
+    border-left: 4px solid color-mix(in srgb, var(--task-color) 75%, #ffffff 25%) !important;
     background: linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--task-color) 90%, #ffffff 10%),
-      color-mix(in srgb, var(--task-color) 76%, #0f172a 24%)
+      90deg,
+      color-mix(in srgb, var(--task-color) 64%, transparent),
+      color-mix(in srgb, var(--task-color) 24%, transparent)
     ) !important;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 3px 10px color-mix(in srgb, var(--task-color) 32%, rgba(8, 12, 22, 0.35));
-    text-shadow: 0 1px 2px rgba(15, 23, 42, 0.28);
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 4px 12px color-mix(in srgb, var(--task-color) 22%, rgba(10, 14, 24, 0.28));
+    text-shadow: 0 1px 2px rgba(10, 14, 24, 0.35);
   }
 
   html.dark .week-task-block:hover {
-    filter: brightness(1.06);
+    border-color: color-mix(in srgb, var(--task-color) 78%, rgba(255, 255, 255, 0.35));
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--task-color) 74%, transparent),
+      color-mix(in srgb, var(--task-color) 32%, transparent)
+    ) !important;
   }
 
   /* 笔记本深色模式：纯黑灰底 + 鲜明纯白字，自动消除粘贴带来的白色背景条与黑色字体 */
