@@ -50,6 +50,7 @@ export function WeekBoard({
   const [mobileMode, setMobileMode] = useState<'day' | 'agenda'>('day')
 
   const days = weekDays(viewDate)
+  const todayIndex = days.findIndex((d) => isToday(d))
   const activeDate = days.includes(selectedDate) ? selectedDate : (days.find((d) => isToday(d)) ?? days[0])
   const weekTasks = days.flatMap((date) => tasks.filter((t) => t.scheduledDate === date))
   const weekDone = weekTasks.filter((t) => t.status === 'done').length
@@ -254,7 +255,7 @@ export function WeekBoard({
                   className={cn(
                     'rounded-2xl border bg-white p-3 dark:bg-ink-900/50',
                     today
-                      ? 'border-2 border-accent-500 bg-accent-50/70 dark:border-white/85 dark:bg-white/[0.07]'
+                      ? 'aurora-border-card border-transparent'
                       : 'border-navy-100 dark:border-ink-800',
                   )}
                 >
@@ -322,7 +323,17 @@ export function WeekBoard({
 
       {/* 电脑端原样保留：7 天 × 4 时段网格 */}
       <div className="hidden overflow-x-auto rounded-2xl border border-navy-100 dark:border-ink-800 lg:block">
-        <div className="min-w-[740px]">
+        <div className="relative min-w-[740px]">
+          {todayIndex !== -1 ? (
+            <div
+              aria-hidden="true"
+              className="aurora-border-overlay inset-y-0 z-20"
+              style={{
+                left: `calc(88px + (100% - 88px) * ${todayIndex} / 7)`,
+                width: 'calc((100% - 88px) / 7)',
+              }}
+            />
+          ) : null}
       {/* 表头：7 天 */}
       <div className={cn(GRID, 'border-b-2 border-navy-100 bg-navy-50/60 dark:border-ink-700 dark:bg-ink-900/40')}>
         <div className="flex flex-col justify-end px-3 py-2.5">
@@ -342,10 +353,7 @@ export function WeekBoard({
               type="button"
               onClick={() => onSelectDate(date)}
               className={cn(
-                'px-2.5 py-2 text-left transition-colors',
-                isToday(date)
-                  ? 'relative z-10 border-x-2 border-t-2 border-accent-500 bg-accent-100/85 dark:border-white/85 dark:bg-white/[0.12]'
-                  : 'border-l border-navy-100 hover:bg-navy-50/70 dark:border-ink-800 dark:hover:bg-ink-900/50',
+                'border-l border-navy-100 px-2.5 py-2 text-left transition-colors hover:bg-navy-50/70 dark:border-ink-800 dark:hover:bg-ink-900/50',
                 active && !isToday(date) && 'ring-1 ring-inset ring-navy-700 dark:ring-ink-400',
               )}
             >
@@ -429,13 +437,7 @@ export function WeekBoard({
                 }}
                 onClick={() => onSelectDate(date)}
                 className={cn(
-                  'group relative min-h-[152px] px-2 py-2 transition-colors',
-                  isToday(date)
-                    ? cn(
-                        'z-10 border-x-2 border-accent-500 bg-accent-100/55 dark:border-white/85 dark:bg-white/[0.07]',
-                        slotIndex === SLOT_ORDER.length - 1 && 'border-b-2',
-                      )
-                    : 'border-l border-navy-100 dark:border-ink-800',
+                  'group relative min-h-[152px] border-l border-navy-100 px-2 py-2 transition-colors dark:border-ink-800',
                   isHover && 'bg-accent-100/80 ring-2 ring-inset ring-accent-400/70 dark:bg-white/[0.16] dark:ring-white/50',
                 )}
               >

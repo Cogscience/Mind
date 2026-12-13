@@ -116,10 +116,10 @@ export function PlanningPage({
                 <div
                   key={key}
                   className={cn(
-                    'flex min-h-[360px] flex-col rounded-2xl p-4',
+                    'flex min-h-[360px] flex-col rounded-2xl bg-white p-4 dark:bg-ink-950',
                     isCurrent
-                      ? 'border-2 border-accent-500 bg-accent-100/65 shadow-sm dark:border-white/85 dark:bg-white/[0.07] dark:shadow-[0_0_16px_rgba(255,255,255,0.08)]'
-                      : 'border border-navy-100 bg-white dark:border-ink-800 dark:bg-ink-950',
+                      ? 'aurora-border-card border border-transparent'
+                      : 'border border-navy-100 dark:border-ink-800',
                   )}
                 >
                   <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -189,10 +189,10 @@ export function PlanningPage({
                 <div
                   key={key}
                   className={cn(
-                    'flex min-h-[148px] flex-col rounded-2xl p-2.5',
+                    'flex min-h-[148px] flex-col rounded-2xl bg-white p-2.5 dark:bg-ink-950',
                     isCurrent
-                      ? 'border-2 border-accent-500 bg-accent-100/65 shadow-sm dark:border-white/85 dark:bg-white/[0.07] dark:shadow-[0_0_16px_rgba(255,255,255,0.08)]'
-                      : 'border border-navy-100 bg-white dark:border-ink-800 dark:bg-ink-950',
+                      ? 'aurora-border-card border border-transparent'
+                      : 'border border-navy-100 dark:border-ink-800',
                   )}
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">

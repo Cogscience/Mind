@@ -851,3 +851,97 @@
   }
 }
 
+/* 当天 / 本月 / 当前半年：呼应 Mind 图标的彩色流光边框（内部背景完全透明，与普通日期一致） */
+@property --aurora-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes aurora-spin {
+  to {
+    --aurora-angle: 360deg;
+  }
+}
+
+.aurora-border-card {
+  position: relative;
+}
+
+.aurora-border-overlay {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 0.75rem;
+}
+
+.aurora-border-overlay::before,
+.aurora-border-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--aurora-angle),
+    #22d3ee 0deg,
+    #60a5fa 65deg,
+    #a855f7 135deg,
+    #f472b6 210deg,
+    #fb923c 275deg,
+    #facc15 315deg,
+    #22d3ee 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: aurora-spin 5s linear infinite;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.aurora-border-overlay::after,
+.aurora-border-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 3px;
+  background: conic-gradient(
+    from var(--aurora-angle),
+    rgba(34, 211, 238, 0.55) 0deg,
+    rgba(96, 165, 250, 0.55) 65deg,
+    rgba(168, 85, 247, 0.55) 135deg,
+    rgba(244, 114, 182, 0.55) 210deg,
+    rgba(251, 146, 60, 0.55) 275deg,
+    rgba(250, 204, 21, 0.45) 315deg,
+    rgba(34, 211, 238, 0.55) 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  filter: blur(5px);
+  opacity: 0.72;
+  animation: aurora-spin 5s linear infinite;
+  pointer-events: none;
+  z-index: 19;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-border-overlay::before,
+  .aurora-border-overlay::after,
+  .aurora-border-card::before,
+  .aurora-border-card::after {
+    animation: none;
+  }
+}
+
