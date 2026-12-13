@@ -1,4 +1,4 @@
-import { BellRing, Database, Download, Moon, RotateCcw, Save, Sun, Trash2, Upload } from 'lucide-react'
+import { Database, Download, Moon, RotateCcw, Save, Sun, Trash2, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ThemeMode, WorkspaceData } from '../types'
 import { persistenceAdapter } from '../data/adapter'
@@ -149,7 +149,7 @@ export function SettingsPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <Card className="xl:col-span-6">
+        <Card className="xl:col-span-12">
           <CardHeader title="外观主题" subtitle="切换后立即生效，刷新也不会闪白" />
           <div className="flex gap-2">
             {(['light', 'dark'] as ThemeMode[]).map((mode) => (
@@ -204,47 +204,6 @@ export function SettingsPage() {
                 placeholder="PhD"
               />
             </Field>
-          </div>
-        </Card>
-
-
-        <Card className="xl:col-span-6">
-          <CardHeader title="每日目标与提醒" subtitle="用于首页完成率与专注目标统计" />
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="每日目标任务数">
-              <TextInput
-                type="number"
-                min={1}
-                value={settings.dailyTaskGoal}
-                onChange={(e) => updateSettings({ dailyTaskGoal: Number(e.target.value) })}
-              />
-            </Field>
-            <Field label="每日专注（分钟）">
-              <TextInput
-                type="number"
-                min={15}
-                step={15}
-                value={settings.dailyFocusGoalMinutes}
-                onChange={(e) => updateSettings({ dailyFocusGoalMinutes: Number(e.target.value) })}
-              />
-            </Field>
-          </div>
-          <div className="mt-3 flex items-end gap-3">
-            <Field label="打卡提醒时间" className="flex-1">
-              <TextInput
-                type="time"
-                value={settings.checkInReminderTime}
-                onChange={(e) => updateSettings({ checkInReminderTime: e.target.value })}
-              />
-            </Field>
-            <button
-              type="button"
-              onClick={() => updateSettings({ checkInReminderEnabled: !settings.checkInReminderEnabled })}
-              className={`btn flex-1 ${settings.checkInReminderEnabled ? 'btn-primary' : 'btn-soft'}`}
-            >
-              <BellRing size={14} />
-              {settings.checkInReminderEnabled ? '提醒已开启' : '提醒已关闭'}
-            </button>
           </div>
         </Card>
 
