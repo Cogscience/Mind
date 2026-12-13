@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { CheckCircle2, Circle, Copy } from 'lucide-react'
 import type { Project, Task } from '../../types'
 import { cn, resolveProjectColor, withAlpha } from '../../lib/utils'
@@ -37,13 +38,16 @@ export function WeekTaskBlock({
       }}
       title={task.title}
       className={cn(
-        'group/task cursor-grab rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
+        'week-task-block group/task cursor-grab rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
         (done || skipped) && 'opacity-70',
       )}
-      style={{
-        background: withAlpha(tone.hex, '2e'),
-        borderLeft: `3px solid ${tone.hex}`,
-      }}
+      style={
+        {
+          '--task-color': tone.hex,
+          background: withAlpha(tone.hex, '2e'),
+          borderLeft: `3px solid ${tone.hex}`,
+        } as CSSProperties
+      }
     >
       <div className="flex items-start gap-1.5">
         <button
@@ -59,14 +63,14 @@ export function WeekTaskBlock({
         </button>
         <span
           className={cn(
-            'min-w-0 flex-1 text-[12px] font-semibold leading-snug text-navy-800 dark:text-ink-100',
+            'min-w-0 flex-1 text-[12px] font-semibold leading-snug text-navy-800',
             done && 'line-through',
           )}
         >
           {task.title}
         </span>
       </div>
-      <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-500/90 dark:text-ink-300/90">
+      <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-600/90">
         {project ? <span className="truncate">{project.code || project.name}</span> : null}
         <button
           type="button"
@@ -75,7 +79,7 @@ export function WeekTaskBlock({
             event.stopPropagation()
             onCopy(task)
           }}
-          className="ml-auto shrink-0 rounded p-0.5 text-navy-400/70 hover:bg-white/70 hover:text-navy-700 dark:hover:bg-ink-800 dark:hover:text-ink-100"
+          className="ml-auto shrink-0 rounded p-0.5 text-navy-500/80 hover:bg-white/70 hover:text-navy-800"
         >
           <Copy size={11} />
         </button>

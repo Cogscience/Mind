@@ -550,18 +550,111 @@
   }
 
   html.dark .today-task {
-    border-color: rgba(148, 163, 184, 0.22) !important;
-    background:
-      linear-gradient(
-        96deg,
-        color-mix(in srgb, var(--task-color) 18%, #2d3546),
-        #2d3546 72%
-      );
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    border-color: color-mix(in srgb, var(--task-color) 28%, rgba(255, 255, 255, 0.45)) !important;
+    background: color-mix(in srgb, var(--task-color) 22%, #eef2f7) !important;
+    box-shadow: 0 2px 8px rgba(8, 12, 22, 0.22);
   }
 
   html.dark .today-task:hover {
-    border-color: color-mix(in srgb, var(--task-color) 42%, #475569) !important;
+    border-color: color-mix(in srgb, var(--task-color) 48%, rgba(255, 255, 255, 0.6)) !important;
+  }
+
+  html.dark .week-task-block {
+    background: color-mix(in srgb, var(--task-color) 24%, #eef2f7) !important;
+    box-shadow: 0 2px 6px rgba(8, 12, 22, 0.22);
+  }
+
+  /* 笔记本深色模式：纯黑灰底 + 清晰白字，自动消除粘贴带来的白色背景条与黑色字体 */
+  html.dark .note-editor {
+    background-color: #1b202b;
+    color: #f1f5f9;
+  }
+
+  html.dark .note-editor p,
+  html.dark .note-editor div,
+  html.dark .note-editor li,
+  html.dark .note-editor ul,
+  html.dark .note-editor ol,
+  html.dark .note-editor blockquote,
+  html.dark .note-editor pre,
+  html.dark .note-editor table,
+  html.dark .note-editor tr,
+  html.dark .note-editor td,
+  html.dark .note-editor th,
+  html.dark .note-editor h1,
+  html.dark .note-editor h2,
+  html.dark .note-editor h3,
+  html.dark .note-editor h4,
+  html.dark .note-editor h5,
+  html.dark .note-editor h6 {
+    background-color: transparent !important;
+    background: transparent !important;
+  }
+
+  html.dark .note-editor [style*='background-color: rgb(255, 255, 255)'],
+  html.dark .note-editor [style*='background-color:rgb(255,255,255)'],
+  html.dark .note-editor [style*='background-color: #fff'],
+  html.dark .note-editor [style*='background-color:#fff'],
+  html.dark .note-editor [style*='background-color: white'],
+  html.dark .note-editor [style*='background-color:white'],
+  html.dark .note-editor [style*='background: rgb(255, 255, 255)'],
+  html.dark .note-editor [style*='background: #fff'],
+  html.dark .note-editor [style*='background: white'],
+  html.dark .note-editor [style*='background-color: rgb(248'],
+  html.dark .note-editor [style*='background-color: rgb(249'],
+  html.dark .note-editor [style*='background-color: rgb(250'],
+  html.dark .note-editor [style*='background-color: rgb(247'],
+  html.dark .note-editor [style*='background-color: rgb(244'] {
+    background-color: transparent !important;
+    background: transparent !important;
+  }
+
+  html.dark .note-editor,
+  html.dark .note-editor p,
+  html.dark .note-editor div,
+  html.dark .note-editor li,
+  html.dark .note-editor span,
+  html.dark .note-editor font,
+  html.dark .note-editor strong,
+  html.dark .note-editor b,
+  html.dark .note-editor em,
+  html.dark .note-editor i,
+  html.dark .note-editor u,
+  html.dark .note-editor td,
+  html.dark .note-editor th {
+    color: #f1f5f9 !important;
+  }
+
+  /* 保留用户在笔记里主动设置的彩色文字（红/金/青/紫/蓝） */
+  html.dark .note-editor [style*='color: rgb(194, 92, 96)'],
+  html.dark .note-editor [style*='color: #c25c60'] {
+    color: #f08a8e !important;
+  }
+  html.dark .note-editor [style*='color: rgb(208, 167, 47)'],
+  html.dark .note-editor [style*='color: #d0a72f'] {
+    color: #f3d068 !important;
+  }
+  html.dark .note-editor [style*='color: rgb(47, 158, 143)'],
+  html.dark .note-editor [style*='color: #2f9e8f'] {
+    color: #5eead4 !important;
+  }
+  html.dark .note-editor [style*='color: rgb(124, 92, 255)'],
+  html.dark .note-editor [style*='color: #7c5cff'] {
+    color: #b7a3ff !important;
+  }
+  html.dark .note-editor [style*='color: rgb(47, 158, 224)'],
+  html.dark .note-editor [style*='color: #2f9ee0'] {
+    color: #7dd3fc !important;
+  }
+
+  /* 保留主动设置的浅色荧光笔高亮块，且其内文字保持深色清晰可读 */
+  html.dark .note-editor span[style*='background-color: rgb(255, 243, 191)'],
+  html.dark .note-editor span[style*='background-color: rgb(211, 249, 216)'],
+  html.dark .note-editor span[style*='background-color: rgb(208, 235, 255)'],
+  html.dark .note-editor span[style*='background-color: rgb(255, 216, 168)'],
+  html.dark .note-editor span[style*='background-color: rgb(255, 222, 235)'],
+  html.dark .note-editor span[style*='background-color: rgb(229, 219, 255)'] {
+    color: #12203a !important;
   }
 
   html.dark .focus-chart::before {

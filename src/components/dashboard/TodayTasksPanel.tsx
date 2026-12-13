@@ -124,7 +124,7 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                           <div className="min-w-0 flex-1">
                             <span
                               className={cn(
-                                'block truncate text-[12.5px] font-semibold text-navy-800 dark:text-ink-100',
+                                'block truncate text-[12.5px] font-semibold text-navy-800',
                                 done && 'text-navy-400 line-through',
                               )}
                             >
@@ -133,7 +133,7 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                             {project || task.subtasks.length > 0 ? (
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                 {project ? (
-                                  <Badge className="border-white/60 bg-white/65 text-navy-600 dark:border-ink-700 dark:bg-ink-900/70 dark:text-ink-200">
+                                  <Badge className="border-white/70 bg-white/75 text-navy-700">
                                     {project.code || project.name}
                                   </Badge>
                                 ) : null}
@@ -173,8 +173,8 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                             className={cn(
                               'flex h-8 min-w-[58px] shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold transition-colors',
                               running
-                                ? 'bg-white text-navy-800 shadow-sm dark:bg-ink-900 dark:text-ink-50'
-                                : 'bg-white/65 text-navy-500 hover:bg-white dark:bg-ink-900/60 dark:text-ink-200',
+                                ? 'bg-white text-navy-800 shadow-sm'
+                                : 'bg-white/80 text-navy-700 hover:bg-white',
                             )}
                             style={{
                               borderColor: focusColor,
