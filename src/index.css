@@ -598,7 +598,7 @@
 
   html.dark .input::placeholder,
   html.dark textarea::placeholder {
-    color: #b0bdd2;
+    color: rgba(255, 255, 255, 0.56);
   }
 
   html.dark .input:focus,
@@ -691,15 +691,15 @@
     ) !important;
   }
 
-  /* 深色模式下未单独标注 dark:text-* 的浅色小字自动提亮为柔和白灰（不喧宾夺主） */
-  :where(html.dark) .text-navy-300 {
-    color: #b0bdd2;
+  /* 深色模式下未单独标注 dark:text-* 的浅色小字自动转为柔和淡白色（避免发蓝发暗） */
+  html.dark .text-navy-300:not([class*='dark:text-']) {
+    color: rgba(255, 255, 255, 0.58);
   }
-  :where(html.dark) .text-navy-400 {
-    color: #c2cce0;
+  html.dark .text-navy-400:not([class*='dark:text-']) {
+    color: rgba(255, 255, 255, 0.72);
   }
-  :where(html.dark) .text-navy-500 {
-    color: #cfd8e8;
+  html.dark .text-navy-500:not([class*='dark:text-']) {
+    color: rgba(255, 255, 255, 0.8);
   }
 
   /* 笔记本深色模式：纯黑灰底 + 鲜明纯白字，自动消除粘贴带来的白色背景条与黑色字体 */
