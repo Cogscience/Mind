@@ -206,10 +206,10 @@ export function ProjectCard({
           </div>
 
           {/* 右侧：子项目列表（每个子项目带进度条 + 起止日期，点击进入子项目详情） */}
-          <div className="flex flex-col justify-center gap-2 bg-navy-50/25 p-3.5 dark:bg-ink-900/25 lg:col-span-7">
+          <div className="flex flex-col justify-center gap-2 bg-navy-50/25 p-3.5 dark:bg-canvas-dark/50 lg:col-span-7">
             {stages.length === 0 && unstagedTasks.length === 0 ? (
-              <div className="flex h-full min-h-[92px] items-center justify-center rounded-xl border border-dashed border-navy-200/80 px-4 py-4 text-center dark:border-ink-800">
-                <p className="text-[12px] text-navy-400">暂无子项目</p>
+              <div className="flex h-full min-h-[92px] items-center justify-center rounded-xl border border-dashed border-navy-200/80 px-4 py-4 text-center dark:border-ink-700/80">
+                <p className="text-[12px] text-navy-400 dark:text-ink-300">暂无子项目</p>
               </div>
             ) : (
             <div className="space-y-2">
@@ -232,14 +232,14 @@ export function ProjectCard({
                         onOpenStage(stage)
                       }
                     }}
-                    className="group flex cursor-pointer items-center gap-3 rounded-xl border border-navy-100 bg-white px-3.5 py-2.5 transition-all hover:border-accent-300 hover:shadow-sm dark:border-ink-800 dark:bg-ink-950/80 dark:hover:border-accent-700"
+                    className="group flex cursor-pointer items-center gap-3 rounded-xl border border-navy-100 bg-white px-3.5 py-2.5 transition-all hover:border-accent-300 hover:shadow-sm dark:border-ink-700/80 dark:bg-ink-900 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/85"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="truncate text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
                           {stage.title}
                         </span>
-                        <Badge className="border-navy-100 bg-navy-50/70 font-mono text-[10.5px] text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
+                        <Badge className="border-navy-100 bg-navy-50/70 font-mono text-[10.5px] text-navy-500 dark:border-ink-700 dark:bg-ink-800/80 dark:text-ink-200">
                           <CalendarRange size={10} />
                           {stage.startDate} ~ {stage.endDate}
                         </Badge>
@@ -301,7 +301,7 @@ export function ProjectCard({
                       onOpenUnstaged()
                     }
                   }}
-                  className="group flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-navy-200 bg-white/80 px-3.5 py-2.5 transition-all hover:border-accent-300 hover:bg-white dark:border-ink-700 dark:bg-ink-950/50 dark:hover:border-accent-700"
+                  className="group flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-navy-200 bg-white/80 px-3.5 py-2.5 transition-all hover:border-accent-300 hover:bg-white dark:border-ink-700 dark:bg-ink-900/75 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/80"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
