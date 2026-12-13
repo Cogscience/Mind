@@ -120,7 +120,7 @@ export function Progress({
   const safe = Math.max(0, Math.min(100, Math.round(value)))
   return (
     <div
-      className={cn('h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-ink-800', className)}
+      className={cn('h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-canvas-dark/90', className)}
       role="progressbar"
       aria-valuenow={safe}
       aria-valuemin={0}

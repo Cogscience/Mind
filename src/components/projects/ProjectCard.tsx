@@ -17,18 +17,18 @@ export function stageTimeStatus(stage: ProjectStage, today: string): { label: st
   if (stage.endDate && today > stage.endDate) {
     return {
       label: '已到期',
-      tone: 'border-navy-200 bg-navy-50 text-navy-500 dark:border-ink-700 dark:bg-ink-800 dark:text-ink-300',
+      tone: 'border-navy-200 bg-navy-50 text-navy-500 dark:border-ink-600 dark:bg-ink-800 dark:text-ink-100',
     }
   }
   if (stage.startDate && today < stage.startDate) {
     return {
       label: '未开始',
-      tone: 'border-gold-200 bg-gold-50 text-gold-700 dark:border-gold-800 dark:bg-gold-900/30 dark:text-gold-200',
+      tone: 'border-gold-200 bg-gold-50 text-gold-700 dark:border-gold-500/50 dark:bg-gold-500/20 dark:text-gold-200',
     }
   }
   return {
     label: '进行中',
-    tone: 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-200',
+    tone: 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-400/50 dark:bg-accent-500/25 dark:text-accent-100',
   }
 }
 
