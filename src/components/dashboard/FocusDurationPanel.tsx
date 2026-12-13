@@ -1,9 +1,10 @@
 import { TimerReset, Trash2 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import { todayISO } from '../../lib/date'
 import { buildFocusSummaries, formatFocusDuration } from '../../lib/focus'
+import { withAlpha } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
-import { Badge, Card, CardHeader } from '../ui'
+import { Card, CardHeader } from '../ui'
 
 const SIZE = 208
 const STROKE = 22
@@ -29,10 +30,17 @@ export function FocusDurationPanel({ now }: { now: Date }) {
       <CardHeader
         title="专注时长"
         action={
-          <Badge className="border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-100">
+          <span
+            className="badge"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              color: 'var(--accent-strong)',
+              borderColor: 'color-mix(in srgb, var(--accent-strong) 38%, transparent)',
+            }}
+          >
             <TimerReset size={11} />
             今日 {formatFocusDuration(total)}
-          </Badge>
+          </span>
         }
       />
 
@@ -72,7 +80,7 @@ export function FocusDurationPanel({ now }: { now: Date }) {
                     strokeDasharray={`${Math.max(0, length - 2)} ${CIRCUMFERENCE}`}
                     strokeDashoffset={dashOffset}
                     strokeLinecap="butt"
-                    strokeOpacity={0.9}
+                    strokeOpacity={0.96}
                     className="focus-slice"
                   />
                 )
@@ -100,21 +108,28 @@ export function FocusDurationPanel({ now }: { now: Date }) {
               {summaries.map((summary) => (
                 <div
                   key={summary.taskId}
-                  className="flex min-w-0 items-center gap-2 rounded-xl border border-navy-100 bg-white px-2.5 py-2 dark:border-ink-800 dark:bg-ink-900/70"
+                  className="today-task flex min-w-0 items-center gap-2 rounded-xl border border-navy-100 px-2.5 py-2 dark:border-ink-800"
+                  style={
+                    {
+                      '--task-color': summary.color,
+                      '--task-tint': withAlpha(summary.color, '24'),
+                      borderLeft: `3px solid ${summary.color}`,
+                    } as CSSProperties
+                  }
                 >
                   <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/70 dark:ring-white/40"
                     style={{ backgroundColor: summary.color }}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11.5px] font-semibold text-navy-700 dark:text-ink-100">
+                    <p className="truncate text-[11.5px] font-semibold text-navy-800 dark:text-white">
                       {summary.taskTitle}
                     </p>
-                    <p className="mt-0.5 font-mono text-[10.5px] text-navy-400">
+                    <p className="mt-0.5 font-mono text-[10.5px] text-navy-500 dark:text-white/85">
                       {formatFocusDuration(summary.seconds)}
                     </p>
                   </div>
-                  <span className="shrink-0 font-mono text-[10px] text-navy-300">
+                  <span className="shrink-0 font-mono text-[10.5px] font-semibold text-navy-600 dark:text-white/90">
                     {total > 0 ? Math.round((summary.seconds / total) * 100) : 0}%
                   </span>
                   <button
@@ -122,7 +137,7 @@ export function FocusDurationPanel({ now }: { now: Date }) {
                     title={`清空「${summary.taskTitle}」的专注记录`}
                     aria-label={`清空「${summary.taskTitle}」的专注记录`}
                     onClick={() => deleteTaskFocus(summary.taskId)}
-                    className="shrink-0 rounded p-1 text-navy-300 transition-colors hover:bg-danger-50 hover:text-danger-500 dark:hover:bg-danger-900/25 dark:hover:text-danger-300"
+                    className="shrink-0 rounded p-1 text-navy-500/80 transition-colors hover:bg-white/70 hover:text-danger-500 dark:text-white/80 dark:hover:bg-white/20 dark:hover:text-white"
                   >
                     <Trash2 size={11} />
                   </button>

@@ -691,6 +691,15 @@
     ) !important;
   }
 
+  /* 专注时长圆环在浅色/深色模式下与任务颜色保持一致且清晰 */
+  .focus-slice {
+    transition: stroke-dasharray 0.3s ease, filter 0.2s ease;
+  }
+
+  html.dark .focus-slice {
+    filter: saturate(1.12) brightness(1.06);
+  }
+
   /* 深色模式下未单独标注 dark:text-* 的浅色小字自动转为柔和淡白色（避免发蓝发暗） */
   html.dark .text-navy-300:not([class*='dark:text-']) {
     color: rgba(255, 255, 255, 0.58);

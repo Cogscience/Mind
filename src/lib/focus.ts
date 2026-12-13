@@ -9,38 +9,14 @@ export interface FocusTaskSummary {
   color: string
 }
 
-function expandHex(value: string): string {
-  const hex = value.replace('#', '')
-  if (hex.length === 3) return `#${hex[0]}${hex[0]}${hex[1]}${hex[1]}${hex[2]}${hex[2]}`
-  return `#${hex.padEnd(6, '0').slice(0, 6)}`
-}
-
-/** 把项目色逐渐混入白色，给同项目的多个任务生成由深到浅的颜色 */
-function lighten(hex: string, amount: number): string {
-  const source = expandHex(hex)
-  const mix = Math.max(0, Math.min(0.72, amount))
-  const parts = [1, 3, 5].map((index) => Number.parseInt(source.slice(index, index + 2), 16))
-  return `#${parts
-    .map((part) => Math.round(part + (255 - part) * mix).toString(16).padStart(2, '0'))
-    .join('')}`
-}
-
 export function focusColorForTask(
   task: Pick<Task, 'id' | 'projectId' | 'createdAt'>,
-  tasks: Task[],
+  _tasks: Task[],
   projects: Project[],
 ): string {
   if (!task.projectId) return resolveProjectColor('slate').hex
   const project = projects.find((item) => item.id === task.projectId)
-  const baseColor = resolveProjectColor(project?.color ?? 'slate').hex
-  const projectTasks = tasks
-    .filter((item) => item.projectId === task.projectId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-  const index = Math.max(
-    0,
-    projectTasks.findIndex((item) => item.id === task.id),
-  )
-  return lighten(baseColor, index * 0.13)
+  return resolveProjectColor(project?.color ?? 'slate').hex
 }
 
 export function getActiveTaskTimers(timer: TaskFocusTimer): ActiveTaskTimer[] {
