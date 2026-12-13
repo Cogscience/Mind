@@ -167,6 +167,19 @@ namespace MindDesktop
             }
         }
 
+        internal static void HideWindowBorder(IntPtr handle)
+        {
+            try
+            {
+                int colorNone = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
+                DwmSetWindowAttribute(handle, 34, ref colorNone, sizeof(int));
+            }
+            catch
+            {
+                // Ignore on older Windows versions that do not support DWMWA_BORDER_COLOR.
+            }
+        }
+
         internal static void AttachToDesktopOwner(IntPtr handle)
         {
             try
@@ -1036,10 +1049,10 @@ namespace MindDesktop
             Width = (int)Math.Round(420 * dpiScale);
             Height = (int)Math.Round(580 * dpiScale);
             MinimumSize = new Size((int)Math.Round(320 * dpiScale), (int)Math.Round(380 * dpiScale));
-            Padding = new Padding(ResizeBorder);
+            Padding = Padding.Empty;
             ShowInTaskbar = false;
             TopMost = false;
-            BackColor = Color.FromArgb(226, 232, 240);
+            BackColor = Color.FromArgb(48, 55, 71);
 
             Rectangle workArea = Screen.PrimaryScreen.WorkingArea;
             Left = Math.Max(workArea.Left + 16, workArea.Right - Width - (int)Math.Round(24 * dpiScale));
@@ -1050,7 +1063,7 @@ namespace MindDesktop
             webView = new WebView2
             {
                 Dock = DockStyle.Fill,
-                DefaultBackgroundColor = Color.White
+                DefaultBackgroundColor = Color.FromArgb(48, 55, 71)
             };
             Controls.Add(webView);
 
@@ -1069,6 +1082,7 @@ namespace MindDesktop
             Shown += async delegate
             {
                 NativeWindowTools.ApplyRoundedCorners(Handle);
+                NativeWindowTools.HideWindowBorder(Handle);
                 NativeWindowTools.AttachToDesktopOwner(Handle);
                 try
                 {

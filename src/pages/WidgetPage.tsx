@@ -10,7 +10,7 @@ import {
   TimerReset,
   X,
 } from 'lucide-react'
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
 import { SLOT_LABEL, SLOT_ORDER, formatDateCN, formatDuration, formatSeconds, todayISO } from '../lib/date'
 import {
   closeDesktopWidget,
@@ -166,34 +166,38 @@ export function WidgetPage() {
               <div
                 key={task.id}
                 className={cn(
-                  'flex items-center gap-2 rounded-xl border px-2.5 py-2 transition-all',
-                  done && 'opacity-65',
+                  'today-task flex items-center gap-2 rounded-xl border px-2.5 py-2 transition-all',
+                  done && 'opacity-75 dark:opacity-90',
                 )}
-                style={{
-                  backgroundColor: withAlpha(tone.hex, '18'),
-                  borderColor: isRunning ? tone.hex : withAlpha(tone.hex, '44'),
-                }}
+                style={
+                  {
+                    '--task-color': tone.hex,
+                    '--task-tint': withAlpha(tone.hex, '24'),
+                    borderColor: isRunning ? tone.hex : withAlpha(tone.hex, '44'),
+                    borderLeft: `3px solid ${tone.hex}`,
+                  } as CSSProperties
+                }
               >
                 <button
                   type="button"
                   onClick={() => toggleTaskDone(task.id)}
                   title={done ? '取消打卡' : '打卡完成'}
-                  className="shrink-0 text-navy-500 transition-colors hover:text-accent-600 dark:text-ink-300"
+                  className="shrink-0 text-navy-500 transition-colors hover:text-accent-600 dark:text-white/90 dark:hover:text-white"
                 >
-                  {done ? <CheckCircle2 size={16} className="text-mint-600 dark:text-mint-300" /> : <Circle size={16} />}
+                  {done ? <CheckCircle2 size={16} className="text-accent-600 dark:text-white" /> : <Circle size={16} />}
                 </button>
 
                 <div className="min-w-0 flex-1">
                   <p
                     className={cn(
-                      'truncate text-[12.5px] font-semibold text-navy-800 dark:text-ink-100',
-                      done && 'line-through',
+                      'truncate text-[12.5px] font-semibold text-navy-800 dark:text-white',
+                      done && 'line-through dark:text-white/85',
                     )}
                     title={task.title}
                   >
                     {task.title}
                   </p>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-navy-400 dark:text-ink-400">
+                  <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-navy-500 dark:text-white/85">
                     <span>{SLOT_LABEL[task.slot]}</span>
                     {project ? (
                       <>
@@ -211,8 +215,8 @@ export function WidgetPage() {
                   className={cn(
                     'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors',
                     isRunning
-                      ? 'border-danger-500 bg-danger-500 text-white'
-                      : 'border-navy-200 bg-white/90 text-navy-700 hover:border-accent-400 hover:text-accent-700 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100',
+                      ? 'border-danger-500 bg-danger-500 text-white shadow-sm'
+                      : 'border-navy-200 bg-white/90 text-navy-700 hover:bg-white dark:border-white/70 dark:bg-white/95 dark:text-navy-900 dark:hover:bg-white',
                   )}
                 >
                   {isRunning ? <Square size={10} fill="currentColor" /> : <Play size={10} fill="currentColor" />}
