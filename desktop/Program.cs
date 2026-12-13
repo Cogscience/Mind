@@ -524,13 +524,6 @@ namespace MindDesktop
             };
         }
 
-        protected override void OnResize(EventArgs eventArgs)
-        {
-            base.OnResize(eventArgs);
-            if (WindowState == FormWindowState.Minimized)
-                BeginInvoke(new Action(HideToTray));
-        }
-
         protected override void WndProc(ref Message message)
         {
             if (message.Msg == NativeWindowTools.RestoreMindMessage)
