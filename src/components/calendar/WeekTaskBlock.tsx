@@ -39,7 +39,7 @@ export function WeekTaskBlock({
       title={task.title}
       className={cn(
         'week-task-block group/task cursor-grab rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
-        (done || skipped) && 'opacity-70',
+        (done || skipped) && 'opacity-75 dark:opacity-90',
       )}
       style={
         {
@@ -57,20 +57,20 @@ export function WeekTaskBlock({
             toggleTaskDone(task.id)
           }}
           title={done ? '取消完成' : '完成任务'}
-          className="mt-[1px] shrink-0 text-navy-500/70 hover:text-accent-600"
+          className="mt-[1px] shrink-0 text-navy-500/70 hover:text-accent-600 dark:text-white/90 dark:hover:text-white"
         >
           {done ? <CheckCircle2 size={13} /> : <Circle size={13} />}
         </button>
         <span
           className={cn(
-            'min-w-0 flex-1 text-[12px] font-semibold leading-snug text-navy-800',
-            done && 'line-through',
+            'min-w-0 flex-1 text-[12px] font-semibold leading-snug text-navy-800 dark:text-white',
+            done && 'line-through dark:text-white/85',
           )}
         >
           {task.title}
         </span>
       </div>
-      <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-600/90">
+      <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-600/90 dark:text-white/90">
         {project ? <span className="truncate">{project.code || project.name}</span> : null}
         <button
           type="button"
@@ -79,7 +79,7 @@ export function WeekTaskBlock({
             event.stopPropagation()
             onCopy(task)
           }}
-          className="ml-auto shrink-0 rounded p-0.5 text-navy-500/80 hover:bg-white/70 hover:text-navy-800"
+          className="ml-auto shrink-0 rounded p-0.5 text-navy-500/80 hover:bg-white/70 hover:text-navy-800 dark:text-white/85 dark:hover:bg-white/20 dark:hover:text-white"
         >
           <Copy size={11} />
         </button>

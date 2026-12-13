@@ -91,7 +91,7 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                         data-task-id={task.id}
                         className={cn(
                           'today-task group overflow-hidden rounded-xl border border-navy-100 dark:border-ink-800',
-                          done && 'opacity-75',
+                          done && 'opacity-75 dark:opacity-90',
                         )}
                         style={
                           {
@@ -113,10 +113,10 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                               toggleTaskDone(task.id)
                             }}
                             title={done ? '取消完成' : '完成任务'}
-                            className="shrink-0 text-navy-400/80 hover:text-accent-600"
+                            className="shrink-0 text-navy-400/80 hover:text-accent-600 dark:text-white/90 dark:hover:text-white"
                           >
                             {done ? (
-                              <CheckCircle2 size={16} className="text-accent-600" />
+                              <CheckCircle2 size={16} className="text-accent-600 dark:text-white" />
                             ) : (
                               <Circle size={16} />
                             )}
@@ -124,8 +124,8 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                           <div className="min-w-0 flex-1">
                             <span
                               className={cn(
-                                'block truncate text-[12.5px] font-semibold text-navy-800',
-                                done && 'text-navy-400 line-through',
+                                'block truncate text-[12.5px] font-semibold text-navy-800 dark:text-white',
+                                done && 'text-navy-400 line-through dark:text-white/85',
                               )}
                             >
                               {task.title}
@@ -133,7 +133,7 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                             {project || task.subtasks.length > 0 ? (
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                                 {project ? (
-                                  <Badge className="border-white/70 bg-white/75 text-navy-700">
+                                  <Badge className="border-white/70 bg-white/75 text-navy-700 dark:border-white/35 dark:bg-black/25 dark:text-white">
                                     {project.code || project.name}
                                   </Badge>
                                 ) : null}
@@ -174,7 +174,7 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                               'flex h-8 min-w-[58px] shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold transition-colors',
                               running
                                 ? 'bg-white text-navy-800 shadow-sm'
-                                : 'bg-white/80 text-navy-700 hover:bg-white',
+                                : 'bg-white/80 text-navy-700 hover:bg-white dark:bg-white/95 dark:text-navy-900 dark:hover:bg-white',
                             )}
                             style={{
                               borderColor: focusColor,
