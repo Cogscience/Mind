@@ -29,8 +29,6 @@ export function MonthlyProjectProgressPanel() {
   const projectStages = useWorkspaceStore((s) => s.projectStages)
   const tasks = useWorkspaceStore((s) => s.tasks)
   const toggleTaskDone = useWorkspaceStore((s) => s.toggleTaskDone)
-  const monthlyProjectNotes = useWorkspaceStore((s) => s.monthlyProjectNotes)
-  const setMonthlyProjectNote = useWorkspaceStore((s) => s.setMonthlyProjectNote)
 
   const today = todayISO()
   const currentMonthKey = today.slice(0, 7)
@@ -96,7 +94,6 @@ export function MonthlyProjectProgressPanel() {
         palette,
         stagesDue,
         tasksDue,
-        noteKey: `${monthKey}::${project.id}`,
       }
     })
   }, [activeProjects, tasks, projectStages, isCurrentMonth, monthKey, today])
@@ -140,40 +137,31 @@ export function MonthlyProjectProgressPanel() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-navy-100 dark:border-ink-800">
-          <table className="w-full min-w-[820px] border-collapse text-left">
+          <table className="w-full min-w-[700px] border-collapse text-left">
             <thead>
               <tr className="border-b border-navy-100 bg-navy-50/60 text-[11.5px] font-semibold text-navy-500 dark:border-ink-800 dark:bg-ink-900/60 dark:text-ink-300">
-                <th className="w-[17%] px-3.5 py-2.5">项目</th>
-                <th className="w-[19%] px-3.5 py-2.5">项目进展</th>
-                <th className="w-[20%] px-3.5 py-2.5">快截止的子项目</th>
-                <th className="w-[20%] px-3.5 py-2.5">快截止的任务</th>
-                <th className="w-[24%] px-3.5 py-2.5">
-                  <span>本月进展记录</span>
-                  <span className="ml-1.5 font-normal text-[10.5px] text-navy-400 dark:text-ink-400">可编辑</span>
-                </th>
+                <th className="w-[22%] px-4 py-2.5">项目</th>
+                <th className="w-[24%] px-4 py-2.5">项目进展</th>
+                <th className="w-[27%] px-4 py-2.5">快截止的子项目</th>
+                <th className="w-[27%] px-4 py-2.5">快截止的任务</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-navy-100 bg-white dark:divide-ink-800 dark:bg-ink-950/60">
-              {rows.map(({ project, total, done, monthDone, rate, palette, stagesDue, tasksDue, noteKey }) => (
+              {rows.map(({ project, total, done, monthDone, rate, palette, stagesDue, tasksDue }) => (
                 <tr
                   key={project.id}
-                  className="align-top transition-colors hover:bg-navy-50/35 dark:hover:bg-ink-900/40"
+                  className="align-middle transition-colors hover:bg-navy-50/35 dark:hover:bg-ink-900/40"
                 >
                   {/* 1. 项目 */}
-                  <td className="px-3.5 py-3">
+                  <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <Dot style={{ background: palette.hex }} />
                       <span className="text-[13px] font-bold text-navy-900 dark:text-ink-50">{project.name}</span>
                     </div>
-                    {project.code ? (
-                      <span className="mt-1 inline-block rounded-md bg-navy-100/70 px-1.5 py-0.5 text-[10.5px] font-medium text-navy-500 dark:bg-ink-800 dark:text-ink-300">
-                        {project.code}
-                      </span>
-                    ) : null}
                   </td>
 
                   {/* 2. 项目进展 */}
-                  <td className="px-3.5 py-3">
+                  <td className="px-4 py-3">
                     <div className="flex items-center justify-between gap-2 text-[11.5px]">
                       <span className="font-mono font-semibold text-navy-700 dark:text-ink-100">
                         {done}/{total} ({rate}%)
@@ -198,19 +186,19 @@ export function MonthlyProjectProgressPanel() {
                   </td>
 
                   {/* 3. 快截止的子项目 */}
-                  <td className="px-3.5 py-3">
+                  <td className="px-4 py-3">
                     {stagesDue.length === 0 ? (
                       <span className="text-[12px] text-navy-300 dark:text-ink-500">—</span>
                     ) : (
                       <div className="space-y-1.5">
                         {stagesDue.map(({ stage, remain }) => (
-                          <div key={stage.id} className="flex items-center justify-between gap-1.5 text-[12px]">
+                          <div key={stage.id} className="flex items-center justify-between gap-2 text-[12px]">
                             <span className="truncate font-medium text-navy-700 dark:text-ink-100" title={stage.title}>
                               {stage.title}
                             </span>
                             <span
                               className={cn(
-                                'shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-bold',
+                                'shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold',
                                 countdownClass(remain),
                               )}
                             >
@@ -223,13 +211,13 @@ export function MonthlyProjectProgressPanel() {
                   </td>
 
                   {/* 4. 快截止的任务 */}
-                  <td className="px-3.5 py-3">
+                  <td className="px-4 py-3">
                     {tasksDue.length === 0 ? (
                       <span className="text-[12px] text-navy-300 dark:text-ink-500">—</span>
                     ) : (
                       <div className="space-y-1.5">
                         {tasksDue.map(({ task, remain }) => (
-                          <div key={task.id} className="flex items-center justify-between gap-1.5 text-[12px]">
+                          <div key={task.id} className="flex items-center justify-between gap-2 text-[12px]">
                             <div className="flex min-w-0 items-center gap-1.5">
                               <button
                                 type="button"
@@ -249,7 +237,7 @@ export function MonthlyProjectProgressPanel() {
                             </div>
                             <span
                               className={cn(
-                                'shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-bold',
+                                'shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-bold',
                                 countdownClass(remain),
                               )}
                             >
@@ -259,17 +247,6 @@ export function MonthlyProjectProgressPanel() {
                         ))}
                       </div>
                     )}
-                  </td>
-
-                  {/* 5. 本月进展记录（可编辑） */}
-                  <td className="px-3.5 py-2.5">
-                    <textarea
-                      rows={2}
-                      value={monthlyProjectNotes[noteKey] ?? ''}
-                      onChange={(event) => setMonthlyProjectNote(noteKey, event.target.value)}
-                      placeholder="记录本月进展、卡点或计划..."
-                      className="w-full resize-y rounded-lg border border-navy-100 bg-navy-50/35 px-2.5 py-1.5 text-[12px] leading-relaxed text-navy-800 outline-none transition-colors placeholder:text-navy-300 focus:border-accent-400 focus:bg-white dark:border-ink-800 dark:bg-ink-900/60 dark:text-ink-100 dark:placeholder:text-ink-500 dark:focus:border-accent-500 dark:focus:bg-ink-950"
-                    />
                   </td>
                 </tr>
               ))}
