@@ -1,4 +1,4 @@
-import { CalendarRange, FolderPlus, Layers, Pencil, Plus } from 'lucide-react'
+import { FolderPlus, Layers, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../types'
 import { addDays, todayISO } from '../lib/date'
@@ -351,9 +351,8 @@ export function TasksPage() {
                 ) : null}
                 {detailView.stage ? (
                   <>
-                    <Badge className="border-rose-300 bg-rose-50 font-mono font-bold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
-                      <CalendarRange size={11} />
-                      截止 {detailView.stage.endDate}
+                    <Badge className="border-rose-300 bg-rose-50 px-2.5 py-0.5 font-mono text-[13px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+                      {detailView.stage.endDate}
                     </Badge>
                     <Badge className={stageTimeStatus(detailView.stage, today).tone}>
                       {stageTimeStatus(detailView.stage, today).label}

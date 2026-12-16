@@ -233,9 +233,8 @@ export function ProjectCard({
                         <span className="truncate text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
                           {stage.title}
                         </span>
-                        <Badge className="border-rose-300 bg-rose-50 font-mono text-[11px] font-bold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
-                          <CalendarRange size={11} />
-                          截止 {stage.endDate}
+                        <Badge className="border-rose-300 bg-rose-50 px-2.5 py-0.5 font-mono text-[13px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+                          {stage.endDate}
                         </Badge>
                         <Badge className={statusMeta.tone}>{statusMeta.label}</Badge>
                       </div>

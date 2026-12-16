@@ -214,7 +214,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
             </option>
             {availableStages.map((stage) => (
               <option key={stage.id} value={stage.id}>
-                {stage.title}（截止 {stage.endDate}）
+                {stage.title}（{stage.endDate}）
               </option>
             ))}
           </Select>
