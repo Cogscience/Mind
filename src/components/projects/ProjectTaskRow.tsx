@@ -24,12 +24,13 @@ export function ProjectTaskRow({
   const done = task.status === 'done'
   const doneSubtasks = task.subtasks.filter((s) => s.done).length
   const repeatText = describeRepeat(task)
+  const isDeadlineOnly = !task.scheduledDate && Boolean(task.dueDate)
   const taskDate = task.scheduledDate ?? task.dueDate
   const overdue = Boolean(taskDate) && !done && diffDays(taskDate as string, todayISO()) < 0
 
   return (
     <div className="rounded-xl border border-navy-100 bg-white transition-colors hover:border-navy-200 dark:border-ink-800 dark:bg-ink-950 dark:hover:border-ink-700">
-      <div className="grid grid-cols-[34px_minmax(0,1fr)_104px_64px] items-center gap-3 px-3 py-2.5 xl:grid-cols-[34px_minmax(0,1.9fr)_104px_104px_minmax(0,1.1fr)_64px]">
+      <div className="grid grid-cols-[34px_minmax(0,1fr)_104px_64px] items-center gap-3 px-3 py-2.5 xl:grid-cols-[34px_minmax(0,1.9fr)_104px_124px_minmax(0,1.1fr)_64px]">
         <button
           type="button"
           onClick={() => toggleTaskDone(task.id)}
@@ -61,7 +62,15 @@ export function ProjectTaskRow({
             ) : null}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-navy-400 xl:hidden">
-            {taskDate ? <span className={overdue ? 'font-semibold text-danger-500' : ''}>{relativeDayLabel(taskDate)}</span> : null}
+            {isDeadlineOnly ? (
+              <Badge className="border-rose-300 bg-rose-50 px-1.5 py-0 font-mono text-[10.5px] font-bold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+                截止 {task.dueDate}
+              </Badge>
+            ) : taskDate ? (
+              <span className={overdue ? 'font-semibold text-danger-500' : ''}>{relativeDayLabel(taskDate)}</span>
+            ) : (
+              <span>无日期</span>
+            )}
           </div>
         </div>
 
@@ -69,9 +78,19 @@ export function ProjectTaskRow({
           <Badge className={STATUS_TONE[task.status]}>{STATUS_LABEL[task.status]}</Badge>
         </div>
 
-        <span className={cn('hidden text-[11.5px] text-navy-500 dark:text-ink-300 xl:block', overdue && 'font-semibold text-danger-500')}>
-          {taskDate ? relativeDayLabel(taskDate) : '—'}
-        </span>
+        <div className="hidden xl:block">
+          {isDeadlineOnly ? (
+            <Badge className="border-rose-300 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-bold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+              截止 {task.dueDate}
+            </Badge>
+          ) : taskDate ? (
+            <span className={cn('text-[11.5px] text-navy-500 dark:text-ink-300', overdue && 'font-semibold text-danger-500')}>
+              {relativeDayLabel(taskDate)}
+            </span>
+          ) : (
+            <span className="text-[11.5px] text-navy-400 dark:text-ink-400">无日期</span>
+          )}
+        </div>
 
         <span className="hidden truncate text-[11.5px] text-navy-400 xl:block" title={task.description}>
           {task.description || '—'}

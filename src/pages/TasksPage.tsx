@@ -383,7 +383,7 @@ export function TasksPage() {
               </p>
             ) : (
               <div className="space-y-2">
-                <div className="hidden grid-cols-[34px_minmax(0,1.9fr)_104px_104px_minmax(0,1.1fr)_64px] gap-3 px-3 pb-1 text-[11px] text-navy-400 md:grid">
+                <div className="hidden grid-cols-[34px_minmax(0,1.9fr)_104px_124px_minmax(0,1.1fr)_64px] gap-3 px-3 pb-1 text-[11px] text-navy-400 xl:grid">
                   <span />
                   <span>任务</span>
                   <span>状态</span>

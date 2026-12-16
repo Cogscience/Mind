@@ -1,13 +1,12 @@
-import { Trash2 } from 'lucide-react'
+import { CalendarDays, CalendarOff, Clock, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import type { Priority, RepeatFrequency, SlotId, Task, TaskDraft, TaskStatus } from '../../types'
-import { SLOT_LABEL, SLOT_ORDER, WEEKDAY_CN, todayISO } from '../../lib/date'
-import { STATUS_LABEL } from '../../lib/utils'
+import type { Priority, SlotId, Task, TaskDraft, TaskStatus } from '../../types'
+import { SLOT_LABEL, SLOT_ORDER, todayISO } from '../../lib/date'
+import { STATUS_LABEL, cn } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
 import { ConfirmDialog, Modal } from '../ui/Modal'
-import { Button, Chip } from '../ui'
+import { Button } from '../ui'
 import { Field, Select, TextArea, TextInput } from '../ui/form'
-import { RepeatDatePicker } from './RepeatDatePicker'
 
 interface Props {
   open: boolean
@@ -16,6 +15,8 @@ interface Props {
   onClose: () => void
 }
 
+type TaskDateMode = 'scheduled' | 'deadline' | 'none'
+
 const EMPTY_FORM = {
   title: '',
   description: '',
@@ -23,6 +24,7 @@ const EMPTY_FORM = {
   stageId: '',
   priority: 'medium' as Priority,
   status: 'todo' as TaskStatus,
+  dateMode: 'scheduled' as TaskDateMode,
   dueDate: '',
   scheduledDate: '',
   slot: 'morning' as SlotId,
@@ -30,10 +32,6 @@ const EMPTY_FORM = {
   endTime: '',
   estimatedMinutes: 0,
   actualMinutes: 0,
-  repeatFrequency: 'none' as RepeatFrequency,
-  intervalDays: 2,
-  daysOfWeek: [] as number[],
-  dates: [] as string[],
   linkedRefs: '',
   learningItemId: '',
 }
@@ -51,6 +49,11 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
   useEffect(() => {
     if (!open) return
     if (task) {
+      const mode: TaskDateMode = task.scheduledDate
+        ? 'scheduled'
+        : task.dueDate
+          ? 'deadline'
+          : 'none'
       setForm({
         title: task.title,
         description: task.description,
@@ -58,29 +61,32 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
         stageId: task.stageId ?? '',
         priority: task.priority,
         status: task.status === 'done' ? 'done' : 'todo',
-        dueDate: task.repeat && task.repeat.frequency !== 'none' ? (task.dueDate ?? '') : '',
-        scheduledDate: task.scheduledDate ?? task.dueDate ?? '',
+        dateMode: mode,
+        dueDate: mode === 'deadline' ? (task.dueDate ?? '') : '',
+        scheduledDate: mode === 'scheduled' ? (task.scheduledDate ?? '') : '',
         slot: task.slot,
         startTime: task.startTime ?? '',
         endTime: task.endTime ?? '',
         estimatedMinutes: task.estimatedMinutes,
         actualMinutes: task.actualMinutes,
-        repeatFrequency: task.repeat?.frequency ?? 'none',
-        intervalDays: task.repeat?.intervalDays ?? 2,
-        daysOfWeek: task.repeat?.daysOfWeek ?? [],
-        dates: task.repeat?.dates ?? [],
         linkedRefs: task.linkedRefs.join(', '),
         learningItemId: task.learningItemId ?? '',
       })
       return
     }
+    const defaultMode: TaskDateMode = defaults?.scheduledDate
+      ? 'scheduled'
+      : defaults?.dueDate
+        ? 'deadline'
+        : 'scheduled'
     setForm({
       ...EMPTY_FORM,
-      scheduledDate: defaults?.scheduledDate ?? todayISO(),
+      dateMode: defaultMode,
+      scheduledDate: defaultMode === 'scheduled' ? (defaults?.scheduledDate ?? todayISO()) : '',
+      dueDate: defaultMode === 'deadline' ? (defaults?.dueDate ?? '') : '',
       slot: defaults?.slot ?? 'morning',
       projectId: defaults?.projectId ?? '',
       stageId: defaults?.stageId ?? '',
-      dueDate: '',
       startTime: defaults?.startTime ?? '',
       endTime: defaults?.endTime ?? '',
       priority: defaults?.priority ?? 'medium',
@@ -97,25 +103,40 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
     [projectStages, form.projectId],
   )
 
-  const isRepeating = form.repeatFrequency !== 'none'
-  // 重复任务时，重复截止日期不能早于任务日期；选了「指定日期」时至少要选一天
-  const invalidRange = isRepeating && Boolean(form.scheduledDate && form.dueDate && form.dueDate < form.scheduledDate)
-  const datesMissing = form.repeatFrequency === 'dates' && form.dates.length === 0
-  const canSubmit = Boolean(form.title.trim()) && !invalidRange && !datesMissing
+  const handleDateModeChange = (mode: TaskDateMode) => {
+    setForm((f) => {
+      if (mode === 'scheduled') {
+        return {
+          ...f,
+          dateMode: 'scheduled',
+          scheduledDate: f.scheduledDate || todayISO(),
+          dueDate: '',
+        }
+      }
+      if (mode === 'deadline') {
+        const stageEnd = projectStages.find((st) => st.id === f.stageId)?.endDate
+        return {
+          ...f,
+          dateMode: 'deadline',
+          scheduledDate: '',
+          dueDate: f.dueDate || stageEnd || todayISO(),
+        }
+      }
+      return {
+        ...f,
+        dateMode: 'none',
+        scheduledDate: '',
+        dueDate: '',
+      }
+    })
+  }
+
+  const missingScheduledDate = form.dateMode === 'scheduled' && !form.scheduledDate
+  const missingDueDate = form.dateMode === 'deadline' && !form.dueDate
+  const canSubmit = Boolean(form.title.trim()) && !missingScheduledDate && !missingDueDate
 
   const submit = () => {
     if (!canSubmit) return
-    const repeat =
-      form.repeatFrequency === 'none'
-        ? null
-        : form.repeatFrequency === 'dates'
-          ? { frequency: 'dates' as RepeatFrequency, dates: [...form.dates].sort() }
-        : form.repeatFrequency === 'custom'
-          ? { frequency: 'custom' as RepeatFrequency, intervalDays: Math.max(1, form.intervalDays) }
-          : form.repeatFrequency === 'weekly'
-            ? { frequency: 'weekly' as RepeatFrequency, daysOfWeek: form.daysOfWeek }
-            : { frequency: 'daily' as RepeatFrequency }
-
     const payload: TaskDraft = {
       title: form.title.trim(),
       description: form.description,
@@ -123,8 +144,8 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       stageId: form.projectId && form.stageId ? form.stageId : null,
       priority: form.priority,
       status: form.status,
-      dueDate: isRepeating ? (form.dueDate || null) : (form.scheduledDate || null),
-      scheduledDate: form.scheduledDate || null,
+      scheduledDate: form.dateMode === 'scheduled' ? form.scheduledDate : null,
+      dueDate: form.dateMode === 'deadline' ? form.dueDate : null,
       slot: form.slot,
       startTime: form.startTime || null,
       endTime: form.endTime || null,
@@ -136,7 +157,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
         .map((v) => v.trim())
         .filter(Boolean),
       learningItemId: form.learningItemId || null,
-      repeat,
+      repeat: null,
     }
 
     if (task) {
@@ -152,7 +173,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
       <Modal
         open={open}
         title={task ? '编辑任务' : '新建任务'}
-        subtitle="任务可归属于项目、精确到时段，并支持重复"
+        subtitle="支持排期到学习计划，或设为仅含截止日期的长期任务"
         onClose={onClose}
         width="max-w-3xl"
         footer={
@@ -220,6 +241,55 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </Select>
         </Field>
 
+        <Field label="任务类型" className="col-span-2">
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                {
+                  id: 'scheduled' as TaskDateMode,
+                  label: '排期任务',
+                  desc: '指定日期，显示在学习计划',
+                  icon: CalendarDays,
+                },
+                {
+                  id: 'deadline' as TaskDateMode,
+                  label: '截止任务',
+                  desc: '长期任务，不显示在学习计划',
+                  icon: Clock,
+                },
+                {
+                  id: 'none' as TaskDateMode,
+                  label: '无日期任务',
+                  desc: '仅归属项目，不设日期',
+                  icon: CalendarOff,
+                },
+              ]
+            ).map((opt) => {
+              const Icon = opt.icon
+              const active = form.dateMode === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleDateModeChange(opt.id)}
+                  className={cn(
+                    'flex flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-left transition-all',
+                    active
+                      ? 'border-accent-500 bg-accent-50/70 text-accent-700 shadow-xs dark:border-accent-400 dark:bg-accent-500/20 dark:text-accent-100'
+                      : 'border-navy-150 bg-white text-navy-600 hover:border-navy-300 dark:border-ink-700 dark:bg-ink-900/60 dark:text-ink-200 dark:hover:border-ink-500',
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 text-[12.5px] font-bold">
+                    <Icon size={14} />
+                    {opt.label}
+                  </span>
+                  <span className="text-[11px] opacity-75">{opt.desc}</span>
+                </button>
+              )
+            })}
+          </div>
+        </Field>
+
         <Field label="状态">
           <Select value={form.status} onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as TaskStatus }))}>
             {(['todo', 'done'] as TaskStatus[]).map((s) => (
@@ -230,51 +300,45 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </Select>
         </Field>
 
-        <Field label="日期" hint="决定任务出现在日历的哪一天，留空则不排期">
-          <TextInput
-            type="date"
-            value={form.scheduledDate}
-            onChange={(e) => {
-              const value = e.target.value
-              setForm((f) => ({
-                ...f,
-                scheduledDate: value,
-                dates: f.dates.filter((date) => date >= value && (!f.dueDate || date <= f.dueDate)),
-              }))
-            }}
-          />
-        </Field>
+        {form.dateMode === 'scheduled' ? (
+          <>
+            <Field label="任务日期" hint="任务将出现在学习计划的这一天">
+              <TextInput
+                type="date"
+                value={form.scheduledDate}
+                onChange={(e) => setForm((f) => ({ ...f, scheduledDate: e.target.value }))}
+              />
+            </Field>
 
-        <Field label="时段">
-          <Select value={form.slot} onChange={(e) => setForm((f) => ({ ...f, slot: e.target.value as SlotId }))}>
-            {SLOT_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {SLOT_LABEL[s]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+            <Field label="时段">
+              <Select value={form.slot} onChange={(e) => setForm((f) => ({ ...f, slot: e.target.value as SlotId }))}>
+                {SLOT_ORDER.map((s) => (
+                  <option key={s} value={s}>
+                    {SLOT_LABEL[s]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </>
+        ) : form.dateMode === 'deadline' ? (
+          <>
+            <Field label="截止日期" hint="仅作为长期任务截止提醒，不会显示在学习计划中">
+              <TextInput
+                type="date"
+                value={form.dueDate}
+                onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
+              />
+            </Field>
 
-        <Field label="重复">
-          <Select
-            value={form.repeatFrequency}
-            onChange={(e) => {
-              const value = e.target.value as RepeatFrequency
-              setForm((f) => ({
-                ...f,
-                repeatFrequency: value,
-                // 切到「选择具体日期」时，默认先选中当天
-                dates: value === 'dates' && f.dates.length === 0 && f.scheduledDate ? [f.scheduledDate] : f.dates,
-              }))
-            }}
-          >
-            <option value="none">不重复</option>
-            <option value="daily">每天</option>
-            <option value="weekly">每周</option>
-            <option value="custom">自定义间隔</option>
-            <option value="dates">选择具体日期</option>
-          </Select>
-        </Field>
+            <Field label="任务日期" hint="已选择截止日期，无法设置具体排期日期">
+              <TextInput type="date" value="" disabled className="cursor-not-allowed opacity-50" />
+            </Field>
+          </>
+        ) : (
+          <Field label="排期说明" hint="不设具体日期与截止日期，仅在项目管理中显示">
+            <TextInput value="不显示在学习计划中" disabled className="cursor-not-allowed opacity-60" />
+          </Field>
+        )}
 
         {learningItems.length > 0 ? (
           <Field label="关联学习条目">
@@ -290,74 +354,6 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
               ))}
             </Select>
           </Field>
-        ) : null}
-
-        {isRepeating ? (
-          <Field label="重复截止日期" hint={invalidRange ? '截止日期不能早于任务日期' : '留空则默认往后 30 天'}>
-            <TextInput
-              type="date"
-              value={form.dueDate}
-              onChange={(e) => {
-                const value = e.target.value
-                setForm((f) => ({
-                  ...f,
-                  dueDate: value,
-                  dates: f.dates.filter((date) => date >= f.scheduledDate && (!value || date <= value)),
-                }))
-              }}
-            />
-          </Field>
-        ) : null}
-
-        {form.repeatFrequency === 'dates' ? (
-          <div className="col-span-2">
-            <RepeatDatePicker
-              startDate={form.scheduledDate}
-              endDate={form.dueDate}
-              selected={form.dates}
-              onChange={(dates) => setForm((f) => ({ ...f, dates }))}
-            />
-            {datesMissing ? (
-              <p className="mt-1 text-[11px] text-danger-500">
-                请至少选择一个重复日期（只有开始～结束区间内的日期可以点）
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {form.repeatFrequency === 'custom' ? (
-          <Field label="间隔天数">
-            <TextInput
-              type="number"
-              min={1}
-              value={form.intervalDays}
-              onChange={(e) => setForm((f) => ({ ...f, intervalDays: Number(e.target.value) }))}
-            />
-          </Field>
-        ) : null}
-
-        {form.repeatFrequency === 'weekly' ? (
-          <div className="col-span-2">
-            <span className="field-label">每周重复的星期（不选则默认每周同一天）</span>
-            <div className="flex flex-wrap gap-1.5">
-              {WEEKDAY_CN.map((label, index) => (
-                <Chip
-                  key={label}
-                  active={form.daysOfWeek.includes(index)}
-                  onClick={() =>
-                    setForm((f) => ({
-                      ...f,
-                      daysOfWeek: f.daysOfWeek.includes(index)
-                        ? f.daysOfWeek.filter((d) => d !== index)
-                        : [...f.daysOfWeek, index],
-                    }))
-                  }
-                >
-                  {label}
-                </Chip>
-              ))}
-            </div>
-          </div>
         ) : null}
 
       </div>
