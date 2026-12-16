@@ -322,7 +322,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </>
         ) : form.dateMode === 'deadline' ? (
           <>
-            <Field label="截止日期" hint="将在学习计划顶部及对应日期以 DDL 旗标提醒，不占时段">
+            <Field label="截止日期" hint="仅在学习计划对应截止日以红虚线旗标提醒，不占时段">
               <TextInput
                 type="date"
                 value={form.dueDate}

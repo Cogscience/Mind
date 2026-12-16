@@ -454,12 +454,11 @@ export function WeekBoard({
       {/* 独立 DDL 截止行：仅当本周有「仅设截止日期」的长期任务时出现，用红色虚线旗标彻底区别于下方时段任务 */}
       {weekDeadlineTasks.length > 0 ? (
         <div className={cn(GRID, 'border-b-2 border-dashed border-rose-200 bg-rose-50/30 dark:border-rose-500/35 dark:bg-rose-500/[0.06]')}>
-          <div className="flex flex-col justify-center gap-0.5 border-r border-navy-100 px-3 py-2 dark:border-ink-800">
-            <span className="inline-flex items-center gap-1 text-[12px] font-extrabold text-rose-600 dark:text-rose-300">
-              <Flag size={12} />
-              截止 DDL
+          <div className="flex items-center border-r border-navy-100 px-3 py-2 dark:border-ink-800">
+            <span className="inline-flex items-center gap-1 text-[13px] font-bold text-rose-600 dark:text-rose-300">
+              <Flag size={13} />
+              截止
             </span>
-            <span className="text-[10px] text-rose-500/75 dark:text-rose-300/75">不占时段</span>
           </div>
           {days.map((date) => {
             const dayDeadlines = tasks.filter((t) => !t.scheduledDate && t.dueDate === date)
