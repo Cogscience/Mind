@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { Reminder, ReminderMode, ReminderType } from '../../types'
-import { diffDays, endOfWeek, relativeDayLabel, todayISO } from '../../lib/date'
+import { diffDays, relativeDayLabel, todayISO } from '../../lib/date'
 import { sendSystemNotification } from '../../lib/desktopBridge'
 import { cn, reminderTone } from '../../lib/utils'
 import { formatIntervalCN, getNextIntervalTriggerMs } from '../../hooks/useReminderNotifications'
@@ -110,17 +110,6 @@ export function RemindersPanel() {
         }),
     [reminders],
   )
-
-  const intervalCount = reminders.filter((r) => !r.done && (r.mode ?? 'scheduled') === 'interval' && r.enabled !== false).length
-  const pendingCount = reminders.filter((r) => !r.done).length
-  const overdueCount = reminders.filter(
-    (r) => !r.done && (r.mode ?? 'scheduled') !== 'interval' && r.date < todayISO(),
-  ).length
-  const weekEnd = endOfWeek(todayISO())
-  const thisWeekCount = reminders.filter(
-    (r) => !r.done && (r.mode ?? 'scheduled') !== 'interval' && r.date >= todayISO() && r.date <= weekEnd,
-  ).length
-  const doneCount = reminders.length - pendingCount
 
   const computedIntervalMinutes =
     form.intervalUnit === 'hour'
@@ -316,15 +305,6 @@ export function RemindersPanel() {
             )
           })
         )}
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-navy-50 pt-3 text-[11.5px] text-navy-400 dark:border-ink-800">
-        <span>
-          待办 {pendingCount} 条 · 循环中 {intervalCount} 条{overdueCount > 0 ? ` · 逾期 ${overdueCount} 条` : ''}
-        </span>
-        <span>
-          本周定时 {thisWeekCount} 条 · 已完成 {doneCount} 条
-        </span>
       </div>
 
       <Modal
