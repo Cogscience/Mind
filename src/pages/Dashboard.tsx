@@ -18,15 +18,15 @@ export function Dashboard() {
       </div>
 
       <div className="xl:col-span-12">
-        <MonthlyProjectProgressPanel />
-      </div>
-
-      <div className="xl:col-span-12">
         <TodayTasksPanel now={now} />
       </div>
 
       <div className="xl:col-span-12">
         <WeeklySummaryPanel now={now} />
+      </div>
+
+      <div className="xl:col-span-12">
+        <MonthlyProjectProgressPanel />
       </div>
     </div>
   )
