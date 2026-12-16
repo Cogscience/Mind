@@ -4,6 +4,7 @@ import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../type
 import { addDays, todayISO } from '../lib/date'
 import { percent, resolveProjectColor } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
+import { TrashDropZone } from '../components/calendar/TrashDropZone'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ProjectCard, stageTimeStatus } from '../components/projects/ProjectCard'
 import { ProjectEditorModal } from '../components/projects/ProjectEditorModal'
@@ -41,6 +42,7 @@ export function TasksPage() {
 
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null)
   const [dragTarget, setDragTarget] = useState<{ id: string; placement: 'before' | 'after' } | null>(null)
+  const [draggingTask, setDraggingTask] = useState(false)
 
   const [activeDetail, setActiveDetail] = useState<ActiveDetail>(null)
   const [taskEditorOpen, setTaskEditorOpen] = useState(false)
@@ -301,6 +303,8 @@ export function TasksPage() {
                   onMoveStage={(sourceId, targetId, placement) => moveProjectStage(sourceId, targetId, placement)}
                   onEditProject={(project) => openProject(project)}
                   onEditTask={(task) => openTask(task)}
+                  onTaskDragStart={() => setDraggingTask(true)}
+                  onTaskDragEnd={() => setDraggingTask(false)}
                   isDragging={Boolean(projectId && draggedProjectId === projectId)}
                   dropPlacement={projectId && dragTarget?.id === projectId ? dragTarget.placement : null}
                   onDragStart={projectId ? (event) => handleProjectDragStart(projectId, event) : undefined}
@@ -313,6 +317,16 @@ export function TasksPage() {
           </div>
         </div>
       )}
+
+      {/* 拖拽任务到底部删除（与周视图/月视图一致） */}
+      <TrashDropZone
+        active={draggingTask}
+        onDrop={(taskId) => {
+          setDraggingTask(false)
+          const found = tasks.find((t) => t.id === taskId)
+          if (found) setPendingDelete(found)
+        }}
+      />
 
       {/* 子项目详情弹窗：查看该子项目进度、起止日期、任务列表，并可直接新建任务 */}
       <Modal

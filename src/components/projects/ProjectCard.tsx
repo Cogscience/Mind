@@ -64,6 +64,8 @@ export function ProjectCard({
   onMoveStage,
   onEditProject,
   onEditTask,
+  onTaskDragStart,
+  onTaskDragEnd,
   isDragging = false,
   dropPlacement = null,
   onDragStart,
@@ -83,6 +85,8 @@ export function ProjectCard({
   onMoveStage?: (sourceId: string, targetId: string, placement: 'before' | 'after') => void
   onEditProject?: (project: Project) => void
   onEditTask?: (task: Task) => void
+  onTaskDragStart?: (task: Task) => void
+  onTaskDragEnd?: () => void
   isDragging?: boolean
   dropPlacement?: 'before' | 'after' | null
   onDragStart?: (event: DragEvent<HTMLDivElement>) => void
@@ -131,8 +135,19 @@ export function ProjectCard({
           return (
             <div
               key={task.id}
+              draggable
               role="button"
               tabIndex={0}
+              onDragStart={(e) => {
+                e.stopPropagation()
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', task.id)
+                onTaskDragStart?.(task)
+              }}
+              onDragEnd={(e) => {
+                e.stopPropagation()
+                onTaskDragEnd?.()
+              }}
               onClick={(e) => {
                 e.stopPropagation()
                 onEditTask?.(task)
@@ -145,7 +160,7 @@ export function ProjectCard({
                 }
               }}
               className={cn(
-                'flex h-[34px] cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 text-[12px] transition-colors',
+                'flex h-[34px] cursor-grab items-center justify-between gap-2 rounded-lg border px-2.5 text-[12px] transition-colors active:cursor-grabbing',
                 done
                   ? 'border-navy-100/80 bg-navy-50/40 text-navy-400 dark:border-ink-800/80 dark:bg-ink-900/40 dark:text-ink-400'
                   : 'border-navy-100 bg-white hover:border-accent-300 dark:border-ink-800 dark:bg-ink-900/80 dark:hover:border-accent-500/60',
