@@ -1,10 +1,19 @@
-import { CalendarRange, ChevronRight, FolderKanban, GripVertical, Layers, Pencil, Trash2 } from 'lucide-react'
+import {
+  CheckCircle2,
+  Circle,
+  FolderKanban,
+  GripVertical,
+  Layers,
+  Pencil,
+  Trash2,
+} from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task } from '../../types'
-import { diffDays, relativeDayLabel, todayISO, toLocalDate } from '../../lib/date'
+import { diffDays, formatDateShort, todayISO, toLocalDate } from '../../lib/date'
 import { projectBreakdown } from '../../lib/stats'
 import { cn, percent, resolveProjectColor, withAlpha } from '../../lib/utils'
-import { Badge, Card, Dot, IconButton, Progress } from '../ui'
+import { useWorkspaceStore } from '../../store/workspace'
+import { Badge, IconButton, Progress } from '../ui'
 import { ProjectProgressRing } from './ProjectProgressRing'
 
 export const PROJECT_STATUS_LABEL: Record<Project['status'], string> = {
@@ -26,10 +35,22 @@ export function stageTimeStatus(stage: ProjectStage, today: string): { label: st
   }
 }
 
+function formatCountdown(remain: number): string {
+  if (remain < 0) return `逾期${Math.abs(remain)}天`
+  if (remain === 0) return '今天截止'
+  return `剩 ${remain}天`
+}
+
+function countdownClass(remain: number): string {
+  if (remain <= 0) return 'bg-rose-600 text-white dark:bg-rose-500'
+  if (remain <= 3) return 'bg-rose-100 text-rose-700 dark:bg-rose-500/30 dark:text-rose-200'
+  return 'bg-rose-50 text-rose-600 dark:bg-rose-500/20 dark:text-rose-300'
+}
+
 /**
- * 单个项目整行卡片：
- * 左侧展示项目总进度与信息，右侧展示该项目的子项目列表（每个子项目带进度条与起止日期），
- * 点击任意子项目即可打开该子项目详情并管理其下任务。
+ * 项目管理大表格中的单个项目行：
+ * 左侧：进度圆环（含百分比）+ 项目名称 + 完成数/总数；
+ * 右侧：子项目列表（每行左侧为子项目名称与双进度条，右侧为默认展示 2 条、可上下滚动的任务清单）。
  */
 export function ProjectCard({
   project,
@@ -42,6 +63,7 @@ export function ProjectCard({
   onDeleteStage,
   onMoveStage,
   onEditProject,
+  onEditTask,
   isDragging = false,
   dropPlacement = null,
   onDragStart,
@@ -60,6 +82,7 @@ export function ProjectCard({
   onDeleteStage: (stage: ProjectStage) => void
   onMoveStage?: (sourceId: string, targetId: string, placement: 'before' | 'after') => void
   onEditProject?: (project: Project) => void
+  onEditTask?: (task: Task) => void
   isDragging?: boolean
   dropPlacement?: 'before' | 'after' | null
   onDragStart?: (event: DragEvent<HTMLDivElement>) => void
@@ -67,150 +90,192 @@ export function ProjectCard({
   onDrop?: (event: DragEvent<HTMLDivElement>) => void
   onDragEnd?: () => void
 }) {
+  const toggleTaskDone = useWorkspaceStore((s) => s.toggleTaskDone)
+  const stats = useMemo(() => projectBreakdown(tasks, project?.id ?? null), [tasks, project?.id])
+  const palette = resolveProjectColor(project?.color ?? 'slate')
   const today = todayISO()
+  const draggable = Boolean(project && onDragStart)
   const [draggedStageId, setDraggedStageId] = useState<string | null>(null)
   const [stageDropTarget, setStageDropTarget] = useState<{ id: string; placement: 'before' | 'after' } | null>(null)
-  const breakdown = useMemo(() => projectBreakdown(tasks, project?.id ?? null), [tasks, project?.id])
-  const palette = resolveProjectColor(project?.color ?? 'slate')
-  const counted = breakdown.total - breakdown.skipped
-  const overdueDeadline = Boolean(project?.deadline) && diffDays(project!.deadline as string, today) < 0
 
   const stageIds = useMemo(() => new Set(stages.map((s) => s.id)), [stages])
   const unstagedTasks = useMemo(
     () => tasks.filter((t) => !t.stageId || !stageIds.has(t.stageId)),
     [tasks, stageIds],
   )
-  const unstagedCounted = unstagedTasks.filter((t) => t.status !== 'skipped')
-  const unstagedDone = unstagedCounted.filter((t) => t.status === 'done').length
-  const unstagedRate = percent(unstagedDone, unstagedCounted.length)
+
+  const renderTaskList = (list: Task[], onEmptyClick: () => void) => {
+    if (list.length === 0) {
+      return (
+        <div
+          onClick={(e) => {
+            e.stopPropagation()
+            onEmptyClick()
+          }}
+          className="flex h-[74px] cursor-pointer items-center justify-center rounded-lg border border-dashed border-navy-200/70 text-[11.5px] text-navy-400 transition-colors hover:border-accent-300 hover:text-accent-600 dark:border-ink-700/80 dark:text-ink-400 dark:hover:border-accent-500/60"
+        >
+          暂无任务 · 点击添加
+        </div>
+      )
+    }
+
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="h-[74px] space-y-1.5 overflow-y-auto pr-1"
+      >
+        {list.map((task) => {
+          const done = task.status === 'done'
+          const date = task.dueDate ?? task.scheduledDate
+          const remain = date ? diffDays(date, today) : null
+          return (
+            <div
+              key={task.id}
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation()
+                onEditTask?.(task)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  onEditTask?.(task)
+                }
+              }}
+              className={cn(
+                'flex h-[34px] cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 text-[12px] transition-colors',
+                done
+                  ? 'border-navy-100/80 bg-navy-50/40 text-navy-400 dark:border-ink-800/80 dark:bg-ink-900/40 dark:text-ink-400'
+                  : 'border-navy-100 bg-white hover:border-accent-300 dark:border-ink-800 dark:bg-ink-900/80 dark:hover:border-accent-500/60',
+              )}
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  title={done ? '取消完成' : '勾选完成'}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleTaskDone(task.id)
+                  }}
+                  className={cn(
+                    'shrink-0 transition-colors',
+                    done
+                      ? 'text-accent-500'
+                      : 'text-navy-300 hover:text-accent-500 dark:text-ink-400 dark:hover:text-accent-400',
+                  )}
+                >
+                  {done ? <CheckCircle2 size={14} /> : <Circle size={14} />}
+                </button>
+                <span
+                  title={task.title}
+                  className={cn(
+                    'truncate font-medium text-navy-800 dark:text-ink-100',
+                    done && 'line-through text-navy-400 dark:text-ink-500',
+                  )}
+                >
+                  {task.title}
+                </span>
+              </div>
+
+              {date && remain !== null ? (
+                done ? (
+                  <span className="shrink-0 font-mono text-[10.5px] text-navy-400 dark:text-ink-500">
+                    {formatDateShort(date)} · 已完成
+                  </span>
+                ) : (
+                  <span
+                    className={cn(
+                      'shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10.5px] font-bold',
+                      countdownClass(remain),
+                    )}
+                  >
+                    {formatDateShort(date)} · {formatCountdown(remain)}
+                  </span>
+                )
+              ) : (
+                <span className="shrink-0 font-mono text-[10.5px] text-navy-300 dark:text-ink-500">
+                  {done ? '已完成' : '无日期'}
+                </span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
 
   return (
     <div
-      draggable={Boolean(project)}
-      onDragStart={project ? onDragStart : undefined}
-      onDragOver={project ? onDragOver : undefined}
-      onDrop={project ? onDrop : undefined}
-      onDragEnd={project ? onDragEnd : undefined}
-      className="relative"
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+      onDragEnd={onDragEnd}
+      className={cn('relative transition-all', isDragging && 'scale-[0.995] opacity-45')}
     >
       {dropPlacement === 'before' ? (
-        <div className="pointer-events-none absolute -top-2.5 left-2 right-2 z-10 h-1 rounded-full bg-accent-500 shadow-sm" />
+        <div className="pointer-events-none absolute -top-0.5 left-0 right-0 z-20 h-1 bg-accent-500" />
       ) : null}
-      <Card
-        padded={false}
-        className={cn(
-          'overflow-hidden transition-all',
-          project && 'cursor-grab active:cursor-grabbing',
-          isDragging && 'scale-[0.99] opacity-50 ring-2 ring-accent-400/60',
-        )}
-      >
-        <div className="grid grid-cols-1 divide-y divide-navy-100/80 dark:divide-ink-800/80 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-          {/* 左侧：项目总览 */}
-          <div className="flex items-center gap-3 p-4 lg:col-span-5">
-            {project ? (
-              <div
-                title="拖动调整项目顺序"
-                className="-ml-1 shrink-0 text-navy-300 transition-colors hover:text-navy-500 dark:text-ink-600 dark:hover:text-ink-300"
-              >
-                <GripVertical size={16} />
-              </div>
-            ) : null}
-            <div className="flex min-w-0 flex-1 items-start gap-4">
-              <div className="shrink-0 pt-0.5">
-                <ProjectProgressRing value={breakdown.rate} color={project?.color ?? 'slate'} />
-              </div>
 
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <Dot style={{ background: palette.hex }} />
-                    <h3 className="truncate text-[15px] font-bold text-navy-900 dark:text-ink-50">
-                      {project ? project.name : '未归属项目'}
-                    </h3>
-                    {project?.code ? (
-                      <Badge className="border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
-                        {project.code}
-                      </Badge>
-                    ) : null}
-                    {project && (project.startDate || project.deadline) ? (
-                      <Badge
-                        className={cn(
-                          'border-navy-100 bg-white font-mono text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300',
-                          overdueDeadline &&
-                            'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-800 dark:bg-danger-900/30 dark:text-danger-200',
-                        )}
-                      >
-                        <CalendarRange size={11} />
-                        {project.startDate && project.deadline
-                          ? `${project.startDate} ~ ${project.deadline}`
-                          : project.startDate
-                            ? `始于 ${project.startDate}`
-                            : `截止 ${relativeDayLabel(project.deadline as string)}`}
-                      </Badge>
-                    ) : null}
-                  </div>
-
-                  {project && onEditProject ? (
-                    <IconButton
-                      title="编辑项目"
-                      className="-mr-1 -mt-1 shrink-0"
-                      onClick={() => onEditProject(project)}
-                    >
-                      <Pencil size={14} />
-                    </IconButton>
-                  ) : null}
-                </div>
-
-                {project?.description ? (
-                  <p className="mt-1 line-clamp-2 text-[12px] text-navy-400">{project.description}</p>
-                ) : null}
-
-                <div className="mt-3 flex items-center gap-2.5">
-                  <Progress
-                    value={breakdown.rate}
-                    className="h-1.5 flex-1"
-                    barClassName={palette.barClass || undefined}
-                    barStyle={palette.custom ? { background: palette.hex } : undefined}
-                  />
-                  <span className="shrink-0 font-mono text-[11.5px] text-navy-500 dark:text-ink-300">
-                    {breakdown.done}/{counted || 0}
-                  </span>
-                </div>
-
-                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-navy-400">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent-500" />
-                      已完成 {breakdown.done}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="inline-block h-1.5 w-1.5 rounded-full bg-navy-300" />
-                      待办 {breakdown.todo + breakdown.inProgress}
-                    </span>
-                  </div>
-
-                  {project && onCreateStage ? (
-                    <IconButton
-                      title="新建子项目"
-                      className="-mr-1 shrink-0"
-                      onClick={() => onCreateStage(project.id)}
-                    >
-                      <Layers size={14} />
-                    </IconButton>
-                  ) : null}
-                </div>
-              </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[192px_minmax(0,1fr)]">
+        {/* 左侧：项目大圆环 + 名称 + 统计 */}
+        <div
+          className={cn(
+            'group/proj relative flex flex-col items-center justify-center border-b border-navy-100 bg-navy-50/20 px-4 py-5 dark:border-ink-800 dark:bg-ink-900/35 lg:border-b-0 lg:border-r',
+            draggable && 'cursor-grab active:cursor-grabbing',
+          )}
+        >
+          {draggable ? (
+            <div
+              title="拖动调整项目顺序"
+              className="absolute left-2.5 top-2.5 text-navy-300 transition-colors group-hover/proj:text-navy-500 dark:text-ink-600 dark:group-hover/proj:text-ink-300"
+            >
+              <GripVertical size={15} />
             </div>
-          </div>
+          ) : null}
 
-          {/* 右侧：子项目列表（每个子项目带进度条 + 起止日期，点击进入子项目详情） */}
-          <div className="flex flex-col justify-center gap-2 bg-navy-50/25 p-3.5 dark:bg-canvas-dark/50 lg:col-span-7">
-            {stages.length === 0 && unstagedTasks.length === 0 ? (
-              <div className="flex h-full min-h-[92px] items-center justify-center rounded-xl border border-dashed border-navy-200/80 px-4 py-4 text-center dark:border-ink-700/80">
-                <p className="text-[12px] text-navy-400 dark:text-ink-300">暂无子项目</p>
-              </div>
-            ) : (
-            <div className="space-y-2">
+          {project ? (
+            <div className="absolute right-2 top-2 flex items-center gap-0.5 opacity-60 transition-opacity group-hover/proj:opacity-100">
+              {onEditProject ? (
+                <IconButton title="编辑项目" onClick={() => onEditProject(project)}>
+                  <Pencil size={13} />
+                </IconButton>
+              ) : null}
+              {onCreateStage ? (
+                <IconButton title="新建子项目" onClick={() => onCreateStage(project.id)}>
+                  <Layers size={13} />
+                </IconButton>
+              ) : null}
+            </div>
+          ) : null}
+
+          {project ? (
+            <ProjectProgressRing value={stats.rate} size={86} thickness={8} color={project.color} />
+          ) : (
+            <div className="flex h-[86px] w-[86px] items-center justify-center rounded-full border-4 border-navy-100 bg-navy-50 text-navy-400 dark:border-ink-800 dark:bg-ink-900">
+              <FolderKanban size={24} />
+            </div>
+          )}
+
+          <h3 className="mt-3 text-center text-[14px] font-bold leading-snug text-navy-900 dark:text-ink-50">
+            {project ? project.name : '未归属项目'}
+          </h3>
+
+          <p className="mt-1 font-mono text-[12px] font-semibold text-navy-500 dark:text-ink-300">
+            {stats.done}/{stats.total} ({stats.rate}%)
+          </p>
+        </div>
+
+        {/* 右侧：子项目 + 子项目内任务滚动区 */}
+        <div className="divide-y divide-navy-100 dark:divide-ink-800">
+          {stages.length === 0 && unstagedTasks.length === 0 ? (
+            <div className="flex min-h-[120px] items-center justify-center px-4 py-6 text-[12px] text-navy-400 dark:text-ink-400">
+              暂无子项目
+            </div>
+          ) : (
+            <>
               {stages.map((stage) => {
                 const stageTasks = tasks.filter((t) => t.stageId === stage.id)
                 const countedStage = stageTasks.filter((t) => t.status !== 'skipped')
@@ -243,12 +308,11 @@ export function ProjectCard({
                 return (
                   <div key={stage.id} className="relative">
                     {stagePlacement === 'before' ? (
-                      <div className="pointer-events-none absolute -top-1.5 left-2 right-2 z-10 h-0.5 rounded-full bg-accent-500" />
+                      <div className="pointer-events-none absolute -top-0.5 left-0 right-0 z-10 h-0.5 bg-accent-500" />
                     ) : null}
+
                     <div
                       draggable={Boolean(onMoveStage)}
-                      role="button"
-                      tabIndex={0}
                       onDragStart={(event) => {
                         if (!onMoveStage) return
                         event.stopPropagation()
@@ -284,173 +348,186 @@ export function ProjectCard({
                         setDraggedStageId(null)
                         setStageDropTarget(null)
                       }}
-                      onClick={() => onOpenStage(stage)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault()
-                          onOpenStage(stage)
-                        }
-                      }}
                       className={cn(
-                        'group flex cursor-pointer items-center gap-3 rounded-xl border border-navy-100 bg-white px-3 py-2.5 transition-all hover:border-accent-300 hover:shadow-sm dark:border-ink-700/80 dark:bg-ink-900 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/85',
-                        onMoveStage && 'cursor-grab active:cursor-grabbing',
-                        isStageDragging && 'scale-[0.99] opacity-50 ring-2 ring-accent-400/60',
+                        'group grid grid-cols-1 transition-colors hover:bg-navy-50/30 dark:hover:bg-ink-900/40 xl:grid-cols-[minmax(0,1fr)_340px]',
+                        isStageDragging && 'opacity-50 ring-2 ring-inset ring-accent-400/60',
                       )}
                     >
-                      {onMoveStage ? (
-                        <div
-                          title="拖动调整子项目顺序"
-                          className="-ml-1 shrink-0 text-navy-300 transition-colors group-hover:text-navy-500 dark:text-ink-600 dark:group-hover:text-ink-300"
-                        >
-                          <GripVertical size={14} />
-                        </div>
-                      ) : null}
-
+                      {/* 子项目本体：拖拽手柄 + 名称 + 双进度条 */}
                       <div
-                        title={stage.title}
-                        className="flex w-20 shrink-0 items-center justify-center text-center sm:w-24"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onOpenStage(stage)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            onOpenStage(stage)
+                          }
+                        }}
+                        className={cn(
+                          'flex cursor-pointer items-center gap-2.5 px-3.5 py-3',
+                          onMoveStage && 'cursor-grab active:cursor-grabbing',
+                        )}
                       >
-                        <span className="line-clamp-2 text-[13.5px] font-bold leading-snug text-navy-900 dark:text-ink-50">
-                          {stage.title}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex items-center gap-2.5">
-                          <Badge className="w-[104px] shrink-0 justify-center border-rose-300 bg-rose-50 px-2 py-0.5 font-mono text-[12.5px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
-                            {stage.endDate || '未设日期'}
-                          </Badge>
-                          <Progress
-                            value={dateRate}
-                            className="h-1.5 flex-1"
-                            barClassName={
-                              remainDays !== null && remainDays <= 0
-                                ? 'bg-rose-600 dark:bg-rose-500'
-                                : 'bg-rose-400 dark:bg-rose-400'
-                            }
-                          />
-                          <span
-                            className={cn(
-                              'w-[72px] shrink-0 text-right font-mono text-[11px]',
-                              isDateUrgent
-                                ? 'font-semibold text-rose-600 dark:text-rose-300'
-                                : 'text-navy-500 dark:text-ink-300',
-                            )}
+                        {onMoveStage ? (
+                          <div
+                            title="拖动调整子项目顺序"
+                            className="-ml-1 shrink-0 text-navy-300 transition-colors group-hover:text-navy-500 dark:text-ink-600 dark:group-hover:text-ink-300"
                           >
-                            {dateStatusText}
+                            <GripVertical size={14} />
+                          </div>
+                        ) : null}
+
+                        <div
+                          title={stage.title}
+                          className="flex w-20 shrink-0 items-center justify-center text-center sm:w-24"
+                        >
+                          <span className="line-clamp-2 text-[13.5px] font-bold leading-snug text-navy-900 dark:text-ink-50">
+                            {stage.title}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2.5">
-                          <Badge
-                            className={cn(
-                              'w-[104px] shrink-0 justify-center px-2 py-0.5 text-[12.5px] font-extrabold tracking-wide',
-                              !palette.custom && palette.chipClass,
-                            )}
-                            style={
-                              palette.custom
-                                ? {
-                                    borderColor: withAlpha(palette.hex, '70'),
-                                    backgroundColor: withAlpha(palette.hex, '1a'),
-                                    color: palette.hex,
-                                  }
-                                : undefined
-                            }
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex items-center gap-2">
+                            <Badge className="w-[98px] shrink-0 justify-center border-rose-300 bg-rose-50 px-1.5 py-0.5 font-mono text-[12px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+                              {stage.endDate || '未设日期'}
+                            </Badge>
+                            <Progress
+                              value={dateRate}
+                              className="h-1.5 flex-1"
+                              barClassName={
+                                remainDays !== null && remainDays <= 0
+                                  ? 'bg-rose-600 dark:bg-rose-500'
+                                  : 'bg-rose-400 dark:bg-rose-400'
+                              }
+                            />
+                            <span
+                              className={cn(
+                                'w-[66px] shrink-0 text-right font-mono text-[11px]',
+                                isDateUrgent
+                                  ? 'font-semibold text-rose-600 dark:text-rose-300'
+                                  : 'text-navy-500 dark:text-ink-300',
+                              )}
+                            >
+                              {dateStatusText}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <Badge
+                              className={cn(
+                                'w-[98px] shrink-0 justify-center px-1.5 py-0.5 text-[12px] font-extrabold tracking-wide',
+                                !palette.custom && palette.chipClass,
+                              )}
+                              style={
+                                palette.custom
+                                  ? {
+                                      borderColor: withAlpha(palette.hex, '70'),
+                                      backgroundColor: withAlpha(palette.hex, '1a'),
+                                      color: palette.hex,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              项目进展
+                            </Badge>
+                            <Progress
+                              value={stageRate}
+                              className="h-1.5 flex-1"
+                              barClassName={palette.barClass || undefined}
+                              barStyle={palette.custom ? { background: palette.hex } : undefined}
+                            />
+                            <span className="w-[66px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
+                              {doneStage}/{countedStage.length} ({stageRate}%)
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                          <IconButton
+                            title="编辑子项目"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              onEditStage(stage)
+                            }}
                           >
-                            项目进展
-                          </Badge>
-                          <Progress
-                            value={stageRate}
-                            className="h-1.5 flex-1"
-                            barClassName={palette.barClass || undefined}
-                            barStyle={palette.custom ? { background: palette.hex } : undefined}
-                          />
-                          <span className="w-[72px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
-                            {doneStage}/{countedStage.length} ({stageRate}%)
-                          </span>
+                            <Pencil size={13} />
+                          </IconButton>
+                          <IconButton
+                            title="删除子项目"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              onDeleteStage(stage)
+                            }}
+                          >
+                            <Trash2 size={13} />
+                          </IconButton>
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        <IconButton
-                          title="编辑子项目"
-                          className="opacity-0 transition-opacity group-hover:opacity-100"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onEditStage(stage)
-                          }}
-                        >
-                          <Pencil size={13} />
-                        </IconButton>
-                        <IconButton
-                          title="删除子项目"
-                          className="opacity-0 transition-opacity group-hover:opacity-100"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            onDeleteStage(stage)
-                          }}
-                        >
-                          <Trash2 size={13} />
-                        </IconButton>
-                        <ChevronRight
-                          size={15}
-                          className="ml-0.5 text-navy-300 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-600 dark:text-ink-500"
-                        />
+                      {/* 子项目右侧：任务上下滚动区（默认展示 2 条高度） */}
+                      <div className="border-t border-navy-100/80 px-3 py-2.5 dark:border-ink-800/80 xl:border-l xl:border-t-0">
+                        {renderTaskList(stageTasks, () => onOpenStage(stage))}
                       </div>
                     </div>
+
                     {stagePlacement === 'after' ? (
-                      <div className="pointer-events-none absolute -bottom-1.5 left-2 right-2 z-10 h-0.5 rounded-full bg-accent-500" />
+                      <div className="pointer-events-none absolute -bottom-0.5 left-0 right-0 z-10 h-0.5 bg-accent-500" />
                     ) : null}
                   </div>
                 )
               })}
 
-              {/* 若存在未归属子项目的任务，也以同样进度条样式展示，点击可查看和新建任务 */}
               {unstagedTasks.length > 0 ? (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={onOpenUnstaged}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault()
-                      onOpenUnstaged()
-                    }
-                  }}
-                  className="group flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-navy-200 bg-white/80 px-3.5 py-2.5 transition-all hover:border-accent-300 hover:bg-white dark:border-ink-700 dark:bg-ink-900/75 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/80"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <FolderKanban size={13} className="shrink-0 text-navy-400" />
-                      <span className="text-[13px] font-semibold text-navy-700 dark:text-ink-200">
-                        {project ? '其他任务（未归属子项目）' : '未归属项目的任务'}
+                <div className="grid grid-cols-1 transition-colors hover:bg-navy-50/30 dark:hover:bg-ink-900/40 xl:grid-cols-[minmax(0,1fr)_340px]">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={onOpenUnstaged}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault()
+                        onOpenUnstaged()
+                      }
+                    }}
+                    className="flex cursor-pointer items-center gap-3 px-3.5 py-3"
+                  >
+                    <div className="w-20 shrink-0 text-center sm:w-24">
+                      <span className="text-[13px] font-bold text-navy-600 dark:text-ink-200">
+                        {stages.length > 0 ? '其他任务' : '全部任务'}
                       </span>
                     </div>
-                    <div className="mt-2 flex items-center gap-2.5">
-                      <Progress
-                        value={unstagedRate}
-                        className="h-1.5 flex-1"
-                        barClassName={palette.barClass || undefined}
-                        barStyle={palette.custom ? { background: palette.hex } : undefined}
-                      />
-                      <span className="shrink-0 font-mono text-[11px] text-navy-500 dark:text-ink-300">
-                        {unstagedDone}/{unstagedCounted.length} ({unstagedRate}%)
-                      </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <Progress
+                          value={percent(
+                            unstagedTasks.filter((t) => t.status === 'done').length,
+                            unstagedTasks.filter((t) => t.status !== 'skipped').length,
+                          )}
+                          className="h-1.5 flex-1"
+                          barClassName={palette.barClass || undefined}
+                          barStyle={palette.custom ? { background: palette.hex } : undefined}
+                        />
+                        <span className="w-[66px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
+                          {unstagedTasks.filter((t) => t.status === 'done').length}/
+                          {unstagedTasks.filter((t) => t.status !== 'skipped').length}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <ChevronRight
-                    size={15}
-                    className="shrink-0 text-navy-300 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-600 dark:text-ink-500"
-                  />
+
+                  <div className="border-t border-navy-100/80 px-3 py-2.5 dark:border-ink-800/80 xl:border-l xl:border-t-0">
+                    {renderTaskList(unstagedTasks, onOpenUnstaged)}
+                  </div>
                 </div>
               ) : null}
-            </div>
+            </>
           )}
         </div>
-        </div>
-      </Card>
+      </div>
+
       {dropPlacement === 'after' ? (
-        <div className="pointer-events-none absolute -bottom-2.5 left-2 right-2 z-10 h-1 rounded-full bg-accent-500 shadow-sm" />
+        <div className="pointer-events-none absolute -bottom-0.5 left-0 right-0 z-20 h-1 bg-accent-500" />
       ) : null}
     </div>
   )

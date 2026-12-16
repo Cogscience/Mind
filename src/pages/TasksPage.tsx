@@ -4,7 +4,6 @@ import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../type
 import { addDays, todayISO } from '../lib/date'
 import { percent, resolveProjectColor } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
-import { MonthlyProjectProgressPanel } from '../components/dashboard/MonthlyProjectProgressPanel'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ProjectCard, stageTimeStatus } from '../components/projects/ProjectCard'
 import { ProjectEditorModal } from '../components/projects/ProjectEditorModal'
@@ -252,12 +251,6 @@ export function TasksPage() {
         }
       />
 
-      {projects.length > 0 ? (
-        <div className="mb-4">
-          <MonthlyProjectProgressPanel />
-        </div>
-      ) : null}
-
       {projects.length === 0 && groups.length === 0 ? (
         <Card>
           <EmptyState
@@ -279,31 +272,45 @@ export function TasksPage() {
           />
         </Card>
       ) : (
-        <div className="space-y-4">
-          {groups.map((group) => {
-            const projectId = group.project?.id ?? null
-            return (
-              <ProjectCard
-                key={group.key}
-                project={group.project}
-                stages={group.stages}
-                tasks={group.tasks}
-                onOpenStage={(stage) => setActiveDetail({ kind: 'stage', stageId: stage.id })}
-                onOpenUnstaged={() => setActiveDetail({ kind: 'unstaged', projectId })}
-                onCreateStage={(id) => openCreateStage(id)}
-                onEditStage={(stage) => openEditStage(stage)}
-                onDeleteStage={(stage) => setPendingDeleteStage(stage)}
-                onMoveStage={(sourceId, targetId, placement) => moveProjectStage(sourceId, targetId, placement)}
-                onEditProject={(project) => openProject(project)}
-                isDragging={Boolean(projectId && draggedProjectId === projectId)}
-                dropPlacement={projectId && dragTarget?.id === projectId ? dragTarget.placement : null}
-                onDragStart={projectId ? (event) => handleProjectDragStart(projectId, event) : undefined}
-                onDragOver={projectId ? (event) => handleProjectDragOver(projectId, event) : undefined}
-                onDrop={projectId ? (event) => handleProjectDrop(projectId, event) : undefined}
-                onDragEnd={handleProjectDragEnd}
-              />
-            )
-          })}
+        <div className="overflow-hidden rounded-2xl border border-navy-100 bg-white shadow-card dark:border-ink-800 dark:bg-ink-950/75">
+          {/* 统一大表格表头 */}
+          <div className="hidden border-b border-navy-100 bg-navy-50/70 text-[11.5px] font-semibold text-navy-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-300 lg:grid lg:grid-cols-[192px_minmax(0,1fr)]">
+            <div className="border-r border-navy-100 px-4 py-2.5 text-center dark:border-ink-800">项目</div>
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px]">
+              <div className="px-4 py-2.5">子项目</div>
+              <div className="hidden border-l border-navy-100 px-4 py-2.5 dark:border-ink-800 xl:block">
+                任务（上下滑动查看全部）
+              </div>
+            </div>
+          </div>
+
+          <div className="divide-y-2 divide-navy-100 dark:divide-ink-800">
+            {groups.map((group) => {
+              const projectId = group.project?.id ?? null
+              return (
+                <ProjectCard
+                  key={group.key}
+                  project={group.project}
+                  stages={group.stages}
+                  tasks={group.tasks}
+                  onOpenStage={(stage) => setActiveDetail({ kind: 'stage', stageId: stage.id })}
+                  onOpenUnstaged={() => setActiveDetail({ kind: 'unstaged', projectId })}
+                  onCreateStage={(id) => openCreateStage(id)}
+                  onEditStage={(stage) => openEditStage(stage)}
+                  onDeleteStage={(stage) => setPendingDeleteStage(stage)}
+                  onMoveStage={(sourceId, targetId, placement) => moveProjectStage(sourceId, targetId, placement)}
+                  onEditProject={(project) => openProject(project)}
+                  onEditTask={(task) => openTask(task)}
+                  isDragging={Boolean(projectId && draggedProjectId === projectId)}
+                  dropPlacement={projectId && dragTarget?.id === projectId ? dragTarget.placement : null}
+                  onDragStart={projectId ? (event) => handleProjectDragStart(projectId, event) : undefined}
+                  onDragOver={projectId ? (event) => handleProjectDragOver(projectId, event) : undefined}
+                  onDrop={projectId ? (event) => handleProjectDrop(projectId, event) : undefined}
+                  onDragEnd={handleProjectDragEnd}
+                />
+              )
+            })}
+          </div>
         </div>
       )}
 
