@@ -17,13 +17,7 @@ export function stageTimeStatus(stage: ProjectStage, today: string): { label: st
   if (stage.endDate && today > stage.endDate) {
     return {
       label: '已到期',
-      tone: 'border-navy-200 bg-navy-50 text-navy-500 dark:border-ink-600 dark:bg-ink-800 dark:text-ink-100',
-    }
-  }
-  if (stage.startDate && today < stage.startDate) {
-    return {
-      label: '未开始',
-      tone: 'border-gold-200 bg-gold-50 text-gold-700 dark:border-gold-500/50 dark:bg-gold-500/20 dark:text-gold-200',
+      tone: 'border-rose-300 bg-rose-100 text-rose-700 dark:border-rose-400/70 dark:bg-rose-500/30 dark:text-rose-200',
     }
   }
   return {
@@ -239,9 +233,9 @@ export function ProjectCard({
                         <span className="truncate text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
                           {stage.title}
                         </span>
-                        <Badge className="border-navy-100 bg-navy-50/70 font-mono text-[10.5px] text-navy-500 dark:border-ink-700 dark:bg-ink-800/80 dark:text-ink-200">
-                          <CalendarRange size={10} />
-                          {stage.startDate} ~ {stage.endDate}
+                        <Badge className="border-rose-300 bg-rose-50 font-mono text-[11px] font-bold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+                          <CalendarRange size={11} />
+                          截止 {stage.endDate}
                         </Badge>
                         <Badge className={statusMeta.tone}>{statusMeta.label}</Badge>
                       </div>

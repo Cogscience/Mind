@@ -1,7 +1,7 @@
 import { CalendarRange, FolderPlus, Layers, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../types'
-import { addDays, diffDays, todayISO } from '../lib/date'
+import { addDays, todayISO } from '../lib/date'
 import { isCompletedExpired } from '../lib/stats'
 import { percent, resolveProjectColor } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
@@ -56,7 +56,6 @@ export function TasksPage() {
   const [stageForm, setStageForm] = useState({
     projectId: '',
     title: '',
-    startDate: todayISO(),
     endDate: addDays(todayISO(), 7),
     description: '',
   })
@@ -85,7 +84,7 @@ export function TasksPage() {
       project: project as Project | null,
       stages: projectStages
         .filter((stage) => stage.projectId === project.id)
-        .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.order - b.order),
+        .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.order - b.order),
       tasks: sortTasks(visibleTasks.filter((task) => task.projectId === project.id)),
     }))
 
@@ -156,7 +155,6 @@ export function TasksPage() {
     setStageForm({
       projectId: projectId || projects[0]?.id || '',
       title: '',
-      startDate: today,
       endDate: addDays(today, 7),
       description: '',
     })
@@ -168,7 +166,6 @@ export function TasksPage() {
     setStageForm({
       projectId: stage.projectId,
       title: stage.title,
-      startDate: stage.startDate,
       endDate: stage.endDate,
       description: stage.description,
     })
@@ -207,14 +204,12 @@ export function TasksPage() {
     setDragTarget(null)
   }
 
-  const invalidStageRange = Boolean(stageForm.startDate && stageForm.endDate && stageForm.endDate < stageForm.startDate)
-
   const submitStage = () => {
-    if (!stageForm.projectId || !stageForm.title.trim() || !stageForm.startDate || !stageForm.endDate || invalidStageRange) return
+    if (!stageForm.projectId || !stageForm.title.trim() || !stageForm.endDate) return
     if (editingStage) {
       updateProjectStage(editingStage.id, {
         title: stageForm.title.trim(),
-        startDate: stageForm.startDate,
+        startDate: editingStage.startDate || stageForm.endDate,
         endDate: stageForm.endDate,
         description: stageForm.description.trim(),
       })
@@ -222,7 +217,7 @@ export function TasksPage() {
       createProjectStage({
         projectId: stageForm.projectId,
         title: stageForm.title.trim(),
-        startDate: stageForm.startDate,
+        startDate: today,
         endDate: stageForm.endDate,
         description: stageForm.description.trim(),
       })
@@ -356,10 +351,9 @@ export function TasksPage() {
                 ) : null}
                 {detailView.stage ? (
                   <>
-                    <Badge className="border-navy-100 bg-white font-mono text-navy-600 dark:border-ink-800 dark:bg-ink-950 dark:text-ink-200">
+                    <Badge className="border-rose-300 bg-rose-50 font-mono font-bold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
                       <CalendarRange size={11} />
-                      {detailView.stage.startDate} 至 {detailView.stage.endDate}（
-                      {Math.max(1, diffDays(detailView.stage.endDate, detailView.stage.startDate) + 1)}天）
+                      截止 {detailView.stage.endDate}
                     </Badge>
                     <Badge className={stageTimeStatus(detailView.stage, today).tone}>
                       {stageTimeStatus(detailView.stage, today).label}
@@ -414,7 +408,7 @@ export function TasksPage() {
       <Modal
         open={stageModalOpen}
         title={editingStage ? '编辑子项目' : '新建子项目'}
-        subtitle="为子项目设定起止日期，点击子项目卡片即可在其下方管理具体任务"
+        subtitle="为子项目设定结束日期，点击子项目卡片即可在其下方管理具体任务"
         onClose={() => {
           setStageModalOpen(false)
           setEditingStage(null)
@@ -433,7 +427,7 @@ export function TasksPage() {
             <Button
               variant="primary"
               onClick={submitStage}
-              disabled={!stageForm.projectId || !stageForm.title.trim() || !stageForm.startDate || !stageForm.endDate || invalidStageRange}
+              disabled={!stageForm.projectId || !stageForm.title.trim() || !stageForm.endDate}
             >
               {editingStage ? '保存修改' : '创建子项目'}
             </Button>
@@ -462,31 +456,13 @@ export function TasksPage() {
               onChange={(e) => setStageForm((f) => ({ ...f, title: e.target.value }))}
             />
           </Field>
-          <Field label="开始日期">
-            <TextInput
-              type="date"
-              value={stageForm.startDate}
-              onChange={(e) => {
-                const start = e.target.value
-                setStageForm((f) => ({
-                  ...f,
-                  startDate: start,
-                  endDate: f.endDate && f.endDate < start ? start : f.endDate,
-                }))
-              }}
-            />
-          </Field>
-          <Field label="结束日期">
+          <Field label="结束日期" className="col-span-2">
             <TextInput
               type="date"
               value={stageForm.endDate}
-              min={stageForm.startDate || undefined}
               onChange={(e) => setStageForm((f) => ({ ...f, endDate: e.target.value }))}
             />
           </Field>
-          {invalidStageRange ? (
-            <p className="col-span-2 text-[12px] text-danger-500">结束日期不能早于开始日期</p>
-          ) : null}
           <Field label="子项目说明（可选）" className="col-span-2">
             <TextArea
               value={stageForm.description}
