@@ -1,7 +1,7 @@
 import { CalendarRange, ChevronRight, FolderKanban, GripVertical, Layers, Pencil, Trash2 } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task } from '../../types'
-import { diffDays, relativeDayLabel, todayISO } from '../../lib/date'
+import { diffDays, relativeDayLabel, todayISO, toLocalDate } from '../../lib/date'
 import { projectBreakdown } from '../../lib/stats'
 import { cn, percent, resolveProjectColor } from '../../lib/utils'
 import { Badge, Card, Dot, IconButton, Progress } from '../ui'
@@ -216,7 +216,27 @@ export function ProjectCard({
                 const countedStage = stageTasks.filter((t) => t.status !== 'skipped')
                 const doneStage = countedStage.filter((t) => t.status === 'done').length
                 const stageRate = percent(doneStage, countedStage.length)
-                const statusMeta = stageTimeStatus(stage, today)
+                const stageStart = stage.startDate || toLocalDate(stage.createdAt) || today
+                const remainDays = stage.endDate ? diffDays(stage.endDate, today) : null
+                const totalDays = stage.endDate ? Math.max(1, diffDays(stage.endDate, stageStart)) : 1
+                const elapsedDays = stage.endDate
+                  ? Math.max(0, Math.min(totalDays, diffDays(today, stageStart)))
+                  : 0
+                const dateRate =
+                  remainDays === null
+                    ? 0
+                    : remainDays <= 0
+                      ? 100
+                      : Math.min(100, Math.max(0, Math.round((elapsedDays / totalDays) * 100)))
+                const dateStatusText =
+                  remainDays === null
+                    ? '未设日期'
+                    : remainDays < 0
+                      ? `逾期${Math.abs(remainDays)}天`
+                      : remainDays === 0
+                        ? '今日截止'
+                        : `剩 ${remainDays}天`
+                const isDateUrgent = remainDays !== null && remainDays <= 3
                 const isStageDragging = draggedStageId === stage.id
                 const stagePlacement = stageDropTarget?.id === stage.id ? stageDropTarget.placement : null
 
@@ -272,7 +292,7 @@ export function ProjectCard({
                         }
                       }}
                       className={cn(
-                        'group flex cursor-pointer items-center gap-2.5 rounded-xl border border-navy-100 bg-white px-3 py-2.5 transition-all hover:border-accent-300 hover:shadow-sm dark:border-ink-700/80 dark:bg-ink-900 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/85',
+                        'group flex cursor-pointer items-center gap-3 rounded-xl border border-navy-100 bg-white px-3 py-2.5 transition-all hover:border-accent-300 hover:shadow-sm dark:border-ink-700/80 dark:bg-ink-900 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/85',
                         onMoveStage && 'cursor-grab active:cursor-grabbing',
                         isStageDragging && 'scale-[0.99] opacity-50 ring-2 ring-accent-400/60',
                       )}
@@ -280,30 +300,58 @@ export function ProjectCard({
                       {onMoveStage ? (
                         <div
                           title="拖动调整子项目顺序"
-                          className="-ml-0.5 shrink-0 text-navy-300 transition-colors group-hover:text-navy-500 dark:text-ink-600 dark:group-hover:text-ink-300"
+                          className="-ml-1 shrink-0 text-navy-300 transition-colors group-hover:text-navy-500 dark:text-ink-600 dark:group-hover:text-ink-300"
                         >
                           <GripVertical size={14} />
                         </div>
                       ) : null}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
-                            {stage.title}
-                          </span>
-                          <Badge className="border-rose-300 bg-rose-50 px-2.5 py-0.5 font-mono text-[13px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
-                            {stage.endDate}
+
+                      <div
+                        title={stage.title}
+                        className="flex w-20 shrink-0 items-center justify-center text-center sm:w-24"
+                      >
+                        <span className="line-clamp-2 text-[13.5px] font-bold leading-snug text-navy-900 dark:text-ink-50">
+                          {stage.title}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex items-center gap-2.5">
+                          <Badge className="w-[104px] shrink-0 justify-center border-rose-300 bg-rose-50 px-2 py-0.5 font-mono text-[12.5px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+                            {stage.endDate || '未设日期'}
                           </Badge>
-                          <Badge className={statusMeta.tone}>{statusMeta.label}</Badge>
+                          <Progress
+                            value={dateRate}
+                            className="h-1.5 flex-1"
+                            barClassName={
+                              remainDays !== null && remainDays <= 0
+                                ? 'bg-rose-600 dark:bg-rose-500'
+                                : 'bg-rose-400 dark:bg-rose-400'
+                            }
+                          />
+                          <span
+                            className={cn(
+                              'w-[72px] shrink-0 text-right font-mono text-[11px]',
+                              isDateUrgent
+                                ? 'font-semibold text-rose-600 dark:text-rose-300'
+                                : 'text-navy-500 dark:text-ink-300',
+                            )}
+                          >
+                            {dateStatusText}
+                          </span>
                         </div>
 
-                        <div className="mt-2 flex items-center gap-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <span className="inline-flex w-[104px] shrink-0 items-center justify-center rounded-full bg-navy-100/75 px-2 py-0.5 text-[11.5px] font-semibold text-navy-600 dark:bg-ink-800 dark:text-ink-200">
+                            项目进展
+                          </span>
                           <Progress
                             value={stageRate}
                             className="h-1.5 flex-1"
                             barClassName={palette.barClass || undefined}
                             barStyle={palette.custom ? { background: palette.hex } : undefined}
                           />
-                          <span className="shrink-0 font-mono text-[11px] text-navy-500 dark:text-ink-300">
+                          <span className="w-[72px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
                             {doneStage}/{countedStage.length} ({stageRate}%)
                           </span>
                         </div>
