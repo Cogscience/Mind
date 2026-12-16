@@ -513,13 +513,13 @@ export function RichTextEditor({
       ) : null}
 
       {/* 编辑区 */}
-      <div className="relative min-h-[520px] flex-1 overflow-y-auto">
+      <div className="relative min-h-[520px] flex-1 overflow-y-auto rounded-b-2xl dark:bg-[#212633]">
         <div
           ref={editorRef}
           contentEditable
           suppressContentEditableWarning
           spellCheck={false}
-          className="note-editor h-full min-h-[520px] w-full px-6 py-5 text-[15px] text-navy-800 outline-none dark:text-ink-100"
+          className="note-editor min-h-full w-full px-6 py-5 text-[15px] text-navy-800 outline-none dark:text-ink-100"
           style={{ lineHeight }}
           onInput={() => {
             scheduleSave()
