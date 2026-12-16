@@ -252,7 +252,7 @@ export function ProjectCard({
           ) : null}
 
           {project ? (
-            <div className="absolute right-2 top-2 flex items-center gap-0.5 opacity-60 transition-opacity group-hover/proj:opacity-100">
+            <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 flex-col items-center gap-1 opacity-60 transition-opacity group-hover/proj:opacity-100">
               {onEditProject ? (
                 <IconButton title="编辑项目" onClick={() => onEditProject(project)}>
                   <Pencil size={13} />
