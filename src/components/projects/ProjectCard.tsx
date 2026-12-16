@@ -130,7 +130,7 @@ export function ProjectCard({
       >
         {list.map((task) => {
           const done = task.status === 'done'
-          const date = task.dueDate ?? task.scheduledDate
+          const date = task.scheduledDate ?? task.dueDate
           const remain = date ? diffDays(date, today) : null
           return (
             <div

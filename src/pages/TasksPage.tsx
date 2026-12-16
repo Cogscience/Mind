@@ -74,8 +74,8 @@ export function TasksPage() {
     [...list].sort((a, b) => {
       const weight = STATUS_WEIGHT[a.status] - STATUS_WEIGHT[b.status]
       if (weight !== 0) return weight
-      const aDate = a.dueDate ?? a.scheduledDate ?? '9999-12-31'
-      const bDate = b.dueDate ?? b.scheduledDate ?? '9999-12-31'
+      const aDate = a.scheduledDate ?? a.dueDate ?? '9999-12-31'
+      const bDate = b.scheduledDate ?? b.dueDate ?? '9999-12-31'
       if (aDate !== bDate) return aDate.localeCompare(bDate)
       return a.order - b.order
     })

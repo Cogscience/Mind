@@ -650,6 +650,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
                 ? {
                     ...t,
                     scheduledDate: date,
+                    dueDate: null,
                     slot,
                     order: s.tasks.filter((x) => x.scheduledDate === date && x.slot === slot).length,
                     updatedAt: nowISO(),
