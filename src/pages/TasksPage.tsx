@@ -245,7 +245,7 @@ export function TasksPage() {
               <Layers size={14} />
               新建子项目
             </Button>
-            <Button variant="primary" onClick={() => openTask(null)}>
+            <Button onClick={() => openTask(null)}>
               <Plus size={14} />
               新建任务
             </Button>
