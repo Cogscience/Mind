@@ -217,6 +217,7 @@ export function createInitialData(): WorkspaceData {
     ],
     planGoals: [],
     weeklySummaries: {},
+    monthlyProjectNotes: {},
     notes: [
       {
         id: WELCOME_NOTE_ID,

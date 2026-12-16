@@ -77,6 +77,7 @@ function snapshot(state: WorkspaceState, includeNoteBodies = false): Persisted {
     notes: state.notes.map((note) => ({ ...note, contentHtml: includeNoteBodies ? note.contentHtml : '' })),
     planGoals: state.planGoals,
     weeklySummaries: state.weeklySummaries,
+    monthlyProjectNotes: state.monthlyProjectNotes,
   })
 }
 
@@ -226,6 +227,7 @@ export interface WorkspaceState extends WorkspaceData {
 
   // 周总结
   setWeeklySummary: (weekStart: string, content: string) => void
+  setMonthlyProjectNote: (monthKey: string, content: string) => void
 
   // 数据设置
   importData: (data: WorkspaceData) => void
@@ -308,6 +310,10 @@ function normalizePersisted(persisted: unknown): WorkspaceData {
     weeklySummaries:
       p.weeklySummaries && typeof p.weeklySummaries === 'object' && !Array.isArray(p.weeklySummaries)
         ? p.weeklySummaries
+        : {},
+    monthlyProjectNotes:
+      p.monthlyProjectNotes && typeof p.monthlyProjectNotes === 'object' && !Array.isArray(p.monthlyProjectNotes)
+        ? p.monthlyProjectNotes
         : {},
   }
 }
@@ -1444,6 +1450,14 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           },
         })),
 
+      setMonthlyProjectNote: (monthKey, content) =>
+        set((s) => ({
+          monthlyProjectNotes: {
+            ...s.monthlyProjectNotes,
+            [monthKey]: content,
+          },
+        })),
+
       /* ---------------- 数据设置 ---------------- */
       importData: (data) => {
         const importedNotes = data.notes ?? []
@@ -1476,6 +1490,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             notes: importedNotes,
             planGoals: data.planGoals ?? [],
             weeklySummaries: data.weeklySummaries ?? {},
+            monthlyProjectNotes: data.monthlyProjectNotes ?? {},
           }),
         )
         saveNoteBodiesFromNotes(importedNotes)
@@ -1539,6 +1554,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             notes: [],
             planGoals: [],
             weeklySummaries: {},
+            monthlyProjectNotes: {},
           }),
         )
         void clearNoteBodies().catch(() => {

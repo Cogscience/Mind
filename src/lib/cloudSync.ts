@@ -200,6 +200,7 @@ function collectWorkspaceForCloud(): { payload: WorkspaceData; noteBodies: Array
     notes: s.notes.map((n) => ({ ...n, contentHtml: '' })),
     planGoals: s.planGoals,
     weeklySummaries: s.weeklySummaries,
+    monthlyProjectNotes: s.monthlyProjectNotes,
   }
   return { payload, noteBodies }
 }

@@ -49,7 +49,8 @@ export function useCloudSync() {
         state.notebooks !== prev.notebooks ||
         state.notes !== prev.notes ||
         state.planGoals !== prev.planGoals ||
-        state.weeklySummaries !== prev.weeklySummaries
+        state.weeklySummaries !== prev.weeklySummaries ||
+        state.monthlyProjectNotes !== prev.monthlyProjectNotes
 
       if (!dataChanged) return
 

@@ -413,6 +413,8 @@ export interface WorkspaceData {
   planGoals: PlanGoal[]
   /** 每周总结文本（key = 该周周一 YYYY-MM-DD） */
   weeklySummaries: Record<string, string>
+  /** 每月项目进展备注（key = YYYY-MM） */
+  monthlyProjectNotes: Record<string, string>
 }
 
 /** 新建 / 更新任务时的入参（其余字段由 store 补全） */

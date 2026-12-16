@@ -33,6 +33,7 @@ export function SettingsPage() {
   const notes = useWorkspaceStore((s) => s.notes)
   const planGoals = useWorkspaceStore((s) => s.planGoals)
   const weeklySummaries = useWorkspaceStore((s) => s.weeklySummaries)
+  const monthlyProjectNotes = useWorkspaceStore((s) => s.monthlyProjectNotes)
 
   const fileRef = useRef<HTMLInputElement>(null)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -58,6 +59,7 @@ export function SettingsPage() {
     notes,
     planGoals,
     weeklySummaries,
+    monthlyProjectNotes,
   })
 
   const exportJSON = () => {

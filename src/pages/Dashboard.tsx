@@ -1,4 +1,5 @@
 import { FocusDurationPanel } from '../components/dashboard/FocusDurationPanel'
+import { MonthlyProjectProgressPanel } from '../components/dashboard/MonthlyProjectProgressPanel'
 import { RemindersPanel } from '../components/dashboard/RemindersPanel'
 import { TodayTasksPanel } from '../components/dashboard/TodayTasksPanel'
 import { WeeklySummaryPanel } from '../components/dashboard/WeeklySummaryPanel'
@@ -14,6 +15,10 @@ export function Dashboard() {
       </div>
       <div className="xl:col-span-7">
         <FocusDurationPanel now={now} />
+      </div>
+
+      <div className="xl:col-span-12">
+        <MonthlyProjectProgressPanel />
       </div>
 
       <div className="xl:col-span-12">
