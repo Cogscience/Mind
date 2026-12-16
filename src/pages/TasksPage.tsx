@@ -2,9 +2,9 @@ import { FolderPlus, Layers, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../types'
 import { addDays, todayISO } from '../lib/date'
-import { isCompletedExpired } from '../lib/stats'
 import { percent, resolveProjectColor } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
+import { MonthlyProjectProgressPanel } from '../components/dashboard/MonthlyProjectProgressPanel'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ProjectCard, stageTimeStatus } from '../components/projects/ProjectCard'
 import { ProjectEditorModal } from '../components/projects/ProjectEditorModal'
@@ -64,8 +64,8 @@ export function TasksPage() {
 
   const today = todayISO()
 
-  // 完成超过 2 天的任务不再显示（数据保留，打卡历史与统计不受影响）
-  const visibleTasks = useMemo(() => tasks.filter((task) => !isCompletedExpired(task, today)), [tasks, today])
+  // 所有已完成任务永久保留显示，确保项目与子项目进度统计准确不变
+  const visibleTasks = tasks
 
   const projectIds = useMemo(() => new Set(projects.map((project) => project.id)), [projects])
 
@@ -251,6 +251,12 @@ export function TasksPage() {
           </>
         }
       />
+
+      {projects.length > 0 ? (
+        <div className="mb-4">
+          <MonthlyProjectProgressPanel />
+        </div>
+      ) : null}
 
       {projects.length === 0 && groups.length === 0 ? (
         <Card>
