@@ -191,8 +191,8 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </>
         }
       >
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="任务标题" className="col-span-2">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4">
+        <Field label="任务标题" className="sm:col-span-2">
           <TextInput
             value={form.title}
             autoFocus
@@ -201,7 +201,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           />
         </Field>
 
-        <Field label="描述 / 备注" className="col-span-2">
+        <Field label="描述 / 备注" className="sm:col-span-2">
           <TextArea
             value={form.description}
             placeholder="记录关键参数、数据路径、注意事项…"
@@ -241,8 +241,8 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </Select>
         </Field>
 
-        <Field label="任务类型" className="col-span-2">
-          <div className="grid grid-cols-3 gap-2">
+        <Field label="任务类型" className="sm:col-span-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(
               [
                 {

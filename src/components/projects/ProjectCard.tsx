@@ -380,26 +380,51 @@ export function ProjectCard({
                           }
                         }}
                         className={cn(
-                          'relative flex cursor-pointer items-center gap-2.5 px-3.5 py-3',
+                          'relative flex cursor-pointer flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center',
                           onMoveStage && 'cursor-grab active:cursor-grabbing',
                         )}
                       >
-                        {onMoveStage ? (
-                          <div
-                            title="拖动调整子项目顺序"
-                            className="-ml-1 shrink-0 text-navy-300 transition-colors group-hover:text-navy-500 dark:text-ink-600 dark:group-hover:text-ink-300"
-                          >
-                            <GripVertical size={14} />
-                          </div>
-                        ) : null}
+                        <div className="flex items-center justify-between gap-2 sm:contents">
+                          <div className="flex min-w-0 items-center gap-2 sm:contents">
+                            {onMoveStage ? (
+                              <div
+                                title="拖动调整子项目顺序"
+                                className="-ml-1 shrink-0 text-navy-300 transition-colors group-hover:text-navy-500 dark:text-ink-600 dark:group-hover:text-ink-300"
+                              >
+                                <GripVertical size={14} />
+                              </div>
+                            ) : null}
 
-                        <div
-                          title={stage.title}
-                          className="flex w-20 shrink-0 items-center justify-center text-center sm:w-24"
-                        >
-                          <span className="line-clamp-2 text-[13.5px] font-bold leading-snug text-navy-900 dark:text-ink-50">
-                            {stage.title}
-                          </span>
+                            <div
+                              title={stage.title}
+                              className="flex min-w-0 items-center sm:w-24 sm:shrink-0 sm:justify-center sm:text-center"
+                            >
+                              <span className="line-clamp-2 text-[13.5px] font-bold leading-snug text-navy-900 dark:text-ink-50">
+                                {stage.title}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-0.5 sm:hidden">
+                            <IconButton
+                              title="编辑子项目"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                onEditStage(stage)
+                              }}
+                            >
+                              <Pencil size={13} />
+                            </IconButton>
+                            <IconButton
+                              title="删除子项目"
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                onDeleteStage(stage)
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </IconButton>
+                          </div>
                         </div>
 
                         <div className="min-w-0 flex-1 space-y-2">
@@ -458,7 +483,7 @@ export function ProjectCard({
                           </div>
                         </div>
 
-                        <div className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded-lg bg-white/95 px-1 py-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 dark:bg-ink-900/95">
+                        <div className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 rounded-lg bg-white/95 px-1 py-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 dark:bg-ink-900/95 sm:flex">
                           <IconButton
                             title="编辑子项目"
                             onClick={(event) => {
