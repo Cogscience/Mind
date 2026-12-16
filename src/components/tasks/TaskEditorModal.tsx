@@ -93,7 +93,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
     () =>
       projectStages
         .filter((st) => st.projectId === form.projectId)
-        .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.order - b.order),
+        .sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt)),
     [projectStages, form.projectId],
   )
 

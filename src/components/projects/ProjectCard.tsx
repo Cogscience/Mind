@@ -1,5 +1,5 @@
 import { CalendarRange, ChevronRight, FolderKanban, GripVertical, Layers, Pencil, Trash2 } from 'lucide-react'
-import { useMemo, type DragEvent } from 'react'
+import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task } from '../../types'
 import { diffDays, relativeDayLabel, todayISO } from '../../lib/date'
 import { projectBreakdown } from '../../lib/stats'
@@ -40,6 +40,7 @@ export function ProjectCard({
   onCreateStage,
   onEditStage,
   onDeleteStage,
+  onMoveStage,
   onEditProject,
   isDragging = false,
   dropPlacement = null,
@@ -57,6 +58,7 @@ export function ProjectCard({
   onCreateStage?: (projectId: string) => void
   onEditStage: (stage: ProjectStage) => void
   onDeleteStage: (stage: ProjectStage) => void
+  onMoveStage?: (sourceId: string, targetId: string, placement: 'before' | 'after') => void
   onEditProject?: (project: Project) => void
   isDragging?: boolean
   dropPlacement?: 'before' | 'after' | null
@@ -66,6 +68,8 @@ export function ProjectCard({
   onDragEnd?: () => void
 }) {
   const today = todayISO()
+  const [draggedStageId, setDraggedStageId] = useState<string | null>(null)
+  const [stageDropTarget, setStageDropTarget] = useState<{ id: string; placement: 'before' | 'after' } | null>(null)
   const breakdown = useMemo(() => projectBreakdown(tasks, project?.id ?? null), [tasks, project?.id])
   const palette = resolveProjectColor(project?.color ?? 'slate')
   const counted = breakdown.total - breakdown.skipped
@@ -213,71 +217,128 @@ export function ProjectCard({
                 const doneStage = countedStage.filter((t) => t.status === 'done').length
                 const stageRate = percent(doneStage, countedStage.length)
                 const statusMeta = stageTimeStatus(stage, today)
+                const isStageDragging = draggedStageId === stage.id
+                const stagePlacement = stageDropTarget?.id === stage.id ? stageDropTarget.placement : null
 
                 return (
-                  <div
-                    key={stage.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => onOpenStage(stage)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
+                  <div key={stage.id} className="relative">
+                    {stagePlacement === 'before' ? (
+                      <div className="pointer-events-none absolute -top-1.5 left-2 right-2 z-10 h-0.5 rounded-full bg-accent-500" />
+                    ) : null}
+                    <div
+                      draggable={Boolean(onMoveStage)}
+                      role="button"
+                      tabIndex={0}
+                      onDragStart={(event) => {
+                        if (!onMoveStage) return
+                        event.stopPropagation()
+                        setDraggedStageId(stage.id)
+                        event.dataTransfer.effectAllowed = 'move'
+                        event.dataTransfer.setData('application/x-mind-stage', stage.id)
+                      }}
+                      onDragOver={(event) => {
+                        if (!draggedStageId || draggedStageId === stage.id) return
                         event.preventDefault()
-                        onOpenStage(stage)
-                      }
-                    }}
-                    className="group flex cursor-pointer items-center gap-3 rounded-xl border border-navy-100 bg-white px-3.5 py-2.5 transition-all hover:border-accent-300 hover:shadow-sm dark:border-ink-700/80 dark:bg-ink-900 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/85"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
-                          {stage.title}
-                        </span>
-                        <Badge className="border-rose-300 bg-rose-50 px-2.5 py-0.5 font-mono text-[13px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
-                          {stage.endDate}
-                        </Badge>
-                        <Badge className={statusMeta.tone}>{statusMeta.label}</Badge>
+                        event.stopPropagation()
+                        event.dataTransfer.dropEffect = 'move'
+                        const rect = event.currentTarget.getBoundingClientRect()
+                        const placement: 'before' | 'after' = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+                        setStageDropTarget((prev) =>
+                          prev?.id === stage.id && prev.placement === placement ? prev : { id: stage.id, placement },
+                        )
+                      }}
+                      onDrop={(event) => {
+                        if (!draggedStageId) return
+                        event.preventDefault()
+                        event.stopPropagation()
+                        if (draggedStageId !== stage.id && onMoveStage) {
+                          const rect = event.currentTarget.getBoundingClientRect()
+                          const placement: 'before' | 'after' = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+                          onMoveStage(draggedStageId, stage.id, placement)
+                        }
+                        setDraggedStageId(null)
+                        setStageDropTarget(null)
+                      }}
+                      onDragEnd={(event) => {
+                        event.stopPropagation()
+                        setDraggedStageId(null)
+                        setStageDropTarget(null)
+                      }}
+                      onClick={() => onOpenStage(stage)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          onOpenStage(stage)
+                        }
+                      }}
+                      className={cn(
+                        'group flex cursor-pointer items-center gap-2.5 rounded-xl border border-navy-100 bg-white px-3 py-2.5 transition-all hover:border-accent-300 hover:shadow-sm dark:border-ink-700/80 dark:bg-ink-900 dark:hover:border-accent-500/70 dark:hover:bg-ink-800/85',
+                        onMoveStage && 'cursor-grab active:cursor-grabbing',
+                        isStageDragging && 'scale-[0.99] opacity-50 ring-2 ring-accent-400/60',
+                      )}
+                    >
+                      {onMoveStage ? (
+                        <div
+                          title="拖动调整子项目顺序"
+                          className="-ml-0.5 shrink-0 text-navy-300 transition-colors group-hover:text-navy-500 dark:text-ink-600 dark:group-hover:text-ink-300"
+                        >
+                          <GripVertical size={14} />
+                        </div>
+                      ) : null}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-[13.5px] font-bold text-navy-900 dark:text-ink-50">
+                            {stage.title}
+                          </span>
+                          <Badge className="border-rose-300 bg-rose-50 px-2.5 py-0.5 font-mono text-[13px] font-extrabold text-rose-600 dark:border-rose-400/70 dark:bg-rose-500/20 dark:text-rose-300">
+                            {stage.endDate}
+                          </Badge>
+                          <Badge className={statusMeta.tone}>{statusMeta.label}</Badge>
+                        </div>
+
+                        <div className="mt-2 flex items-center gap-2.5">
+                          <Progress
+                            value={stageRate}
+                            className="h-1.5 flex-1"
+                            barClassName={palette.barClass || undefined}
+                            barStyle={palette.custom ? { background: palette.hex } : undefined}
+                          />
+                          <span className="shrink-0 font-mono text-[11px] text-navy-500 dark:text-ink-300">
+                            {doneStage}/{countedStage.length} ({stageRate}%)
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="mt-2 flex items-center gap-2.5">
-                        <Progress
-                          value={stageRate}
-                          className="h-1.5 flex-1"
-                          barClassName={palette.barClass || undefined}
-                          barStyle={palette.custom ? { background: palette.hex } : undefined}
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <IconButton
+                          title="编辑子项目"
+                          className="opacity-0 transition-opacity group-hover:opacity-100"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onEditStage(stage)
+                          }}
+                        >
+                          <Pencil size={13} />
+                        </IconButton>
+                        <IconButton
+                          title="删除子项目"
+                          className="opacity-0 transition-opacity group-hover:opacity-100"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            onDeleteStage(stage)
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </IconButton>
+                        <ChevronRight
+                          size={15}
+                          className="ml-0.5 text-navy-300 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-600 dark:text-ink-500"
                         />
-                        <span className="shrink-0 font-mono text-[11px] text-navy-500 dark:text-ink-300">
-                          {doneStage}/{countedStage.length} ({stageRate}%)
-                        </span>
                       </div>
                     </div>
-
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      <IconButton
-                        title="编辑子项目"
-                        className="opacity-0 transition-opacity group-hover:opacity-100"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onEditStage(stage)
-                        }}
-                      >
-                        <Pencil size={13} />
-                      </IconButton>
-                      <IconButton
-                        title="删除子项目"
-                        className="opacity-0 transition-opacity group-hover:opacity-100"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onDeleteStage(stage)
-                        }}
-                      >
-                        <Trash2 size={13} />
-                      </IconButton>
-                      <ChevronRight
-                        size={15}
-                        className="ml-0.5 text-navy-300 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-600 dark:text-ink-500"
-                      />
-                    </div>
+                    {stagePlacement === 'after' ? (
+                      <div className="pointer-events-none absolute -bottom-1.5 left-2 right-2 z-10 h-0.5 rounded-full bg-accent-500" />
+                    ) : null}
                   </div>
                 )
               })}

@@ -35,6 +35,7 @@ export function TasksPage() {
   const tasks = useWorkspaceStore((s) => s.tasks)
   const deleteTask = useWorkspaceStore((s) => s.deleteTask)
   const moveProject = useWorkspaceStore((s) => s.moveProject)
+  const moveProjectStage = useWorkspaceStore((s) => s.moveProjectStage)
   const createProjectStage = useWorkspaceStore((s) => s.createProjectStage)
   const updateProjectStage = useWorkspaceStore((s) => s.updateProjectStage)
   const deleteProjectStage = useWorkspaceStore((s) => s.deleteProjectStage)
@@ -84,7 +85,7 @@ export function TasksPage() {
       project: project as Project | null,
       stages: projectStages
         .filter((stage) => stage.projectId === project.id)
-        .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.order - b.order),
+        .sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt)),
       tasks: sortTasks(visibleTasks.filter((task) => task.projectId === project.id)),
     }))
 
@@ -286,6 +287,7 @@ export function TasksPage() {
                 onCreateStage={(id) => openCreateStage(id)}
                 onEditStage={(stage) => openEditStage(stage)}
                 onDeleteStage={(stage) => setPendingDeleteStage(stage)}
+                onMoveStage={(sourceId, targetId, placement) => moveProjectStage(sourceId, targetId, placement)}
                 onEditProject={(project) => openProject(project)}
                 isDragging={Boolean(projectId && draggedProjectId === projectId)}
                 dropPlacement={projectId && dragTarget?.id === projectId ? dragTarget.placement : null}

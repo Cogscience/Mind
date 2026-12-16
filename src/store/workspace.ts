@@ -131,6 +131,7 @@ export interface WorkspaceState extends WorkspaceData {
   upsertProject: (input: Partial<Project> & { name: string }) => string
   deleteProject: (id: string) => void
   moveProject: (sourceId: string, targetId: string, placement: 'before' | 'after') => void
+  moveProjectStage: (sourceId: string, targetId: string, placement: 'before' | 'after') => void
   createProjectStage: (input: {
     projectId: string
     title: string
@@ -430,6 +431,36 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         if (next.every((project, index) => project.id === projects[index]?.id)) return
         set((s) => mutate(s, '调整项目顺序', { projects: next }))
         toast('项目顺序已更新', 'success')
+      },
+
+      moveProjectStage: (sourceId, targetId, placement) => {
+        const { projectStages } = get()
+        const source = projectStages.find((stage) => stage.id === sourceId)
+        const target = projectStages.find((stage) => stage.id === targetId)
+        if (!source || !target || sourceId === targetId || source.projectId !== target.projectId) return
+
+        const sameProject = projectStages
+          .filter((stage) => stage.projectId === source.projectId)
+          .sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt))
+        const fromIndex = sameProject.findIndex((stage) => stage.id === sourceId)
+        if (fromIndex < 0) return
+
+        const reordered = [...sameProject]
+        const [moved] = reordered.splice(fromIndex, 1)
+        const toIndex = reordered.findIndex((stage) => stage.id === targetId)
+        if (toIndex < 0) return
+        const insertAt = placement === 'before' ? toIndex : toIndex + 1
+        reordered.splice(insertAt, 0, moved)
+
+        if (reordered.every((stage, idx) => stage.id === sameProject[idx]?.id)) return
+
+        const orderById = new Map(reordered.map((stage, idx) => [stage.id, idx]))
+        const now = nowISO()
+        const next = projectStages.map((stage) =>
+          orderById.has(stage.id) ? { ...stage, order: orderById.get(stage.id)!, updatedAt: now } : stage,
+        )
+        set((s) => mutate(s, '调整子项目顺序', { projectStages: next }))
+        toast('子项目顺序已更新', 'success')
       },
 
       createProjectStage: (input) => {
