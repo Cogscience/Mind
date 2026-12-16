@@ -1,4 +1,4 @@
-import { ClipboardPaste, Plus } from 'lucide-react'
+import { CheckCircle2, Circle, ClipboardPaste, Flag, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { SlotId, Task } from '../../types'
 import {
@@ -7,14 +7,16 @@ import {
   SLOT_TIME_HINT,
   WEEKDAY_CN,
   WEEKDAY_SHORT_CN,
+  diffDays,
   formatDateShort,
   fromISODate,
   isToday,
+  todayISO,
   weekDays,
 } from '../../lib/date'
-import { cn } from '../../lib/utils'
+import { cn, resolveProjectColor } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
-import { Badge, IconButton, Progress } from '../ui'
+import { Badge, Dot, IconButton, Progress } from '../ui'
 import { WeekTaskBlock } from './WeekTaskBlock'
 
 const GRID = 'grid grid-cols-[88px_repeat(7,minmax(0,1fr))]'
@@ -46,16 +48,22 @@ export function WeekBoard({
   const projects = useWorkspaceStore((s) => s.projects)
   const reminders = useWorkspaceStore((s) => s.reminders)
   const moveTask = useWorkspaceStore((s) => s.moveTask)
+  const toggleTaskDone = useWorkspaceStore((s) => s.toggleTaskDone)
   const [hover, setHover] = useState<string | null>(null)
   const [mobileMode, setMobileMode] = useState<'day' | 'agenda'>('day')
 
+  const today = todayISO()
   const days = weekDays(viewDate)
   const todayIndex = days.findIndex((d) => isToday(d))
   const activeDate = days.includes(selectedDate) ? selectedDate : (days.find((d) => isToday(d)) ?? days[0])
   const weekTasks = days.flatMap((date) => tasks.filter((t) => t.scheduledDate === date))
   const weekDone = weekTasks.filter((t) => t.status === 'done').length
+  const weekDeadlineTasks = days.flatMap((date) =>
+    tasks.filter((t) => !t.scheduledDate && t.dueDate === date),
+  )
 
   const activeDayTasks = tasks.filter((t) => t.scheduledDate === activeDate)
+  const activeDayDeadlines = tasks.filter((t) => !t.scheduledDate && t.dueDate === activeDate)
   const activeDayDone = activeDayTasks.filter((t) => t.status === 'done').length
   const activeDayReminders = reminders.filter((r) => r.date === activeDate && !r.done)
 
@@ -178,6 +186,49 @@ export function WeekBoard({
                       {r.title}
                     </p>
                   ))}
+                </div>
+              ) : null}
+              {activeDayDeadlines.length > 0 ? (
+                <div className="mt-2 space-y-1.5 border-t border-dashed border-rose-200 pt-2 dark:border-rose-400/40">
+                  {activeDayDeadlines.map((task) => {
+                    const project = projects.find((p) => p.id === task.projectId)
+                    const palette = resolveProjectColor(project?.color)
+                    const done = task.status === 'done'
+                    return (
+                      <div
+                        key={task.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => onOpenTask(task)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            onOpenTask(task)
+                          }
+                        }}
+                        className={cn(
+                          'flex items-center gap-2 rounded-lg border border-dashed border-rose-400/90 bg-rose-50/60 px-2.5 py-1.5 text-[12px] dark:border-rose-400/70 dark:bg-rose-500/15',
+                          done && 'opacity-55',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleTaskDone(task.id)
+                          }}
+                          className="shrink-0 text-rose-500 dark:text-rose-300"
+                        >
+                          {done ? <CheckCircle2 size={14} className="text-accent-500" /> : <Circle size={14} />}
+                        </button>
+                        <Flag size={12} className="shrink-0 text-rose-500 dark:text-rose-300" />
+                        <span className={cn('min-w-0 flex-1 truncate font-semibold text-navy-800 dark:text-ink-50', done && 'line-through')}>
+                          {task.title}
+                        </span>
+                        {project ? <Dot style={{ background: palette.hex }} /> : null}
+                      </div>
+                    )
+                  })}
                 </div>
               ) : null}
             </div>
@@ -399,6 +450,99 @@ export function WeekBoard({
           )
         })}
       </div>
+
+      {/* 独立 DDL 截止行：仅当本周有「仅设截止日期」的长期任务时出现，用红色虚线旗标彻底区别于下方时段任务 */}
+      {weekDeadlineTasks.length > 0 ? (
+        <div className={cn(GRID, 'border-b-2 border-dashed border-rose-200 bg-rose-50/30 dark:border-rose-500/35 dark:bg-rose-500/[0.06]')}>
+          <div className="flex flex-col justify-center gap-0.5 border-r border-navy-100 px-3 py-2 dark:border-ink-800">
+            <span className="inline-flex items-center gap-1 text-[12px] font-extrabold text-rose-600 dark:text-rose-300">
+              <Flag size={12} />
+              截止 DDL
+            </span>
+            <span className="text-[10px] text-rose-500/75 dark:text-rose-300/75">不占时段</span>
+          </div>
+          {days.map((date) => {
+            const dayDeadlines = tasks.filter((t) => !t.scheduledDate && t.dueDate === date)
+            return (
+              <div
+                key={`ddl-${date}`}
+                onClick={() => onSelectDate(date)}
+                className="border-l border-navy-100 px-2 py-2 dark:border-ink-800"
+              >
+                {dayDeadlines.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {dayDeadlines.map((task) => {
+                      const project = projects.find((p) => p.id === task.projectId)
+                      const palette = resolveProjectColor(project?.color)
+                      const done = task.status === 'done'
+                      const overdue = !done && diffDays(date, today) < 0
+                      return (
+                        <div
+                          key={task.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onOpenTask(task)
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              onOpenTask(task)
+                            }
+                          }}
+                          className={cn(
+                            'group cursor-pointer rounded-lg border-[1.5px] border-dashed px-2 py-1.5 transition-all hover:shadow-sm',
+                            done
+                              ? 'border-navy-200 bg-white/70 opacity-60 dark:border-ink-700 dark:bg-ink-900/60'
+                              : overdue
+                                ? 'border-rose-500 bg-rose-50 dark:border-rose-400 dark:bg-rose-500/20'
+                                : 'border-rose-400/90 bg-white hover:border-rose-500 dark:border-rose-400/70 dark:bg-ink-950/90 dark:hover:border-rose-300',
+                          )}
+                        >
+                          <div className="mb-0.5 flex items-center justify-between gap-1">
+                            <span className="inline-flex items-center gap-1 font-mono text-[9.5px] font-extrabold tracking-wide text-rose-600 dark:text-rose-300">
+                              <Flag size={10} />
+                              {overdue ? '已逾期' : 'DDL'}
+                            </span>
+                            {project ? (
+                              <span className="inline-flex min-w-0 items-center gap-1 text-[9.5px] text-navy-500 dark:text-ink-300">
+                                <Dot style={{ background: palette.hex }} />
+                                <span className="truncate">{project.code || project.name}</span>
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="flex items-start gap-1.5">
+                            <button
+                              type="button"
+                              title={done ? '取消完成' : '勾选完成'}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                toggleTaskDone(task.id)
+                              }}
+                              className="mt-0.5 shrink-0 text-rose-400 transition-colors hover:text-accent-500 dark:text-rose-300"
+                            >
+                              {done ? <CheckCircle2 size={13} className="text-accent-500" /> : <Circle size={13} />}
+                            </button>
+                            <span
+                              className={cn(
+                                'line-clamp-2 text-[11.5px] font-bold leading-snug text-navy-800 dark:text-ink-50',
+                                done && 'line-through text-navy-400 dark:text-ink-400',
+                              )}
+                            >
+                              {task.title}
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
 
       {/* 三个时段模块：上午 / 下午 / 晚上 */}
       {SLOT_ORDER.map((slot, slotIndex) => (

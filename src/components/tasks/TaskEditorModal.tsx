@@ -254,7 +254,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
                 {
                   id: 'deadline' as TaskDateMode,
                   label: '截止任务',
-                  desc: '长期任务，不显示在学习计划',
+                  desc: '长期任务，以 DDL 旗标提醒',
                   icon: Clock,
                 },
                 {
@@ -322,7 +322,7 @@ export function TaskEditorModal({ open, task, defaults, onClose }: Props) {
           </>
         ) : form.dateMode === 'deadline' ? (
           <>
-            <Field label="截止日期" hint="仅作为长期任务截止提醒，不会显示在学习计划中">
+            <Field label="截止日期" hint="将在学习计划顶部及对应日期以 DDL 旗标提醒，不占时段">
               <TextInput
                 type="date"
                 value={form.dueDate}
