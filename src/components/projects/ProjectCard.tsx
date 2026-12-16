@@ -3,7 +3,7 @@ import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task } from '../../types'
 import { diffDays, relativeDayLabel, todayISO, toLocalDate } from '../../lib/date'
 import { projectBreakdown } from '../../lib/stats'
-import { cn, percent, resolveProjectColor } from '../../lib/utils'
+import { cn, percent, resolveProjectColor, withAlpha } from '../../lib/utils'
 import { Badge, Card, Dot, IconButton, Progress } from '../ui'
 import { ProjectProgressRing } from './ProjectProgressRing'
 
@@ -342,9 +342,23 @@ export function ProjectCard({
                         </div>
 
                         <div className="flex items-center gap-2.5">
-                          <span className="inline-flex w-[104px] shrink-0 items-center justify-center rounded-full bg-navy-100/75 px-2 py-0.5 text-[11.5px] font-semibold text-navy-600 dark:bg-ink-800 dark:text-ink-200">
+                          <Badge
+                            className={cn(
+                              'w-[104px] shrink-0 justify-center px-2 py-0.5 text-[12.5px] font-extrabold tracking-wide',
+                              !palette.custom && palette.chipClass,
+                            )}
+                            style={
+                              palette.custom
+                                ? {
+                                    borderColor: withAlpha(palette.hex, '70'),
+                                    backgroundColor: withAlpha(palette.hex, '1a'),
+                                    color: palette.hex,
+                                  }
+                                : undefined
+                            }
+                          >
                             项目进展
-                          </span>
+                          </Badge>
                           <Progress
                             value={stageRate}
                             className="h-1.5 flex-1"

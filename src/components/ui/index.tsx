@@ -94,9 +94,19 @@ export function IconButton({
 
 /* ------------------------------ 徽标 / 进度 ------------------------------ */
 
-export function Badge({ className, children, title }: { className?: string; children: ReactNode; title?: string }) {
+export function Badge({
+  className,
+  children,
+  title,
+  style,
+}: {
+  className?: string
+  children: ReactNode
+  title?: string
+  style?: CSSProperties
+}) {
   return (
-    <span className={cn('badge', className)} title={title}>
+    <span className={cn('badge', className)} title={title} style={style}>
       {children}
     </span>
   )
