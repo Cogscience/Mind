@@ -349,7 +349,7 @@ export function ProjectCard({
                         setStageDropTarget(null)
                       }}
                       className={cn(
-                        'group grid grid-cols-1 transition-colors hover:bg-navy-50/30 dark:hover:bg-ink-900/40 xl:grid-cols-[minmax(0,1fr)_340px]',
+                        'group grid grid-cols-1 transition-colors hover:bg-navy-50/30 dark:hover:bg-ink-900/40 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]',
                         isStageDragging && 'opacity-50 ring-2 ring-inset ring-accent-400/60',
                       )}
                     >
@@ -365,7 +365,7 @@ export function ProjectCard({
                           }
                         }}
                         className={cn(
-                          'flex cursor-pointer items-center gap-2.5 px-3.5 py-3',
+                          'relative flex cursor-pointer items-center gap-2.5 px-3.5 py-3',
                           onMoveStage && 'cursor-grab active:cursor-grabbing',
                         )}
                       >
@@ -443,7 +443,7 @@ export function ProjectCard({
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                        <div className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded-lg bg-white/95 px-1 py-0.5 opacity-0 shadow-sm transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 dark:bg-ink-900/95">
                           <IconButton
                             title="编辑子项目"
                             onClick={(event) => {
@@ -479,7 +479,7 @@ export function ProjectCard({
               })}
 
               {unstagedTasks.length > 0 ? (
-                <div className="grid grid-cols-1 transition-colors hover:bg-navy-50/30 dark:hover:bg-ink-900/40 xl:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="grid grid-cols-1 transition-colors hover:bg-navy-50/30 dark:hover:bg-ink-900/40 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
                   <div
                     role="button"
                     tabIndex={0}

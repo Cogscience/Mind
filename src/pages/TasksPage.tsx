@@ -276,10 +276,10 @@ export function TasksPage() {
           {/* 统一大表格表头 */}
           <div className="hidden border-b border-navy-100 bg-navy-50/70 text-[11.5px] font-semibold text-navy-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-300 lg:grid lg:grid-cols-[192px_minmax(0,1fr)]">
             <div className="border-r border-navy-100 px-4 py-2.5 text-center dark:border-ink-800">项目</div>
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="px-4 py-2.5">子项目</div>
-              <div className="hidden border-l border-navy-100 px-4 py-2.5 dark:border-ink-800 xl:block">
-                任务（上下滑动查看全部）
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+              <div className="px-4 py-2.5 text-center">子项目</div>
+              <div className="hidden border-l border-navy-100 px-4 py-2.5 text-center dark:border-ink-800 xl:block">
+                任务
               </div>
             </div>
           </div>
