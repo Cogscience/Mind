@@ -8,7 +8,6 @@ import { ResourcesPage } from './pages/ResourcesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StudyPlanPage } from './pages/StudyPlanPage'
 import { TasksPage } from './pages/TasksPage'
-import { WidgetPage } from './pages/WidgetPage'
 import { useWorkspaceStore } from './store/workspace'
 
 export default function App() {
@@ -52,7 +51,6 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="widget" element={<WidgetPage />} />
       <Route element={<AppLayout />}>
         <Route index element={<Dashboard />} />
         <Route path="study-plan" element={<StudyPlanPage />} />

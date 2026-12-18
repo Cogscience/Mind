@@ -6,7 +6,6 @@ import {
   ListChecks,
   NotebookPen,
   Moon,
-  PictureInPicture2,
   RefreshCw,
   RotateCcw,
   Settings2,
@@ -17,7 +16,6 @@ import { NavLink } from 'react-router-dom'
 import { useClock } from '../../hooks/useClock'
 import { isCloudSyncConfigured, pullFromCloud, useCloudSyncStore } from '../../lib/cloudSync'
 import { formatClock, formatDateCN, todayISO } from '../../lib/date'
-import { isDesktopHost, toggleDesktopWidget } from '../../lib/desktopBridge'
 import { useWorkspaceStore } from '../../store/workspace'
 import { toast } from '../../store/ui'
 import { cn } from '../../lib/utils'
@@ -41,7 +39,6 @@ export function Sidebar() {
   const syncConfig = useCloudSyncStore((s) => s.config)
   const syncStatus = useCloudSyncStore((s) => s.status)
   const cloudConfigured = isCloudSyncConfigured(syncConfig)
-  const desktop = isDesktopHost()
 
   return (
     <aside className="sticky top-0 hidden h-screen w-[286px] shrink-0 px-3 py-4 lg:block">
@@ -83,21 +80,6 @@ export function Sidebar() {
           >
             {syncStatus === 'syncing' ? <RefreshCw size={14} className="animate-spin" /> : <Cloud size={14} />}
             {syncStatus === 'syncing' ? '云端同步中…' : '云端拉取同步'}
-          </button>
-        ) : null}
-
-        {desktop ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (!toggleDesktopWidget()) {
-                toast('请在 Mind.exe 桌面版中使用桌面小组件', 'info')
-              }
-            }}
-            className="btn btn-soft btn-sm w-full justify-center"
-          >
-            <PictureInPicture2 size={14} />
-            桌面小组件
           </button>
         ) : null}
 

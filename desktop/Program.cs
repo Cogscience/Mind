@@ -443,9 +443,7 @@ namespace MindDesktop
             trayMenu = new ContextMenuStrip();
             var openItem = new ToolStripMenuItem("打开 Mind");
             openItem.Click += delegate { ShowFromTray(); };
-            var widgetItem = new ToolStripMenuItem("桌面小组件（今日任务）");
-            widgetItem.Click += delegate { ToggleWidget(); };
-            autoStartItem = new ToolStripMenuItem("开机自启动（后台 + 桌面小组件）")
+            autoStartItem = new ToolStripMenuItem("开机自启动（后台运行）")
             {
                 CheckOnClick = true,
                 Checked = AutoStartHelper.IsEnabled()
@@ -454,7 +452,6 @@ namespace MindDesktop
             var exitItem = new ToolStripMenuItem("退出 Mind");
             exitItem.Click += delegate { ExitApplication(); };
             trayMenu.Items.Add(openItem);
-            trayMenu.Items.Add(widgetItem);
             trayMenu.Items.Add(autoStartItem);
             trayMenu.Items.Add(new ToolStripSeparator());
             trayMenu.Items.Add(exitItem);
@@ -516,7 +513,6 @@ namespace MindDesktop
                 try
                 {
                     await InitializeAsync();
-                    ShowWidget();
                     if (!startInBackground && Visible)
                     {
                         Activate();
