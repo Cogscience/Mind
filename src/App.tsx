@@ -21,6 +21,14 @@ export default function App() {
     document.documentElement.classList.toggle('desktop-glass', isDesktopHost())
     document.documentElement.dataset.accent = accent
     syncDesktopTheme(theme)
+
+    const reapply = () => syncDesktopTheme(theme)
+    window.addEventListener('focus', reapply)
+    document.addEventListener('visibilitychange', reapply)
+    return () => {
+      window.removeEventListener('focus', reapply)
+      document.removeEventListener('visibilitychange', reapply)
+    }
   }, [theme, accent])
 
   // 全局撤销快捷键

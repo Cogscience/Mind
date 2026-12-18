@@ -515,6 +515,13 @@ namespace MindDesktop
 
             FormClosing += OnFormClosing;
             FormClosed += delegate { DisposeTrayResources(); };
+            Activated += delegate
+            {
+                if (isDarkTheme && IsHandleCreated)
+                {
+                    NativeWindowTools.ApplyBackdropTheme(Handle, true);
+                }
+            };
             var showListener = new Thread(delegate()
             {
                 while (!IsDisposed)
@@ -600,12 +607,26 @@ namespace MindDesktop
             Hide();
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (isDarkTheme)
+            {
+                NativeWindowTools.ApplyBackdropTheme(Handle, true);
+            }
+        }
+
         private void ShowFromTray()
         {
             Opacity = 1;
+            if (!ShowInTaskbar)
+                ShowInTaskbar = true;
             Show();
-            ShowInTaskbar = true;
             WindowState = FormWindowState.Maximized;
+            if (isDarkTheme && IsHandleCreated)
+            {
+                ApplyWindowTheme(true);
+            }
             Activate();
             BringToFront();
         }
