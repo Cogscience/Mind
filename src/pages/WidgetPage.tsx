@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
 import { SLOT_LABEL, SLOT_ORDER, formatDateCN, formatDuration, formatSeconds, todayISO } from '../lib/date'
+import { DAILY_LIT_COLOR, isDailyLiteratureTask, tasksForDateWithDailyLit } from '../lib/dailyLiterature'
 import {
   closeDesktopWidget,
   openMainWindow,
@@ -45,13 +46,11 @@ export function WidgetPage() {
   const today = todayISO()
   const todayTasks = useMemo(
     () =>
-      tasks
-        .filter((t) => t.scheduledDate === today)
-        .sort((a, b) => {
-          const slotDiff = SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot)
-          if (slotDiff !== 0) return slotDiff
-          return a.order - b.order
-        }),
+      tasksForDateWithDailyLit(tasks, today).sort((a, b) => {
+        const slotDiff = SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot)
+        if (slotDiff !== 0) return slotDiff
+        return a.order - b.order
+      }),
     [tasks, today],
   )
 
@@ -153,8 +152,9 @@ export function WidgetPage() {
         ) : (
           todayTasks.map((task) => {
             const done = task.status === 'done'
+            const isDailyLit = isDailyLiteratureTask(task)
             const project = projects.find((p) => p.id === task.projectId)
-            const tone = resolveProjectColor(project?.color ?? 'slate')
+            const toneHex = isDailyLit ? DAILY_LIT_COLOR : resolveProjectColor(project?.color ?? 'slate').hex
             const isRunning = isTaskFocusing(taskFocusTimer, task.id)
             const recordedSeconds = taskFocusSessions
               .filter((s) => s.taskId === task.id && s.date === today)
@@ -171,10 +171,10 @@ export function WidgetPage() {
                 )}
                 style={
                   {
-                    '--task-color': tone.hex,
-                    '--task-tint': withAlpha(tone.hex, '24'),
-                    borderColor: isRunning ? tone.hex : withAlpha(tone.hex, '44'),
-                    borderLeft: `3px solid ${tone.hex}`,
+                    '--task-color': toneHex,
+                    '--task-tint': withAlpha(toneHex, '24'),
+                    borderColor: isRunning ? toneHex : withAlpha(toneHex, '44'),
+                    borderLeft: `3px solid ${toneHex}`,
                   } as CSSProperties
                 }
               >
@@ -199,7 +199,12 @@ export function WidgetPage() {
                   </p>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-navy-500 dark:text-white/85">
                     <span>{SLOT_LABEL[task.slot]}</span>
-                    {project ? (
+                    {isDailyLit ? (
+                      <>
+                        <span>·</span>
+                        <span className="truncate">每日必做</span>
+                      </>
+                    ) : project ? (
                       <>
                         <span>·</span>
                         <span className="truncate">{project.code || project.name}</span>

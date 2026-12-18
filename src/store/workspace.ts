@@ -1,5 +1,10 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import {
+  createDailyLiteratureTask,
+  dailyLiteratureDateFromId,
+  isDailyLiteratureTask,
+} from '../lib/dailyLiterature'
 import type {
   AcademicResource,
   CheckInType,
@@ -577,6 +582,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         ),
 
       deleteTask: (id) => {
+        if (isDailyLiteratureTask(id)) return
         set((s) => {
           const removedFocus = s.taskFocusSessions.filter((session) => session.taskId === id)
           const checkIns = { ...s.checkIns }
@@ -605,11 +611,18 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           if (isTaskFocusing(get().taskFocusTimer, id)) get().toggleTaskFocus(id)
         }
         const state = get()
-        const target = state.tasks.find((t) => t.id === id)
-        if (!target) return
+        let target = state.tasks.find((t) => t.id === id)
+        let materialized: Task | null = null
+        if (!target) {
+          const litDate = dailyLiteratureDateFromId(id)
+          if (!litDate) return
+          materialized = createDailyLiteratureTask(litDate)
+          target = materialized
+        }
         const doneDate = status === 'done' ? todayISO() : null
         set((s) => {
-          let tasks = s.tasks.map((t) =>
+          const baseTasks = materialized && !s.tasks.some((t) => t.id === id) ? [...s.tasks, materialized] : s.tasks
+          let tasks = baseTasks.map((t) =>
             t.id === id
               ? {
                   ...t,
@@ -622,7 +635,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
           // 任务完成 → 自动记录到当日打卡历史
           const checkIns = { ...s.checkIns }
-          const recordDate = doneDate ?? (toLocalDate(target.completedAt) || target.scheduledDate || null)
+          const recordDate = doneDate ?? (toLocalDate(target!.completedAt) || target!.scheduledDate || null)
           if (recordDate) {
             const day = ensureCheckIn(checkIns, recordDate)
             const ids = new Set(day.completedTaskIds)
@@ -638,11 +651,17 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
       toggleTaskDone: (id) => {
         const task = get().tasks.find((t) => t.id === id)
-        if (!task) return
+        if (!task) {
+          if (dailyLiteratureDateFromId(id)) {
+            get().setTaskStatus(id, 'done')
+          }
+          return
+        }
         get().setTaskStatus(id, task.status === 'done' ? 'todo' : 'done')
       },
 
       moveTask: (id, date, slot) => {
+        if (isDailyLiteratureTask(id)) return
         set((s) =>
           mutate(s, '调整任务时段', {
             tasks: s.tasks.map((t) =>
@@ -900,8 +919,14 @@ export const useWorkspaceStore = create<WorkspaceState>()(
 
       toggleTaskFocus: (taskId) => {
         const state = get()
-        const task = state.tasks.find((item) => item.id === taskId)
-        if (!task) return
+        let task = state.tasks.find((item) => item.id === taskId)
+        let materialized: Task | null = null
+        if (!task) {
+          const litDate = dailyLiteratureDateFromId(taskId)
+          if (!litDate) return
+          materialized = createDailyLiteratureTask(litDate)
+          task = materialized
+        }
 
         const activeMap: Record<string, { taskId: string; date: string; startedAt: string }> = {}
         for (const entry of getActiveTaskTimers(state.taskFocusTimer)) {
@@ -966,6 +991,9 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         const nextTimer = buildTaskFocusTimerFromMap(activeMap)
         set((s) =>
           mutate(s, '开始任务专注', {
+            ...(materialized && !s.tasks.some((item) => item.id === taskId)
+              ? { tasks: [...s.tasks, materialized] }
+              : {}),
             taskFocusTimer: nextTimer,
           }),
         )

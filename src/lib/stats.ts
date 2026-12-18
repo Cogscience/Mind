@@ -1,4 +1,5 @@
 import type { DailyCheckIn, LearningItem, PomodoroSession, Task } from '../types'
+import { tasksForDateWithDailyLit } from './dailyLiterature'
 import { addDays, diffDays, isoWeekLabel, monthKey, monthLabel, startOfWeek, toLocalDate, todayISO } from './date'
 import { percent } from './utils'
 
@@ -8,9 +9,9 @@ export interface PeriodStats {
   rate: number
 }
 
-/** 某天的任务（按排期日期） */
+/** 某天的任务（按排期日期，自动包含每日固定「文献阅读」） */
 export function tasksOnDate(tasks: Task[], date: string): Task[] {
-  return tasks.filter((t) => t.scheduledDate === date)
+  return tasksForDateWithDailyLit(tasks, date)
 }
 
 /** 某天某时段的任务 */

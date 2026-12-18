@@ -1,4 +1,5 @@
 import type { ActiveTaskTimer, Project, Task, TaskFocusSession, TaskFocusTimer } from '../types'
+import { DAILY_LIT_COLOR, isDailyLiteratureTask } from './dailyLiterature'
 import { resolveProjectColor } from './utils'
 
 export interface FocusTaskSummary {
@@ -14,6 +15,7 @@ export function focusColorForTask(
   _tasks: Task[],
   projects: Project[],
 ): string {
+  if (isDailyLiteratureTask(task)) return DAILY_LIT_COLOR
   if (!task.projectId) return resolveProjectColor('slate').hex
   const project = projects.find((item) => item.id === task.projectId)
   return resolveProjectColor(project?.color ?? 'slate').hex

@@ -2,6 +2,7 @@ import { FolderPlus, Layers, Pencil, Plus } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../types'
 import { addDays, todayISO } from '../lib/date'
+import { isDailyLiteratureTask } from '../lib/dailyLiterature'
 import { percent, resolveProjectColor } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
 import { TrashDropZone } from '../components/calendar/TrashDropZone'
@@ -65,8 +66,8 @@ export function TasksPage() {
 
   const today = todayISO()
 
-  // 所有已完成任务永久保留显示，确保项目与子项目进度统计准确不变
-  const visibleTasks = tasks
+  // 所有已完成任务永久保留显示，并排除不参与项目的每日「文献阅读」任务
+  const visibleTasks = useMemo(() => tasks.filter((t) => !isDailyLiteratureTask(t)), [tasks])
 
   const projectIds = useMemo(() => new Set(projects.map((project) => project.id)), [projects])
 

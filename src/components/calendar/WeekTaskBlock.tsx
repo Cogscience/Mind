@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { CheckCircle2, Circle, Copy } from 'lucide-react'
 import type { Project, Task } from '../../types'
+import { DAILY_LIT_COLOR, isDailyLiteratureTask } from '../../lib/dailyLiterature'
 import { cn, resolveProjectColor, withAlpha } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
 
@@ -20,32 +21,42 @@ export function WeekTaskBlock({
   onCopy: (task: Task) => void
 }) {
   const toggleTaskDone = useWorkspaceStore((s) => s.toggleTaskDone)
-  const tone = resolveProjectColor(project?.color ?? 'slate')
+  const isDailyLit = isDailyLiteratureTask(task)
+  const toneHex = isDailyLit ? DAILY_LIT_COLOR : resolveProjectColor(project?.color ?? 'slate').hex
   const done = task.status === 'done'
   const skipped = task.status === 'skipped'
 
   return (
     <div
-      draggable
+      draggable={!isDailyLit}
       data-task-id={task.id}
       onDragStart={(event) => {
+        if (isDailyLit) {
+          event.preventDefault()
+          return
+        }
         event.dataTransfer.setData('text/plain', task.id)
         event.dataTransfer.effectAllowed = 'move'
       }}
       onClick={(event) => {
         event.stopPropagation()
+        if (isDailyLit) {
+          toggleTaskDone(task.id)
+          return
+        }
         onOpen(task)
       }}
-      title={task.title}
+      title={isDailyLit ? '每日固定任务：文献阅读（点击打卡）' : task.title}
       className={cn(
-        'week-task-block group/task cursor-grab rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
+        'week-task-block group/task rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
+        isDailyLit ? 'cursor-pointer' : 'cursor-grab',
         (done || skipped) && 'opacity-75 dark:opacity-90',
       )}
       style={
         {
-          '--task-color': tone.hex,
-          background: withAlpha(tone.hex, '2e'),
-          borderLeft: `3px solid ${tone.hex}`,
+          '--task-color': toneHex,
+          background: withAlpha(toneHex, '2e'),
+          borderLeft: `3px solid ${toneHex}`,
         } as CSSProperties
       }
     >
@@ -71,18 +82,24 @@ export function WeekTaskBlock({
         </span>
       </div>
       <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-600/90 dark:text-white/90">
-        {project ? <span className="truncate">{project.code || project.name}</span> : null}
-        <button
-          type="button"
-          title="复制任务"
-          onClick={(event) => {
-            event.stopPropagation()
-            onCopy(task)
-          }}
-          className="ml-auto shrink-0 rounded p-0.5 text-navy-500/80 hover:bg-white/70 hover:text-navy-800 dark:text-white/85 dark:hover:bg-white/20 dark:hover:text-white"
-        >
-          <Copy size={11} />
-        </button>
+        {isDailyLit ? (
+          <span className="truncate">每日必做</span>
+        ) : project ? (
+          <span className="truncate">{project.code || project.name}</span>
+        ) : null}
+        {!isDailyLit ? (
+          <button
+            type="button"
+            title="复制任务"
+            onClick={(event) => {
+              event.stopPropagation()
+              onCopy(task)
+            }}
+            className="ml-auto shrink-0 rounded p-0.5 text-navy-500/80 hover:bg-white/70 hover:text-navy-800 dark:text-white/85 dark:hover:bg-white/20 dark:hover:text-white"
+          >
+            <Copy size={11} />
+          </button>
+        ) : null}
       </div>
     </div>
   )

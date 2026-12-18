@@ -2,6 +2,7 @@ import { CheckCircle2, ChevronDown, Circle, ListChecks, Play, Square } from 'luc
 import { useState, type CSSProperties } from 'react'
 import type { Task } from '../../types'
 import { SLOT_LABEL, SLOT_ORDER, SLOT_TIME_HINT, formatDuration, formatSeconds, todayISO } from '../../lib/date'
+import { DAILY_LIT_COLOR, isDailyLiteratureTask, tasksForDateWithDailyLit } from '../../lib/dailyLiterature'
 import { focusColorForTask, isTaskFocusing, runningFocusSecondsForTask } from '../../lib/focus'
 import { cn, resolveProjectColor, withAlpha } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
@@ -21,7 +22,7 @@ export function TodayTasksPanel({ now }: { now: Date }) {
   const [editorOpen, setEditorOpen] = useState(false)
   const [expandedSubtasks, setExpandedSubtasks] = useState<Set<string>>(() => new Set())
   const today = todayISO()
-  const todayTasks = tasks.filter((t) => t.scheduledDate === today)
+  const todayTasks = tasksForDateWithDailyLit(tasks, today)
   const todayDone = todayTasks.filter((t) => t.status === 'done').length
 
   const openEditor = (task: Task | null) => {
@@ -42,8 +43,8 @@ export function TodayTasksPanel({ now }: { now: Date }) {
 
       <div className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         {SLOT_ORDER.map((slot) => {
-          const slotTasks = tasks
-            .filter((t) => t.scheduledDate === today && t.slot === slot)
+          const slotTasks = todayTasks
+            .filter((t) => t.slot === slot)
             .sort((a, b) => a.order - b.order)
           const doneCount = slotTasks.filter((t) => t.status === 'done').length
 
@@ -75,8 +76,9 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                 ) : (
                   slotTasks.map((task) => {
                     const done = task.status === 'done'
+                    const isDailyLit = isDailyLiteratureTask(task)
                     const project = projects.find((p) => p.id === task.projectId)
-                    const tone = resolveProjectColor(project?.color ?? 'slate')
+                    const toneHex = isDailyLit ? DAILY_LIT_COLOR : resolveProjectColor(project?.color ?? 'slate').hex
                     const focusColor = focusColorForTask(task, tasks, projects)
                     const running = isTaskFocusing(taskFocusTimer, task.id)
                     const subtasksExpanded = expandedSubtasks.has(task.id)
@@ -95,15 +97,21 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                         )}
                         style={
                           {
-                            '--task-color': tone.hex,
-                            '--task-tint': withAlpha(tone.hex, '24'),
-                            borderLeft: `3px solid ${tone.hex}`,
+                            '--task-color': toneHex,
+                            '--task-tint': withAlpha(toneHex, '24'),
+                            borderLeft: `3px solid ${toneHex}`,
                           } as CSSProperties
                         }
                       >
                         <div
-                          onClick={() => openEditor(task)}
-                          title="点击编辑任务"
+                          onClick={() => {
+                            if (isDailyLit) {
+                              toggleTaskDone(task.id)
+                              return
+                            }
+                            openEditor(task)
+                          }}
+                          title={isDailyLit ? '每日固定任务：文献阅读（点击打卡）' : '点击编辑任务'}
                           className="flex cursor-pointer items-center gap-2 px-2.5 py-2"
                         >
                           <button
@@ -130,9 +138,13 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                             >
                               {task.title}
                             </span>
-                            {project || task.subtasks.length > 0 ? (
+                            {isDailyLit || project || task.subtasks.length > 0 ? (
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                {project ? (
+                                {isDailyLit ? (
+                                  <Badge className="border-white/70 bg-white/75 text-rose-700 dark:border-white/35 dark:bg-black/25 dark:text-white">
+                                    每日必做
+                                  </Badge>
+                                ) : project ? (
                                   <Badge className="border-white/70 bg-white/75 text-navy-700 dark:border-white/35 dark:bg-black/25 dark:text-white">
                                     {project.code || project.name}
                                   </Badge>

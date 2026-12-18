@@ -15,6 +15,7 @@ import {
   weekDays,
 } from '../../lib/date'
 import { cn, resolveProjectColor } from '../../lib/utils'
+import { tasksForDateWithDailyLit } from '../../lib/dailyLiterature'
 import { useWorkspaceStore } from '../../store/workspace'
 import { Badge, Dot, IconButton, Progress } from '../ui'
 import { WeekTaskBlock } from './WeekTaskBlock'
@@ -56,13 +57,13 @@ export function WeekBoard({
   const days = weekDays(viewDate)
   const todayIndex = days.findIndex((d) => isToday(d))
   const activeDate = days.includes(selectedDate) ? selectedDate : (days.find((d) => isToday(d)) ?? days[0])
-  const weekTasks = days.flatMap((date) => tasks.filter((t) => t.scheduledDate === date))
+  const weekTasks = days.flatMap((date) => tasksForDateWithDailyLit(tasks, date))
   const weekDone = weekTasks.filter((t) => t.status === 'done').length
   const weekDeadlineTasks = days.flatMap((date) =>
     tasks.filter((t) => !t.scheduledDate && t.dueDate === date),
   )
 
-  const activeDayTasks = tasks.filter((t) => t.scheduledDate === activeDate)
+  const activeDayTasks = tasksForDateWithDailyLit(tasks, activeDate)
   const activeDayDeadlines = tasks.filter((t) => !t.scheduledDate && t.dueDate === activeDate)
   const activeDayDone = activeDayTasks.filter((t) => t.status === 'done').length
   const activeDayReminders = reminders.filter((r) => r.date === activeDate && !r.done)
@@ -74,7 +75,7 @@ export function WeekBoard({
         {/* 7 天快捷切换条 */}
         <div className="grid grid-cols-7 gap-1 rounded-2xl border border-navy-100 bg-navy-50/50 p-1.5 dark:border-ink-800 dark:bg-ink-900/50">
           {days.map((date, idx) => {
-            const dayTasks = tasks.filter((t) => t.scheduledDate === date)
+            const dayTasks = tasksForDateWithDailyLit(tasks, date)
             const done = dayTasks.filter((t) => t.status === 'done').length
             const selected = date === activeDate
             const today = isToday(date)
@@ -235,8 +236,8 @@ export function WeekBoard({
 
             {/* 四个时段竖排卡片 */}
             {SLOT_ORDER.map((slot) => {
-              const slotTasks = tasks
-                .filter((t) => t.scheduledDate === activeDate && t.slot === slot)
+              const slotTasks = tasksForDateWithDailyLit(tasks, activeDate)
+                .filter((t) => t.slot === slot)
                 .sort((a, b) => a.order - b.order)
               return (
                 <div
@@ -295,8 +296,7 @@ export function WeekBoard({
           /* 本周总览：周一到周日竖排卡片，无需横向滑动即可看完整周计划 */
           <div className="space-y-2.5">
             {days.map((date) => {
-              const dayTasks = tasks
-                .filter((t) => t.scheduledDate === date)
+              const dayTasks = tasksForDateWithDailyLit(tasks, date)
                 .sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot) || a.order - b.order)
               const done = dayTasks.filter((t) => t.status === 'done').length
               const today = isToday(date)
@@ -394,7 +394,7 @@ export function WeekBoard({
           </span>
         </div>
         {days.map((date) => {
-          const dayTasks = tasks.filter((t) => t.scheduledDate === date)
+          const dayTasks = tasksForDateWithDailyLit(tasks, date)
           const done = dayTasks.filter((t) => t.status === 'done').length
           const dayReminders = reminders.filter((r) => r.date === date && !r.done)
           const active = date === selectedDate
@@ -558,8 +558,8 @@ export function WeekBoard({
           </div>
 
           {days.map((date) => {
-            const slotTasks = tasks
-              .filter((t) => t.scheduledDate === date && t.slot === slot)
+            const slotTasks = tasksForDateWithDailyLit(tasks, date)
+              .filter((t) => t.slot === slot)
               .sort((a, b) => a.order - b.order)
             const key = `${date}::${slot}`
             const isHover = hover === key
