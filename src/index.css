@@ -183,11 +183,72 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Windows 桌面端启用原生亚克力毛玻璃，底层画布半透明透出背后模糊质感 */
-  html.dark.desktop-glass,
+  /* Windows 桌面端启用原生亚克力毛玻璃，整窗通透柔和透出背后模糊质感 */
+  html.dark.desktop-glass {
+    background: transparent !important;
+  }
+
   html.dark.desktop-glass body {
-    background-color: rgba(22, 22, 24, 0.62) !important;
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.08)) !important;
+    background-color: rgba(18, 18, 20, 0.24) !important;
+    background-image: none !important;
+  }
+
+  html.dark.desktop-glass .sidebar-shell {
+    background: rgba(26, 26, 30, 0.42) !important;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  html.dark.desktop-glass .card {
+    background-color: rgba(34, 34, 38, 0.42) !important;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01) 42%, transparent);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  html.dark.desktop-glass .slot-panel {
+    background: rgba(22, 22, 26, 0.34) !important;
+    border-color: rgba(255, 255, 255, 0.11);
+  }
+
+  html.dark.desktop-glass .sidebar-clock,
+  html.dark.desktop-glass .sidebar-meta {
+    background: rgba(44, 44, 48, 0.42) !important;
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  html.dark.desktop-glass .btn-soft {
+    background: rgba(54, 54, 60, 0.48) !important;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  html.dark.desktop-glass .btn-soft:hover {
+    background: rgba(72, 72, 80, 0.6) !important;
+  }
+
+  html.dark.desktop-glass .input,
+  html.dark.desktop-glass .select {
+    background-color: rgba(20, 20, 24, 0.48) !important;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  html.dark.desktop-glass .note-editor {
+    background-color: rgba(24, 24, 28, 0.46) !important;
+  }
+
+  html.dark.desktop-glass .bg-ink-950,
+  html.dark.desktop-glass .dark\:bg-ink-950,
+  html.dark.desktop-glass .dark\:bg-ink-950\/75,
+  html.dark.desktop-glass .dark\:bg-ink-950\/70,
+  html.dark.desktop-glass .dark\:bg-ink-950\/60 {
+    background-color: rgba(28, 28, 32, 0.42) !important;
+  }
+
+  html.dark.desktop-glass .dark\:bg-ink-900,
+  html.dark.desktop-glass .dark\:bg-ink-900\/80,
+  html.dark.desktop-glass .dark\:bg-ink-900\/70,
+  html.dark.desktop-glass .dark\:bg-ink-900\/60,
+  html.dark.desktop-glass .dark\:bg-ink-900\/50,
+  html.dark.desktop-glass .dark\:bg-ink-900\/40 {
+    background-color: rgba(38, 38, 42, 0.42) !important;
   }
 
   ::selection {

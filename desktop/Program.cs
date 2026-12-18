@@ -445,6 +445,7 @@ namespace MindDesktop
         private Icon trayBitmapIcon;
         private int currentHue = -1;
         private bool allowExit;
+        private bool isDarkTheme;
 
         internal MindDesktopForm(EventWaitHandle showEvent, bool startInBackground)
         {
@@ -819,6 +820,7 @@ namespace MindDesktop
 
             try
             {
+                isDarkTheme = isDark;
                 BackColor = isDark ? Color.Black : Color.White;
                 webView.DefaultBackgroundColor = isDark ? Color.Transparent : Color.White;
                 if (IsHandleCreated)
@@ -831,6 +833,16 @@ namespace MindDesktop
             {
                 // Ignore theme backdrop errors on unsupported environments.
             }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            if (isDarkTheme)
+            {
+                e.Graphics.Clear(Color.Black);
+                return;
+            }
+            base.OnPaintBackground(e);
         }
 
         private void ShowDesktopNotification(string title, string body)
