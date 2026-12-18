@@ -513,7 +513,7 @@ export function RichTextEditor({
       ) : null}
 
       {/* 编辑区 */}
-      <div className="relative min-h-[520px] flex-1 overflow-y-auto rounded-b-2xl dark:bg-[#212633]">
+      <div className="relative min-h-[520px] flex-1 overflow-y-auto rounded-b-2xl dark:bg-[#1c1c1f]/80">
         <div
           ref={editorRef}
           contentEditable

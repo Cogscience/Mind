@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import { STORAGE_KEY } from './data/adapter'
+import { isDesktopHost, syncDesktopTheme } from './lib/desktopBridge'
 import { Dashboard } from './pages/Dashboard'
 import { NotesPage } from './pages/NotesPage'
 import { ResourcesPage } from './pages/ResourcesPage'
@@ -17,7 +18,9 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
+    document.documentElement.classList.toggle('desktop-glass', isDesktopHost())
     document.documentElement.dataset.accent = accent
+    syncDesktopTheme(theme)
   }, [theme, accent])
 
   // 全局撤销快捷键

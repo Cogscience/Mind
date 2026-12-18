@@ -174,11 +174,20 @@
   }
 
   html.dark body {
+    background-color: #1c1c1f;
     background-image:
-      radial-gradient(960px 540px at 56% -10%, rgba(96, 165, 250, 0.12), transparent 64%),
-      radial-gradient(760px 500px at 102% 18%, rgba(45, 212, 191, 0.07), transparent 68%);
+      radial-gradient(980px 560px at 18% -12%, rgba(255, 255, 255, 0.075), transparent 62%),
+      radial-gradient(820px 520px at 90% 14%, rgba(255, 255, 255, 0.045), transparent 66%),
+      linear-gradient(180deg, rgba(36, 36, 40, 0.72), rgba(24, 24, 27, 0.92));
     background-attachment: fixed;
     text-rendering: optimizeLegibility;
+  }
+
+  /* Windows 桌面端启用原生亚克力毛玻璃，底层画布半透明透出背后模糊质感 */
+  html.dark.desktop-glass,
+  html.dark.desktop-glass body {
+    background-color: rgba(22, 22, 24, 0.62) !important;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(0, 0, 0, 0.08)) !important;
   }
 
   ::selection {
@@ -435,12 +444,14 @@
   }
 
   html.dark .card {
-    border-color: rgba(203, 213, 225, 0.26);
-    background-color: #303747;
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.055), transparent 40%);
+    border-color: rgba(255, 255, 255, 0.11);
+    background-color: rgba(42, 42, 46, 0.66);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.01) 42%, transparent);
+    backdrop-filter: blur(22px) saturate(130%);
+    -webkit-backdrop-filter: blur(22px) saturate(130%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 10px 28px rgba(10, 14, 24, 0.34);
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 12px 32px rgba(0, 0, 0, 0.36);
   }
 
   html.dark .card-title {
@@ -449,22 +460,24 @@
   }
 
   html.dark .card-subtitle {
-    color: #cbd5e1;
+    color: #d4d4d8;
   }
 
   html.dark .sidebar-shell {
-    border-color: rgba(203, 213, 225, 0.26);
-    background: linear-gradient(180deg, #2d3444 0%, #29303f 100%);
+    border-color: rgba(255, 255, 255, 0.11);
+    background: linear-gradient(180deg, rgba(34, 34, 38, 0.76) 0%, rgba(28, 28, 31, 0.72) 100%);
+    backdrop-filter: blur(24px) saturate(135%);
+    -webkit-backdrop-filter: blur(24px) saturate(135%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.11),
-      0 14px 36px rgba(10, 14, 24, 0.34);
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      0 14px 36px rgba(0, 0, 0, 0.4);
   }
 
   html.dark .sidebar-clock,
   html.dark .sidebar-meta {
-    border-color: rgba(203, 213, 225, 0.24);
-    background: #384154;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(52, 52, 56, 0.56);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
   .brand-mark {
@@ -568,32 +581,32 @@
   }
 
   html.dark .btn-soft {
-    border-color: rgba(203, 213, 225, 0.28);
-    background: #3b4458;
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(60, 60, 66, 0.68);
     color: #ffffff;
   }
 
   html.dark .btn-soft:hover {
-    border-color: rgba(226, 232, 240, 0.45);
-    background: #48536b;
+    border-color: rgba(255, 255, 255, 0.26);
+    background: rgba(78, 78, 86, 0.78);
     color: #ffffff;
   }
 
   html.dark .btn-ghost {
-    color: #cbd5e1;
+    color: #d4d4d8;
   }
 
   html.dark .btn-ghost:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.11);
     color: #ffffff;
   }
 
   html.dark .input,
   html.dark .select {
-    border-color: rgba(203, 213, 225, 0.3);
-    background-color: #212633;
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: rgba(24, 24, 27, 0.72);
     color: #ffffff;
-    box-shadow: inset 0 1px 2px rgba(8, 12, 22, 0.25);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
   }
 
   html.dark .input::placeholder,
@@ -610,13 +623,13 @@
   }
 
   html.dark .stat-card {
-    border-color: rgba(203, 213, 225, 0.24);
+    border-color: rgba(255, 255, 255, 0.11);
     background:
-      linear-gradient(145deg, rgba(255, 255, 255, 0.06), transparent 55%),
-      #384154;
+      linear-gradient(145deg, rgba(255, 255, 255, 0.05), transparent 55%),
+      rgba(50, 50, 54, 0.65);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.1),
-      0 6px 18px rgba(10, 14, 24, 0.24);
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 6px 18px rgba(0, 0, 0, 0.28);
   }
 
   html.dark .stat-card::after {
@@ -631,18 +644,18 @@
   }
 
   html.dark .overview-row {
-    border-color: rgba(203, 213, 225, 0.24);
-    background: #384154;
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(50, 50, 55, 0.62);
   }
 
   html.dark .overview-row:hover {
-    border-color: rgba(226, 232, 240, 0.4);
-    background: #434e65;
+    border-color: rgba(255, 255, 255, 0.2);
+    background: rgba(66, 66, 72, 0.72);
   }
 
   html.dark .slot-panel {
-    border-color: rgba(203, 213, 225, 0.22);
-    background: #232836;
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(26, 26, 29, 0.56);
   }
 
   html.dark .today-task {
@@ -711,9 +724,9 @@
     color: rgba(255, 255, 255, 0.8);
   }
 
-  /* 笔记本深色模式：纯黑灰底 + 鲜明纯白字，自动消除粘贴带来的白色背景条与黑色字体 */
+  /* 笔记本深色模式：中性黑灰底 + 鲜明纯白字，自动消除粘贴带来的白色背景条与黑色字体 */
   html.dark .note-editor {
-    background-color: #212633;
+    background-color: rgba(28, 28, 31, 0.78);
     color: #ffffff;
   }
 
@@ -807,19 +820,19 @@
   html.dark .focus-chart::before {
     inset: 9%;
     background:
-      radial-gradient(circle, rgba(124, 176, 255, 0.1), transparent 67%);
-    border: 1px solid rgba(148, 163, 184, 0.1);
-    box-shadow: inset 0 0 24px rgba(8, 12, 22, 0.22);
+      radial-gradient(circle, rgba(255, 255, 255, 0.05), transparent 67%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.24);
   }
 
   html.dark .focus-track {
-    color: #49546c;
+    color: #46464c;
     filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.08));
   }
 
   html.dark .focus-slice {
     opacity: 0.96;
-    filter: drop-shadow(0 0 5px rgba(8, 12, 22, 0.28));
+    filter: drop-shadow(0 0 5px rgba(0, 0, 0, 0.3));
   }
 
   html.dark .page-title {
@@ -828,25 +841,28 @@
   }
 
   html.dark .modal-backdrop {
-    background: rgba(15, 20, 32, 0.65);
-    backdrop-filter: blur(6px);
+    background: rgba(10, 10, 12, 0.62);
+    backdrop-filter: blur(10px);
   }
 
   html.dark .modal-panel {
-    border-color: rgba(203, 213, 225, 0.32);
-    background: #323a4c;
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(38, 38, 42, 0.86);
+    backdrop-filter: blur(28px) saturate(140%);
+    -webkit-backdrop-filter: blur(28px) saturate(140%);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      0 24px 72px rgba(6, 10, 18, 0.55);
+      0 24px 72px rgba(0, 0, 0, 0.6);
   }
 
   html.dark .toast-item {
-    border-color: rgba(203, 213, 225, 0.32) !important;
-    background: #384154 !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+    background: rgba(44, 44, 48, 0.86) !important;
+    backdrop-filter: blur(20px);
     color: #ffffff !important;
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.1),
-      0 14px 34px rgba(8, 12, 22, 0.36);
+      0 14px 34px rgba(0, 0, 0, 0.42);
   }
 }
 

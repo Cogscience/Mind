@@ -76,3 +76,8 @@ export function startDesktopWidgetResize(): boolean {
 export function openMainWindow(): boolean {
   return postDesktopMessage({ type: 'open-main' })
 }
+
+/** 同步浅色/深色主题给 Windows 桌面外壳，用于开启/关闭原生毛玻璃（Acrylic）与深色标题栏 */
+export function syncDesktopTheme(theme: 'light' | 'dark'): boolean {
+  return postDesktopMessage({ type: 'theme-change', theme })
+}

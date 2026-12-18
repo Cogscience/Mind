@@ -137,8 +137,20 @@ namespace MindDesktop
         [DllImport("user32.dll")]
         internal static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct DwmMargins
+        {
+            public int Left;
+            public int Right;
+            public int Top;
+            public int Bottom;
+        }
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref DwmMargins margins);
 
         private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
@@ -177,6 +189,32 @@ namespace MindDesktop
             catch
             {
                 // Ignore on older Windows versions that do not support DWMWA_BORDER_COLOR.
+            }
+        }
+
+        internal static void ApplyBackdropTheme(IntPtr handle, bool isDark)
+        {
+            try
+            {
+                int darkValue = isDark ? 1 : 0;
+                // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (fallback 19 on older Win10)
+                if (DwmSetWindowAttribute(handle, 20, ref darkValue, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(handle, 19, ref darkValue, sizeof(int));
+                }
+
+                // DWMWA_SYSTEMBACKDROP_TYPE = 38: 3 = Acrylic (毛玻璃), 1 = None (纯色)
+                int backdrop = isDark ? 3 : 1;
+                DwmSetWindowAttribute(handle, 38, ref backdrop, sizeof(int));
+
+                var margins = isDark
+                    ? new DwmMargins { Left = -1, Right = -1, Top = -1, Bottom = -1 }
+                    : new DwmMargins { Left = 0, Right = 0, Top = 0, Bottom = 0 };
+                DwmExtendFrameIntoClientArea(handle, ref margins);
+            }
+            catch
+            {
+                // Ignore on older Windows versions that do not support Win11 backdrop APIs.
             }
         }
 
@@ -760,6 +798,38 @@ namespace MindDesktop
             else if (type == "open-main")
             {
                 ShowFromTray();
+            }
+            else if (type == "theme-change")
+            {
+                string theme = SimpleJson.GetString(raw, "theme");
+                ApplyWindowTheme(theme == "dark");
+            }
+        }
+
+        private void ApplyWindowTheme(bool isDark)
+        {
+            if (IsDisposed)
+                return;
+
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action<bool>(ApplyWindowTheme), isDark);
+                return;
+            }
+
+            try
+            {
+                BackColor = isDark ? Color.Black : Color.White;
+                webView.DefaultBackgroundColor = isDark ? Color.Transparent : Color.White;
+                if (IsHandleCreated)
+                {
+                    NativeWindowTools.ApplyBackdropTheme(Handle, isDark);
+                }
+                Invalidate(true);
+            }
+            catch
+            {
+                // Ignore theme backdrop errors on unsupported environments.
             }
         }
 
