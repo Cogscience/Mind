@@ -139,7 +139,7 @@ export function PlanningPage({
                   <Progress
                     value={stats.rate}
                     className="mb-3 h-1.5"
-                    barClassName={isCurrent ? 'bg-accent-500' : 'bg-navy-500'}
+                    barClassName="progress-aurora"
                   />
                   <div className="flex-1">
                     <GoalList
@@ -211,7 +211,7 @@ export function PlanningPage({
                   <Progress
                     value={stats.rate}
                     className="mb-2 h-1"
-                    barClassName={isCurrent ? 'bg-accent-500' : 'bg-navy-500'}
+                    barClassName="progress-aurora"
                   />
                   <div className="flex-1">
                     <GoalList

@@ -124,49 +124,49 @@ export function WeeklySummaryPanel({ now }: { now: Date }) {
             {days.map((day) => {
               const focusPercent = day.focusSeconds > 0 ? Math.max(6, Math.round((day.focusSeconds / maxDayFocus) * 100)) : 0
               return (
-                <div
-                  key={day.date}
-                  className={cn(
-                    'grid grid-cols-[62px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 px-2.5 py-2 text-[11.5px] sm:grid-cols-[74px_minmax(0,1fr)_minmax(0,1fr)] sm:gap-3 sm:px-3.5 sm:text-[12px]',
-                    day.isToday && 'bg-accent-50/60 dark:bg-accent-900/15',
-                  )}
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={cn(
-                        'font-bold',
-                        day.isToday ? 'text-accent-700 dark:text-accent-200' : 'text-navy-700 dark:text-ink-100',
-                      )}
-                    >
-                      {day.weekday}
-                    </span>
-                    <span className="font-mono text-[11px] text-navy-400">{day.shortDate}</span>
-                  </div>
+                  <div
+                    key={day.date}
+                    className={cn(
+                      'grid grid-cols-[62px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 px-2.5 py-2 text-[11.5px] sm:grid-cols-[74px_minmax(0,1fr)_minmax(0,1fr)] sm:gap-3 sm:px-3.5 sm:text-[12px]',
+                      day.isToday && 'aurora-border-card rounded-lg',
+                    )}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={cn(
+                          'font-bold',
+                          day.isToday ? 'text-navy-900 dark:text-white' : 'text-navy-700 dark:text-ink-100',
+                        )}
+                      >
+                        {day.weekday}
+                      </span>
+                      <span className="font-mono text-[11px] text-navy-400">{day.shortDate}</span>
+                    </div>
 
-                  {/* 任务完成进度 */}
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Progress
-                      value={day.totalTasks > 0 ? day.rate : 0}
-                      className="h-1.5 flex-1"
-                      barClassName={day.totalTasks > 0 && day.doneTasks === day.totalTasks ? 'bg-mint-500' : 'bg-navy-600 dark:bg-accent-400'}
-                    />
-                    <span className="w-[54px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
-                      {day.totalTasks > 0 ? `${day.doneTasks}/${day.totalTasks}` : '0/0'}
-                    </span>
-                  </div>
+                    {/* 任务完成进度 */}
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Progress
+                        value={day.totalTasks > 0 ? day.rate : 0}
+                        className="h-1.5 flex-1"
+                        barClassName="progress-aurora"
+                      />
+                      <span className="w-[54px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
+                        {day.totalTasks > 0 ? `${day.doneTasks}/${day.totalTasks}` : '0/0'}
+                      </span>
+                    </div>
 
-                  {/* 专注时长进度 */}
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Progress
-                      value={focusPercent}
-                      className="h-1.5 flex-1"
-                      barClassName="bg-accent-500"
-                    />
-                    <span className="w-[74px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
-                      {day.focusSeconds > 0 ? formatFocusDuration(day.focusSeconds) : '0分钟'}
-                    </span>
+                    {/* 专注时长进度 */}
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Progress
+                        value={focusPercent}
+                        className="h-1.5 flex-1"
+                        barClassName="progress-aurora"
+                      />
+                      <span className="w-[74px] shrink-0 text-right font-mono text-[11px] text-navy-500 dark:text-ink-300">
+                        {day.focusSeconds > 0 ? formatFocusDuration(day.focusSeconds) : '0分钟'}
+                      </span>
+                    </div>
                   </div>
-                </div>
               )
             })}
           </div>

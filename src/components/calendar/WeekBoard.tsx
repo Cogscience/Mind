@@ -177,7 +177,7 @@ export function WeekBoard({
               <Progress
                 value={activeDayTasks.length ? (activeDayDone / activeDayTasks.length) * 100 : 0}
                 className="mt-2 h-1.5"
-                barClassName="bg-accent-500"
+                barClassName="progress-aurora"
               />
               {activeDayReminders.length > 0 ? (
                 <div className="mt-2 space-y-1">
@@ -430,7 +430,7 @@ export function WeekBoard({
                 <Progress
                   value={dayTasks.length ? (done / dayTasks.length) * 100 : 0}
                   className="h-1 flex-1"
-                  barClassName="bg-accent-500"
+                  barClassName="progress-aurora"
                 />
                 <span className="shrink-0 font-mono text-[10px] text-navy-400">
                   {done}/{dayTasks.length}

@@ -65,7 +65,7 @@ export function TodayTasksPanel({ now }: { now: Date }) {
               <Progress
                 value={slotTasks.length ? (doneCount / slotTasks.length) * 100 : 0}
                 className="mb-2 h-1"
-                barClassName="bg-accent-500"
+                barClassName="progress-aurora"
               />
 
               <div className="flex-1 space-y-1.5">
