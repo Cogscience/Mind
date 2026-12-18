@@ -582,7 +582,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         ),
 
       deleteTask: (id) => {
-        if (isDailyLiteratureTask(id)) return
+        const litDate = dailyLiteratureDateFromId(id)
         set((s) => {
           const removedFocus = s.taskFocusSessions.filter((session) => session.taskId === id)
           const checkIns = { ...s.checkIns }
@@ -594,6 +594,28 @@ export const useWorkspaceStore = create<WorkspaceState>()(
               focusMinutes: Math.max(0, day.focusMinutes - Math.max(1, Math.round(session.durationSeconds / 60))),
               updatedAt: nowISO(),
             }
+          }
+          if (litDate) {
+            const day = checkIns[litDate]
+            if (day && day.completedTaskIds.includes(id)) {
+              checkIns[litDate] = {
+                ...day,
+                completedTaskIds: day.completedTaskIds.filter((tid) => tid !== id),
+                updatedAt: nowISO(),
+              }
+            }
+            const exists = s.tasks.some((t) => t.id === id)
+            const nextTasks = exists
+              ? s.tasks.map((t) =>
+                  t.id === id ? { ...t, status: 'skipped' as const, completedAt: null, updatedAt: nowISO() } : t,
+                )
+              : [...s.tasks, { ...createDailyLiteratureTask(litDate), status: 'skipped' as const }]
+            return mutate(s, '删除任务', {
+              tasks: nextTasks,
+              checkIns,
+              taskFocusSessions: s.taskFocusSessions.filter((session) => session.taskId !== id),
+              taskFocusTimer: removeTimerForTask(s.taskFocusTimer, id),
+            })
           }
           return mutate(s, '删除任务', {
             tasks: s.tasks.filter((t) => t.id !== id),

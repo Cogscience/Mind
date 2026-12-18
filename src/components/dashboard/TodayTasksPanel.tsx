@@ -138,13 +138,9 @@ export function TodayTasksPanel({ now }: { now: Date }) {
                             >
                               {task.title}
                             </span>
-                            {isDailyLit || project || task.subtasks.length > 0 ? (
+                            {project || task.subtasks.length > 0 ? (
                               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                {isDailyLit ? (
-                                  <Badge className="border-white/70 bg-white/75 text-rose-700 dark:border-white/35 dark:bg-black/25 dark:text-white">
-                                    每日必做
-                                  </Badge>
-                                ) : project ? (
+                                {project ? (
                                   <Badge className="border-white/70 bg-white/75 text-navy-700 dark:border-white/35 dark:bg-black/25 dark:text-white">
                                     {project.code || project.name}
                                   </Badge>

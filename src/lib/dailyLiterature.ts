@@ -51,10 +51,16 @@ export function createDailyLiteratureTask(date: string): Task {
   }
 }
 
-/** 返回某一天包含内置「文献阅读」的任务列表（固定位于全天栏首位） */
+/** 返回某一天包含内置「文献阅读」的任务列表（固定位于全天栏首位；若当天已手动删除则不再显示） */
 export function tasksForDateWithDailyLit(tasks: Task[], date: string): Task[] {
   const id = dailyLiteratureId(date)
   const dayTasks = tasks.filter((t) => t.scheduledDate === date)
-  if (dayTasks.some((t) => t.id === id)) return dayTasks
+  const existing = dayTasks.find((t) => t.id === id)
+  if (existing) {
+    if (existing.status === 'skipped') {
+      return dayTasks.filter((t) => t.id !== id)
+    }
+    return dayTasks
+  }
   return [createDailyLiteratureTask(date), ...dayTasks]
 }

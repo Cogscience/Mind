@@ -28,13 +28,9 @@ export function WeekTaskBlock({
 
   return (
     <div
-      draggable={!isDailyLit}
+      draggable
       data-task-id={task.id}
       onDragStart={(event) => {
-        if (isDailyLit) {
-          event.preventDefault()
-          return
-        }
         event.dataTransfer.setData('text/plain', task.id)
         event.dataTransfer.effectAllowed = 'move'
       }}
@@ -46,10 +42,9 @@ export function WeekTaskBlock({
         }
         onOpen(task)
       }}
-      title={isDailyLit ? '每日固定任务：文献阅读（点击打卡）' : task.title}
+      title={isDailyLit ? '文献阅读（点击打卡，拖动到底部可删除当天）' : task.title}
       className={cn(
-        'week-task-block group/task rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
-        isDailyLit ? 'cursor-pointer' : 'cursor-grab',
+        'week-task-block group/task cursor-grab rounded-lg px-2 py-1.5 transition-transform hover:-translate-y-[1px]',
         (done || skipped) && 'opacity-75 dark:opacity-90',
       )}
       style={
@@ -81,13 +76,9 @@ export function WeekTaskBlock({
           {task.title}
         </span>
       </div>
-      <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-600/90 dark:text-white/90">
-        {isDailyLit ? (
-          <span className="truncate">每日必做</span>
-        ) : project ? (
-          <span className="truncate">{project.code || project.name}</span>
-        ) : null}
-        {!isDailyLit ? (
+      {!isDailyLit ? (
+        <div className="mt-0.5 flex items-center gap-2 pl-[18px] text-[10.5px] text-navy-600/90 dark:text-white/90">
+          {project ? <span className="truncate">{project.code || project.name}</span> : null}
           <button
             type="button"
             title="复制任务"
@@ -99,8 +90,8 @@ export function WeekTaskBlock({
           >
             <Copy size={11} />
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   )
 }

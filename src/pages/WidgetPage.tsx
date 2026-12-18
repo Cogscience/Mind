@@ -199,12 +199,7 @@ export function WidgetPage() {
                   </p>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-navy-500 dark:text-white/85">
                     <span>{SLOT_LABEL[task.slot]}</span>
-                    {isDailyLit ? (
-                      <>
-                        <span>·</span>
-                        <span className="truncate">每日必做</span>
-                      </>
-                    ) : project ? (
+                    {project ? (
                       <>
                         <span>·</span>
                         <span className="truncate">{project.code || project.name}</span>

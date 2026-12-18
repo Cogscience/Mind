@@ -17,6 +17,7 @@ import { TaskEditorModal } from '../components/tasks/TaskEditorModal'
 import { ConfirmDialog } from '../components/ui/Modal'
 import { useWorkspaceStore } from '../store/workspace'
 import { uid } from '../lib/utils'
+import { createDailyLiteratureTask, dailyLiteratureDateFromId } from '../lib/dailyLiterature'
 import { toast } from '../store/ui'
 
 export function CalendarPage({ embedded = false }: { embedded?: boolean }) {
@@ -184,8 +185,15 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean }) {
         active={dragging}
         onDrop={(taskId) => {
           setDragging(false)
-          const task = tasks.find((item) => item.id === taskId)
-          if (task) setPendingDelete(task)
+          const existing = tasks.find((item) => item.id === taskId)
+          if (existing) {
+            setPendingDelete(existing)
+            return
+          }
+          const litDate = dailyLiteratureDateFromId(taskId)
+          if (litDate) {
+            setPendingDelete(createDailyLiteratureTask(litDate))
+          }
         }}
       />
 
