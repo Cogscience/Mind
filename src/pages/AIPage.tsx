@@ -12,6 +12,7 @@ import {
   FolderOpen,
   Loader2,
   MessageSquare,
+  Mic,
   Plus,
   RefreshCw,
   Send,
@@ -273,10 +274,12 @@ export function AIPage() {
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [streaming, setStreaming] = useState(false)
+  const [listening, setListening] = useState(false)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [showConfigModal, setShowConfigModal] = useState(false)
   const [showPluginsModal, setShowPluginsModal] = useState(false)
   const abortRef = useRef<(() => void) | null>(null)
+  const recognitionRef = useRef<{ stop: () => void } | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const webFileInputRef = useRef<HTMLInputElement>(null)
@@ -361,6 +364,7 @@ export function AIPage() {
   useEffect(() => {
     return () => {
       abortRef.current?.()
+      recognitionRef.current?.stop()
     }
   }, [])
 
@@ -464,6 +468,77 @@ export function AIPage() {
     abortRef.current?.()
     abortRef.current = null
     setStreaming(false)
+  }
+
+  const handleVoiceInput = async () => {
+    textareaRef.current?.focus()
+
+    // 桌面端 Mind.exe：唤起 Windows 11 原生神经语音听写（Win + H），直接实时输入到当前输入框
+    if (desktop && window.mindDesktop?.ai?.triggerVoiceInput) {
+      setListening(true)
+      const res = await window.mindDesktop.ai.triggerVoiceInput()
+      window.setTimeout(() => setListening(false), 1200)
+      if (!res.ok && res.message) {
+        toast(res.message, 'warning')
+      }
+      return
+    }
+
+    // 浏览器 / 手机端：使用 Web Speech API 实时语音转文字
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop()
+      recognitionRef.current = null
+      setListening(false)
+      return
+    }
+
+    const SpeechRecognitionCtor =
+      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+        .SpeechRecognition ??
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition
+
+    if (!SpeechRecognitionCtor) {
+      toast('当前浏览器不支持网页语音识别，请使用系统键盘语音输入', 'warning')
+      return
+    }
+
+    const recognition = new SpeechRecognitionCtor() as {
+      lang: string
+      continuous: boolean
+      interimResults: boolean
+      onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null
+      onerror: ((event: { error: string }) => void) | null
+      onend: (() => void) | null
+      start: () => void
+      stop: () => void
+    }
+    recognition.lang = 'zh-CN'
+    recognition.continuous = true
+    recognition.interimResults = false
+
+    recognition.onresult = (event) => {
+      let transcript = ''
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        if (event.results[i].isFinal) {
+          transcript += event.results[i][0].transcript
+        }
+      }
+      if (transcript) {
+        setInput((prev) => (prev ? `${prev}${transcript}` : transcript))
+      }
+    }
+    recognition.onerror = () => {
+      setListening(false)
+      recognitionRef.current = null
+    }
+    recognition.onend = () => {
+      setListening(false)
+      recognitionRef.current = null
+    }
+
+    recognitionRef.current = recognition
+    setListening(true)
+    recognition.start()
   }
 
   const handleSend = async (overrideText?: string) => {
@@ -1086,25 +1161,40 @@ export function AIPage() {
                         </div>
                       ) : null}
 
-                      <textarea
-                        ref={textareaRef}
-                        rows={2}
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        onPaste={(e) => void handlePaste(e)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
-                            e.preventDefault()
-                            void handleSend()
+                      <div className="flex items-start gap-2">
+                        <textarea
+                          ref={textareaRef}
+                          rows={2}
+                          value={input}
+                          onChange={(e) => setInput(e.target.value)}
+                          onPaste={(e) => void handlePaste(e)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault()
+                              void handleSend()
+                            }
+                          }}
+                          placeholder={
+                            config.provider === 'agent'
+                              ? `向 ${activeAgentMeta.shortLabel} 发送任务，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）`
+                              : `向 ${activeVendor.shortLabel} 提问…（Enter 发送，Shift+Enter 换行）`
                           }
-                        }}
-                        placeholder={
-                          config.provider === 'agent'
-                            ? `向 ${activeAgentMeta.shortLabel} 发送任务，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）`
-                            : `向 ${activeVendor.shortLabel} 提问…（Enter 发送，Shift+Enter 换行）`
-                        }
-                        className="max-h-40 min-h-[44px] w-full resize-none bg-transparent px-1.5 py-1 text-[13.5px] leading-relaxed text-navy-900 outline-none placeholder:text-navy-400 dark:text-ink-50 dark:placeholder:text-ink-500"
-                      />
+                          className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-1.5 py-1 text-[13.5px] leading-relaxed text-navy-900 outline-none placeholder:text-navy-400 dark:text-ink-50 dark:placeholder:text-ink-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleVoiceInput()}
+                          title={listening ? '正在语音输入…' : '语音输入'}
+                          className={cn(
+                            'mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors',
+                            listening
+                              ? 'bg-navy-100 text-navy-900 dark:bg-white/15 dark:text-white'
+                              : 'text-navy-500 hover:bg-navy-100/70 hover:text-navy-900 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white',
+                          )}
+                        >
+                          <Mic size={16} className={listening ? 'animate-pulse' : ''} />
+                        </button>
+                      </div>
 
                       <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5">
                         {/* 左下角圆形 + 按钮（添加图片或文件） */}

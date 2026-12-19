@@ -853,6 +853,38 @@ app.whenReady().then(() => {
     return { ok: false }
   })
 
+  ipcMain.handle('mind:ai:trigger-voice-input', async () => {
+    if (process.platform !== 'win32') {
+      return { ok: false, message: '当前系统请使用系统听写快捷键' }
+    }
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.focus()
+      }
+      const psScript = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class MindVoiceKey {
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  public static void TriggerWinH() {
+    keybd_event(0x5B, 0, 0, UIntPtr.Zero);
+    keybd_event(0x48, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(40);
+    keybd_event(0x48, 0, 2, UIntPtr.Zero);
+    keybd_event(0x5B, 0, 2, UIntPtr.Zero);
+  }
+}
+"@
+[MindVoiceKey]::TriggerWinH()
+`
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { windowsHide: true, timeout: 6000 }, () => {})
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
   // ---------------- Obsidian 知识库连接插件 IPC ----------------
   ipcMain.handle('mind:obsidian:detect', async (_event, customCliPath) => {
     const info = detectObsidianInstallation(customCliPath)

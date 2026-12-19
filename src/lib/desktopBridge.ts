@@ -58,6 +58,7 @@ export interface MindDesktopAIBridge {
   getAgyUsage: (customPath?: string) => Promise<{ ok: boolean; items: AgyUsageItem[]; error?: string }>
   pickDirectory: (defaultPath?: string) => Promise<string | null>
   pickFiles: (defaultPath?: string) => Promise<PickedAttachment[]>
+  triggerVoiceInput: () => Promise<{ ok: boolean; message?: string }>
   startAgent: (payload: AgentStartPayload) => Promise<{ ok: boolean; error?: string }>
   abortAgent: (requestId: string) => Promise<{ ok: boolean }>
   onAgentEvent: (handler: (event: AgyStreamEvent) => void) => () => void
