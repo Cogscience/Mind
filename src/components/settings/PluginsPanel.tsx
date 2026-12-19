@@ -60,7 +60,7 @@ export function PluginsPanel() {
   const setObsidianConfig = usePluginsStore((s) => s.setObsidianConfig)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
 
-  const [selectedId, setSelectedId] = useState<MindPluginId>('obsidian-bridge')
+  const [selectedId, setSelectedId] = useState<MindPluginId | null>(null)
   const [detecting, setDetecting] = useState(false)
   const desktop = isDesktopHost()
 
@@ -122,11 +122,11 @@ export function PluginsPanel() {
             <div
               role="button"
               tabIndex={0}
-              onClick={() => setSelectedId(plugin.id)}
+              onClick={() => setSelectedId((prev) => (prev === plugin.id ? null : plugin.id))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
-                  setSelectedId(plugin.id)
+                  setSelectedId((prev) => (prev === plugin.id ? null : plugin.id))
                 }
               }}
               className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5"
