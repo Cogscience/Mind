@@ -16,7 +16,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { ThemeMode, WorkspaceData } from '../types'
 import { persistenceAdapter } from '../data/adapter'
-import { getAPIVendorMeta, getActiveAPIProfile, isAIConfigured, useAIStore } from '../lib/ai'
+import {
+  getAPIVendorMeta,
+  getActiveAPIProfile,
+  getActiveAgentProfile,
+  getAgentVendorMeta,
+  isAIConfigured,
+  useAIStore,
+} from '../lib/ai'
 import { isCloudSyncConfigured, useCloudSyncStore } from '../lib/cloudSync'
 import { formatTimeFromISO } from '../lib/date'
 import { ACCENT_THEMES, cn, formatBytes, safeParseJSON } from '../lib/utils'
@@ -61,6 +68,8 @@ export function SettingsPage() {
 
   const aiConfig = useAIStore((s) => s.config)
   const aiConfigured = isAIConfigured(aiConfig)
+  const activeAgentMeta = getAgentVendorMeta(aiConfig.agentVendor)
+  const activeAgentProfile = getActiveAgentProfile(aiConfig)
   const activeVendor = getAPIVendorMeta(aiConfig.apiVendor)
   const activeAPIProfile = getActiveAPIProfile(aiConfig)
 
@@ -195,20 +204,20 @@ export function SettingsPage() {
     {
       id: 'ai',
       title: 'AI设置',
-      subtitle: '配置本地 Agent（Antigravity）以及 DeepSeek、ChatGPT、Gemini 等多厂商 API 对话。',
+      subtitle: '配置本地 Agent（Antigravity / Claude Code / Codex）与多厂商 API 对话。',
       icon: Bot,
       iconBg: 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300',
       statusText: aiConfigured
         ? aiConfig.provider === 'agent'
-          ? 'Agent 已就绪'
+          ? `Agent · ${activeAgentMeta.shortLabel}`
           : `AI对话 · ${activeVendor.shortLabel}`
         : '待配置',
       statusTone: aiConfigured ? 'ok' : 'neutral',
       meta: (
         <span className="truncate text-[12px] text-navy-500 dark:text-ink-300">
           {aiConfig.provider === 'agent'
-            ? `当前模型：${aiConfig.agyModel}`
-            : `当前模型：${activeAPIProfile.model || activeVendor.defaultModel}`}
+            ? `${activeAgentMeta.shortLabel}${activeAgentProfile.model ? ` · ${activeAgentProfile.model}` : ''}`
+            : `${activeVendor.shortLabel} · ${activeAPIProfile.model || activeVendor.defaultModel}`}
           {' · Mind 上下文'}
           {aiConfig.includeMindContext ? '已开启' : '已关闭'}
         </span>
@@ -253,7 +262,7 @@ export function SettingsPage() {
             key={id}
             type="button"
             onClick={() => setActiveSection(id)}
-            className="card-surface group flex min-h-[196px] flex-col justify-between p-6 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/70 hover:shadow-md dark:hover:border-accent-500/60"
+            className="card group flex min-h-[196px] flex-col justify-between border border-navy-200/80 p-6 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
           >
             <div className="flex w-full items-start justify-between gap-4">
               <div className={cn('flex h-12 w-12 items-center justify-center rounded-2xl', iconBg)}>
@@ -357,7 +366,7 @@ export function SettingsPage() {
       <Modal
         open={activeSection === 'ai'}
         title="AI设置"
-        subtitle="配置本地 Agent（Antigravity）与多厂商 AI对话 API（DeepSeek / ChatGPT / Gemini）"
+        subtitle="配置本地 Agent（Antigravity / Claude Code / Codex / 自定义）与多厂商 AI对话 API"
         onClose={() => setActiveSection(null)}
         width="max-w-3xl"
       >

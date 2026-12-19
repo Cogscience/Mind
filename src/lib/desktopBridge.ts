@@ -21,23 +21,27 @@ export interface AgyStreamEvent {
   durationSeconds?: number
 }
 
-export interface AgyStartPayload {
+export type DesktopAgentVendor = 'antigravity' | 'claude' | 'codex' | 'custom'
+
+export interface AgentStartPayload {
   requestId: string
-  agyPath?: string
+  vendor: DesktopAgentVendor
+  cliPath?: string
   prompt: string
   model?: string
   cwd?: string
   conversationId?: string
   permissionMode?: 'auto' | 'accept-edits' | 'plan' | 'bypass'
+  customArgs?: string
 }
 
 export interface MindDesktopAIBridge {
-  detectAgy: (customPath?: string) => Promise<{ ok: boolean; path: string; message: string }>
+  detectAgent: (vendor: DesktopAgentVendor, customPath?: string) => Promise<{ ok: boolean; path: string; message: string }>
   listAgyModels: (customPath?: string) => Promise<{ ok: boolean; models: AgyModelOption[]; error?: string }>
   pickDirectory: (defaultPath?: string) => Promise<string | null>
-  startAgy: (payload: AgyStartPayload) => Promise<{ ok: boolean; error?: string }>
-  abortAgy: (requestId: string) => Promise<{ ok: boolean }>
-  onAgyEvent: (handler: (event: AgyStreamEvent) => void) => () => void
+  startAgent: (payload: AgentStartPayload) => Promise<{ ok: boolean; error?: string }>
+  abortAgent: (requestId: string) => Promise<{ ok: boolean }>
+  onAgentEvent: (handler: (event: AgyStreamEvent) => void) => () => void
 }
 
 interface MindDesktopBridge {

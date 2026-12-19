@@ -13,9 +13,12 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import {
+  AGENT_VENDORS,
   API_VENDORS,
   getAPIVendorMeta,
   getActiveAPIProfile,
+  getActiveAgentProfile,
+  getAgentVendorMeta,
   isAIConfigured,
   testAPIConnection,
   useAIStore,
@@ -31,6 +34,7 @@ import { Field, Select, TextArea, TextInput } from '../ui/form'
 export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
   const config = useAIStore((s) => s.config)
   const setConfig = useAIStore((s) => s.setConfig)
+  const setAgentProfile = useAIStore((s) => s.setAgentProfile)
   const setAPIProfile = useAIStore((s) => s.setAPIProfile)
   const resetConfig = useAIStore((s) => s.resetConfig)
 
@@ -38,53 +42,57 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
   const [detecting, setDetecting] = useState(false)
   const [loadingModels, setLoadingModels] = useState(false)
   const [testingAPI, setTestingAPI] = useState(false)
-  const [agyStatus, setAgyStatus] = useState<{ ok: boolean; message: string } | null>(null)
+  const [agentStatus, setAgentStatus] = useState<{ vendor: string; ok: boolean; message: string } | null>(null)
 
   const desktop = isDesktopHost()
   const configured = isAIConfigured(config)
+  const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
+  const activeAgentProfile = getActiveAgentProfile(config)
   const activeVendor = getAPIVendorMeta(config.apiVendor)
   const activeProfile = getActiveAPIProfile(config)
 
-  const handleDetectAgy = async () => {
+  const agentModelOptions =
+    config.agentVendor === 'antigravity' ? config.agyCachedModels : activeAgentMeta.models
+
+  const handleDetectAgent = async () => {
     if (!window.mindDesktop?.ai) {
-      toast('仅桌面端 Mind.exe 支持检测本地 Agent（Antigravity）', 'warning')
+      toast('仅桌面端 Mind.exe 支持检测本地 Agent CLI', 'warning')
       return
     }
     setDetecting(true)
-    const res = await window.mindDesktop.ai.detectAgy(config.agyPath)
+    const res = await window.mindDesktop.ai.detectAgent(config.agentVendor, activeAgentProfile.cliPath)
     setDetecting(false)
-    setAgyStatus({ ok: res.ok, message: res.message })
-    if (res.ok && !config.agyPath.trim() && res.path) {
-      setConfig({ agyPath: res.path })
+    setAgentStatus({ vendor: config.agentVendor, ok: res.ok, message: res.message })
+    if (res.ok && !activeAgentProfile.cliPath.trim() && res.path) {
+      setAgentProfile(config.agentVendor, { cliPath: res.path })
     }
     toast(res.message, res.ok ? 'success' : 'danger')
   }
 
   const handleFetchAgyModels = async () => {
     if (!window.mindDesktop?.ai) {
-      toast('仅桌面端 Mind.exe 支持拉取 Agent 模型列表', 'warning')
+      toast('仅桌面端 Mind.exe 支持拉取 Antigravity 模型列表', 'warning')
       return
     }
     setLoadingModels(true)
-    const res = await window.mindDesktop.ai.listAgyModels(config.agyPath)
+    const res = await window.mindDesktop.ai.listAgyModels(activeAgentProfile.cliPath)
     setLoadingModels(false)
     if (!res.ok || res.models.length === 0) {
       toast(res.error || '未能获取到可用模型，请确认已登录 Antigravity', 'danger')
       return
     }
-    const patch: Partial<typeof config> = { agyCachedModels: res.models }
-    if (!res.models.some((m) => m.id === config.agyModel)) {
-      patch.agyModel = res.models[0].id
+    setConfig({ agyCachedModels: res.models })
+    if (!res.models.some((m) => m.id === activeAgentProfile.model)) {
+      setAgentProfile('antigravity', { model: res.models[0].id })
     }
-    setConfig(patch)
-    toast(`已同步 ${res.models.length} 个 Agent 可用模型`, 'success')
+    toast(`已同步 ${res.models.length} 个 Antigravity 可用模型`, 'success')
   }
 
   const handlePickCwd = async () => {
     if (!window.mindDesktop?.ai) return
-    const selected = await window.mindDesktop.ai.pickDirectory(config.agyCwd)
+    const selected = await window.mindDesktop.ai.pickDirectory(activeAgentProfile.cwd)
     if (selected) {
-      setConfig({ agyCwd: selected })
+      setAgentProfile(config.agentVendor, { cwd: selected })
       toast(`工作目录已设为：${selected}`, 'success')
     }
   }
@@ -99,8 +107,8 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
   const providers: Array<{ id: AIProvider; title: string; desc: string; icon: typeof Terminal }> = [
     {
       id: 'agent',
-      title: 'Agent（本地 Antigravity）',
-      desc: '类似 Obsidian Claudian：直连本机 Antigravity，复用你的 Pro 额度、全部 Skill 与 MCP 插件',
+      title: 'Agent（本地多厂商 CLI）',
+      desc: '类似 Obsidian Claudian：支持 Antigravity、Claude Code、Codex 及自定义本地 Agent',
       icon: Terminal,
     },
     {
@@ -111,12 +119,14 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
     },
   ]
 
+  const currentAgentStatus = agentStatus?.vendor === config.agentVendor ? agentStatus : null
+
   const content = (
     <>
       {!embedded ? (
         <CardHeader
           title="内置 AI（Agent / AI对话）"
-          subtitle="桌面端可直连本机 Antigravity 作为 Agent；同时支持通过 API 接入 DeepSeek、ChatGPT、Gemini 等主流模型。"
+          subtitle="桌面端可直连本机 Antigravity / Claude Code / Codex 作为 Agent；同时支持通过 API 接入 DeepSeek、ChatGPT、Gemini 等主流模型。"
           action={
             <Badge
               className={
@@ -128,7 +138,7 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
               <Bot size={11} />
               {configured
                 ? config.provider === 'agent'
-                  ? 'Agent 已就绪'
+                  ? `Agent · ${activeAgentMeta.shortLabel}`
                   : `AI对话 · ${activeVendor.shortLabel}`
                 : '待配置'}
             </Badge>
@@ -171,24 +181,54 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
         })}
       </div>
 
-      {/* Agent（Antigravity 本地 CLI）配置 */}
+      {/* Agent（多厂商本地 CLI）配置 */}
       {config.provider === 'agent' ? (
         <div className="mt-4 space-y-3 rounded-xl border border-navy-100 bg-navy-50/40 p-3.5 dark:border-ink-800 dark:bg-ink-900/40">
           {!desktop ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-200">
-              当前处于浏览器/手机端，无法调用本机 Antigravity。如需在手机端使用，请切换到上方的「AI对话（多厂商 API）」模式。
+              当前处于浏览器/手机端，无法调用本机 Agent CLI。如需在手机端使用，请切换到上方的「AI对话（多厂商 API）」模式。
             </div>
           ) : null}
 
+          {/* Agent 厂商切换胶囊 */}
+          <div className="flex flex-wrap gap-2">
+            {AGENT_VENDORS.map((vendor) => {
+              const selected = config.agentVendor === vendor.id
+              return (
+                <button
+                  key={vendor.id}
+                  type="button"
+                  onClick={() => setConfig({ agentVendor: vendor.id })}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition-all',
+                    selected
+                      ? 'border-accent-500 bg-accent-600 text-white shadow-sm'
+                      : 'border-navy-100 bg-white/80 text-navy-600 hover:border-navy-200 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-300 dark:hover:border-ink-700',
+                  )}
+                >
+                  <Terminal size={12} />
+                  {vendor.label}
+                </button>
+              )
+            })}
+          </div>
+
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Field label="Antigravity CLI 路径（留空自动检测）">
+            <Field label={`${activeAgentMeta.shortLabel} CLI 路径`}>
               <div className="flex gap-2">
                 <TextInput
-                  value={config.agyPath}
-                  onChange={(e) => setConfig({ agyPath: e.target.value })}
-                  placeholder="例如：C:\Users\...\AppData\Local\agy\bin\agy.exe"
+                  value={activeAgentProfile.cliPath}
+                  onChange={(e) => setAgentProfile(config.agentVendor, { cliPath: e.target.value })}
+                  placeholder={activeAgentMeta.pathPlaceholder}
+                  className="min-w-0 flex-1"
                 />
-                <Button type="button" size="sm" onClick={handleDetectAgy} disabled={detecting || !desktop}>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="shrink-0 whitespace-nowrap"
+                  onClick={handleDetectAgent}
+                  disabled={detecting || !desktop}
+                >
                   {detecting ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
                   检测
                 </Button>
@@ -198,11 +238,18 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
             <Field label="默认工作目录（Agent 读写文件与知识的目录）">
               <div className="flex gap-2">
                 <TextInput
-                  value={config.agyCwd}
-                  onChange={(e) => setConfig({ agyCwd: e.target.value })}
+                  value={activeAgentProfile.cwd}
+                  onChange={(e) => setAgentProfile(config.agentVendor, { cwd: e.target.value })}
                   placeholder="留空默认当前目录，可选择你的科研/笔记目录"
+                  className="min-w-0 flex-1"
                 />
-                <Button type="button" size="sm" onClick={handlePickCwd} disabled={!desktop}>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="shrink-0 whitespace-nowrap"
+                  onClick={handlePickCwd}
+                  disabled={!desktop}
+                >
                   <FolderOpen size={13} />
                   选择
                 </Button>
@@ -210,55 +257,75 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
             </Field>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Field label="Agent 模型">
-              <div className="flex gap-2">
-                <Select value={config.agyModel} onChange={(e) => setConfig({ agyModel: e.target.value })}>
-                  {config.agyCachedModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label} ({m.id})
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={handleFetchAgyModels}
-                  disabled={loadingModels || !desktop}
-                  title="从本机 Antigravity 实时拉取你的可用模型列表"
+          {config.agentVendor === 'custom' ? (
+            <Field label="自定义启动参数模板（使用 {prompt} 作为消息占位符，不写则通过 stdin 传入）">
+              <TextInput
+                value={activeAgentProfile.customArgs}
+                onChange={(e) => setAgentProfile('custom', { customArgs: e.target.value })}
+                placeholder="例如：run --message {prompt}"
+              />
+            </Field>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <Field label={`${activeAgentMeta.shortLabel} 模型`}>
+                <div className="flex gap-2">
+                  <Select
+                    value={activeAgentProfile.model}
+                    onChange={(e) => setAgentProfile(config.agentVendor, { model: e.target.value })}
+                    className="min-w-0 flex-1"
+                  >
+                    {agentModelOptions.map((m) => (
+                      <option key={m.id || '__default__'} value={m.id}>
+                        {m.id ? `${m.label} (${m.id})` : m.label}
+                      </option>
+                    ))}
+                    {activeAgentProfile.model && !agentModelOptions.some((m) => m.id === activeAgentProfile.model) ? (
+                      <option value={activeAgentProfile.model}>{activeAgentProfile.model}</option>
+                    ) : null}
+                  </Select>
+                  {activeAgentMeta.supportsModelSync ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="shrink-0 whitespace-nowrap"
+                      onClick={handleFetchAgyModels}
+                      disabled={loadingModels || !desktop}
+                      title="从本机 Antigravity 实时拉取你的可用模型列表"
+                    >
+                      <RefreshCw size={13} className={loadingModels ? 'animate-spin' : ''} />
+                      同步模型
+                    </Button>
+                  ) : null}
+                </div>
+              </Field>
+
+              <Field label="工具执行权限模式">
+                <Select
+                  value={activeAgentProfile.permissionMode}
+                  onChange={(e) =>
+                    setAgentProfile(config.agentVendor, { permissionMode: e.target.value as AgyPermissionMode })
+                  }
                 >
-                  <RefreshCw size={13} className={loadingModels ? 'animate-spin' : ''} />
-                  同步模型
-                </Button>
-              </div>
-            </Field>
+                  <option value="auto">auto（智能自动 · 推荐）</option>
+                  <option value="accept-edits">accept-edits（自动允许文件编辑）</option>
+                  <option value="plan">plan（仅规划与只读分析）</option>
+                  <option value="bypass">跳过权限提示（自动执行全部操作）</option>
+                </Select>
+              </Field>
+            </div>
+          )}
 
-            <Field label="工具执行权限模式">
-              <Select
-                value={config.agyPermissionMode}
-                onChange={(e) => setConfig({ agyPermissionMode: e.target.value as AgyPermissionMode })}
-              >
-                <option value="auto">auto（智能自动 · 推荐）</option>
-                <option value="accept-edits">accept-edits（自动允许文件编辑）</option>
-                <option value="plan">plan（仅规划与只读分析）</option>
-                <option value="bypass">跳过权限提示（--dangerously-skip-permissions）</option>
-              </Select>
-            </Field>
-          </div>
-
-          {agyStatus ? (
+          {currentAgentStatus ? (
             <p
               className={cn(
                 'text-[11.5px]',
-                agyStatus.ok ? 'text-mint-600 dark:text-mint-300' : 'text-danger-600 dark:text-danger-300',
+                currentAgentStatus.ok ? 'text-mint-600 dark:text-mint-300' : 'text-danger-600 dark:text-danger-300',
               )}
             >
-              {agyStatus.message}
+              {currentAgentStatus.message}
             </p>
           ) : (
-            <p className="text-[11.5px] text-navy-400 dark:text-ink-400">
-              提示：使用本机已登录的 Antigravity（<code>agy.exe</code>），无需填 API Key，自动支持你的全部 Skill、MCP 插件与多轮记忆。
-            </p>
+            <p className="text-[11.5px] text-navy-400 dark:text-ink-400">{activeAgentMeta.hint}</p>
           )}
         </div>
       ) : (
@@ -301,8 +368,15 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
                   value={activeProfile.apiKey}
                   onChange={(e) => setAPIProfile(activeVendor.id, { apiKey: e.target.value })}
                   placeholder={activeVendor.keyPlaceholder}
+                  className="min-w-0 flex-1"
                 />
-                <Button type="button" size="sm" onClick={() => setShowKey((v) => !v)} title={showKey ? '隐藏' : '显示'}>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() => setShowKey((v) => !v)}
+                  title={showKey ? '隐藏' : '显示'}
+                >
                   {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
                 </Button>
               </div>
@@ -362,7 +436,14 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
               <KeyRound size={12} />
               {activeVendor.keyHint}
             </p>
-            <Button type="button" size="sm" variant="primary" onClick={handleTestAPI} disabled={testingAPI}>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              className="shrink-0 whitespace-nowrap"
+              onClick={handleTestAPI}
+              disabled={testingAPI}
+            >
               {testingAPI ? <RefreshCw size={13} className="animate-spin" /> : <Zap size={13} />}
               测试 {activeVendor.shortLabel} 连接
             </Button>

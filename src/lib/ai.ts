@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { diffDays, todayISO, weekDays } from './date'
-import { isDesktopHost, type AgyModelOption, type AgyStreamEvent } from './desktopBridge'
+import { isDesktopHost, type AgyModelOption, type AgyStreamEvent, type DesktopAgentVendor } from './desktopBridge'
 import { uid } from './utils'
 import { useWorkspaceStore } from '../store/workspace'
 
@@ -10,7 +10,84 @@ import { useWorkspaceStore } from '../store/workspace'
  */
 export type AIProvider = 'agent' | 'api'
 export type AgyPermissionMode = 'auto' | 'accept-edits' | 'plan' | 'bypass'
+export type AgentVendorId = DesktopAgentVendor
 export type APIVendorId = 'gemini' | 'openai' | 'deepseek' | 'custom'
+
+export interface AgentVendorProfile {
+  cliPath: string
+  cwd: string
+  model: string
+  permissionMode: AgyPermissionMode
+  customArgs: string
+}
+
+export interface AgentVendorMeta {
+  id: AgentVendorId
+  label: string
+  shortLabel: string
+  pathPlaceholder: string
+  hint: string
+  supportsModelSync?: boolean
+  models: Array<{ id: string; label: string }>
+}
+
+export const AGENT_VENDORS: AgentVendorMeta[] = [
+  {
+    id: 'antigravity',
+    label: 'Antigravity (Google)',
+    shortLabel: 'Antigravity',
+    pathPlaceholder: '留空自动检测 agy.exe',
+    hint: '直连本机 Antigravity CLI（agy.exe），复用你的 Google AI Pro 额度、全部 Skill 与 MCP 插件。',
+    supportsModelSync: true,
+    models: [
+      { id: 'gemini-4-neon-medium', label: 'Gemini Neon (Medium)' },
+      { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
+      { id: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)' },
+      { id: 'gemini-4-hydrogen-medium', label: 'Gemini Hydrogen (Medium)' },
+      { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)' },
+      { id: 'claude-sonnet-5-5-medium', label: 'Claude Sonnet 5.5 (Medium)' },
+      { id: 'claude-opus-5-5-medium', label: 'Claude Opus 5.5 (Medium)' },
+    ],
+  },
+  {
+    id: 'claude',
+    label: 'Claude Code (Anthropic)',
+    shortLabel: 'Claude Code',
+    pathPlaceholder: '留空自动检测 claude / claude.cmd',
+    hint: '与 Obsidian Claudian 同款引擎：直连本机 Claude Code CLI，支持多轮会话、本地文件读写与 MCP。',
+    models: [
+      { id: '', label: '默认（跟随 Claude Code 设置）' },
+      { id: 'sonnet', label: 'Claude Sonnet（推荐）' },
+      { id: 'opus', label: 'Claude Opus（深度推理）' },
+      { id: 'haiku', label: 'Claude Haiku（极速轻量）' },
+    ],
+  },
+  {
+    id: 'codex',
+    label: 'Codex (OpenAI)',
+    shortLabel: 'Codex',
+    pathPlaceholder: '留空自动检测 codex / codex.cmd',
+    hint: '直连本机 OpenAI Codex CLI（codex exec --json），复用你的 ChatGPT Plus/Pro 或 OpenAI 登录态。',
+    models: [
+      { id: '', label: '默认（跟随 Codex 设置）' },
+      { id: 'o4-mini', label: 'o4-mini' },
+      { id: 'o3', label: 'o3' },
+      { id: 'gpt-4.1', label: 'gpt-4.1' },
+    ],
+  },
+  {
+    id: 'custom',
+    label: '自定义 Agent CLI',
+    shortLabel: '自定义 Agent',
+    pathPlaceholder: '例如：opencode / aider / 其他本地 CLI 路径',
+    hint: '支持任意本地 CLI Agent：可填写启动参数模板，使用 {prompt} 作为提示词占位符（不写则通过 stdin 传入）。',
+    models: [],
+  },
+]
+
+export function getAgentVendorMeta(id: AgentVendorId): AgentVendorMeta {
+  return AGENT_VENDORS.find((v) => v.id === id) ?? AGENT_VENDORS[0]
+}
 
 export interface APIVendorProfile {
   apiKey: string
@@ -96,11 +173,9 @@ export function getAPIVendorMeta(id: APIVendorId): APIVendorMeta {
 
 export interface AIConfig {
   provider: AIProvider
-  // Agent (Antigravity local CLI)
-  agyPath: string
-  agyCwd: string
-  agyModel: string
-  agyPermissionMode: AgyPermissionMode
+  // Agent (Multi-vendor local CLI: Antigravity / Claude Code / Codex / Custom)
+  agentVendor: AgentVendorId
+  agentProfiles: Record<AgentVendorId, AgentVendorProfile>
   agyCachedModels: AgyModelOption[]
   // AI对话 (Multi-vendor API)
   apiVendor: APIVendorId
@@ -116,6 +191,7 @@ export interface AIMessage {
   content: string
   createdAt: string
   provider?: AIProvider
+  agentVendor?: AgentVendorId
   vendor?: APIVendorId
   model?: string
   statusText?: string
@@ -128,6 +204,7 @@ export interface AISession {
   createdAt: string
   updatedAt: string
   provider: AIProvider
+  agentVendor?: AgentVendorId
   agyConversationId?: string
   messages: AIMessage[]
 }
@@ -173,13 +250,44 @@ function createDefaultAPIProfiles(): Record<APIVendorId, APIVendorProfile> {
   }
 }
 
+function createDefaultAgentProfiles(): Record<AgentVendorId, AgentVendorProfile> {
+  return {
+    antigravity: {
+      cliPath: '',
+      cwd: '',
+      model: 'gemini-4-neon-medium',
+      permissionMode: 'auto',
+      customArgs: '',
+    },
+    claude: {
+      cliPath: '',
+      cwd: '',
+      model: '',
+      permissionMode: 'auto',
+      customArgs: '',
+    },
+    codex: {
+      cliPath: '',
+      cwd: '',
+      model: '',
+      permissionMode: 'auto',
+      customArgs: '',
+    },
+    custom: {
+      cliPath: '',
+      cwd: '',
+      model: '',
+      permissionMode: 'auto',
+      customArgs: '{prompt}',
+    },
+  }
+}
+
 export function createDefaultAIConfig(): AIConfig {
   return {
     provider: isDesktopHost() ? 'agent' : 'api',
-    agyPath: '',
-    agyCwd: '',
-    agyModel: 'gemini-4-neon-medium',
-    agyPermissionMode: 'auto',
+    agentVendor: 'antigravity',
+    agentProfiles: createDefaultAgentProfiles(),
     agyCachedModels: DEFAULT_AGY_MODELS,
     apiVendor: 'deepseek',
     apiProfiles: createDefaultAPIProfiles(),
@@ -231,19 +339,50 @@ function loadAIConfig(): AIConfig {
           ? 'gemini'
           : defaults.apiVendor
 
+    const rawAgentProfiles = (parsed.agentProfiles as Partial<Record<AgentVendorId, Partial<AgentVendorProfile>>>) ?? {}
+    const defaultAgents = createDefaultAgentProfiles()
+    const legacyPerm =
+      parsed.agyPermissionMode === 'auto' ||
+      parsed.agyPermissionMode === 'accept-edits' ||
+      parsed.agyPermissionMode === 'plan' ||
+      parsed.agyPermissionMode === 'bypass'
+        ? parsed.agyPermissionMode
+        : defaultAgents.antigravity.permissionMode
+
+    const agentProfiles: Record<AgentVendorId, AgentVendorProfile> = {
+      antigravity: {
+        ...defaultAgents.antigravity,
+        ...(rawAgentProfiles.antigravity ?? {}),
+        cliPath:
+          rawAgentProfiles.antigravity?.cliPath ??
+          (typeof parsed.agyPath === 'string' ? parsed.agyPath : defaultAgents.antigravity.cliPath),
+        cwd:
+          rawAgentProfiles.antigravity?.cwd ??
+          (typeof parsed.agyCwd === 'string' ? parsed.agyCwd : defaultAgents.antigravity.cwd),
+        model:
+          rawAgentProfiles.antigravity?.model ??
+          (typeof parsed.agyModel === 'string' ? parsed.agyModel : defaultAgents.antigravity.model),
+        permissionMode: rawAgentProfiles.antigravity?.permissionMode ?? legacyPerm,
+      },
+      claude: { ...defaultAgents.claude, ...(rawAgentProfiles.claude ?? {}) },
+      codex: { ...defaultAgents.codex, ...(rawAgentProfiles.codex ?? {}) },
+      custom: { ...defaultAgents.custom, ...(rawAgentProfiles.custom ?? {}) },
+    }
+
+    const rawAgentVendor = parsed.agentVendor
+    const agentVendor: AgentVendorId =
+      rawAgentVendor === 'antigravity' ||
+      rawAgentVendor === 'claude' ||
+      rawAgentVendor === 'codex' ||
+      rawAgentVendor === 'custom'
+        ? rawAgentVendor
+        : defaults.agentVendor
+
     return {
       ...defaults,
       provider: normalizeProvider(parsed.provider, defaults.provider),
-      agyPath: typeof parsed.agyPath === 'string' ? parsed.agyPath : defaults.agyPath,
-      agyCwd: typeof parsed.agyCwd === 'string' ? parsed.agyCwd : defaults.agyCwd,
-      agyModel: typeof parsed.agyModel === 'string' ? parsed.agyModel : defaults.agyModel,
-      agyPermissionMode:
-        parsed.agyPermissionMode === 'auto' ||
-        parsed.agyPermissionMode === 'accept-edits' ||
-        parsed.agyPermissionMode === 'plan' ||
-        parsed.agyPermissionMode === 'bypass'
-          ? parsed.agyPermissionMode
-          : defaults.agyPermissionMode,
+      agentVendor,
+      agentProfiles,
       agyCachedModels:
         Array.isArray(parsed.agyCachedModels) && parsed.agyCachedModels.length > 0
           ? (parsed.agyCachedModels as AgyModelOption[])
@@ -295,6 +434,7 @@ interface AIStoreState {
   sessions: AISession[]
   activeSessionId: string | null
   setConfig: (patch: Partial<AIConfig>) => void
+  setAgentProfile: (vendor: AgentVendorId, patch: Partial<AgentVendorProfile>) => void
   setAPIProfile: (vendor: APIVendorId, patch: Partial<APIVendorProfile>) => void
   resetConfig: () => void
   createSession: (provider?: AIProvider) => AISession
@@ -315,6 +455,22 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
 
   setConfig: (patch) => {
     const next = { ...get().config, ...patch }
+    saveAIConfig(next)
+    set({ config: next })
+  },
+
+  setAgentProfile: (vendor, patch) => {
+    const cur = get().config
+    const next: AIConfig = {
+      ...cur,
+      agentProfiles: {
+        ...cur.agentProfiles,
+        [vendor]: {
+          ...cur.agentProfiles[vendor],
+          ...patch,
+        },
+      },
+    }
     saveAIConfig(next)
     set({ config: next })
   },
@@ -463,13 +619,21 @@ export function buildMindContextSnapshot(): string {
     .join('\n\n')
 }
 
+export function getActiveAgentProfile(config: AIConfig): AgentVendorProfile {
+  return config.agentProfiles[config.agentVendor] ?? config.agentProfiles.antigravity
+}
+
 export function getActiveAPIProfile(config: AIConfig): APIVendorProfile {
   return config.apiProfiles[config.apiVendor] ?? config.apiProfiles.deepseek
 }
 
 export function isAIConfigured(config: AIConfig): boolean {
   if (config.provider === 'agent') {
-    return isDesktopHost() && Boolean(window.mindDesktop?.ai)
+    if (!isDesktopHost() || !window.mindDesktop?.ai) return false
+    if (config.agentVendor === 'custom') {
+      return Boolean(getActiveAgentProfile(config).cliPath.trim())
+    }
+    return true
   }
   return Boolean(getActiveAPIProfile(config).apiKey.trim())
 }
@@ -718,8 +882,8 @@ export async function streamAPIChat(
   }
 }
 
-/** 通过本地 Antigravity CLI (agy.exe) 流式对话（Agent 模式，类似 Obsidian Claudian） */
-export async function streamAntigravityChat(
+/** 通过本地多厂商 CLI Agent 流式对话（Antigravity / Claude Code / Codex / 自定义） */
+export async function streamAgentChat(
   config: AIConfig,
   userText: string,
   existingConversationId: string | undefined,
@@ -731,7 +895,10 @@ export async function streamAntigravityChat(
     return null
   }
 
-  const requestId = uid('agyreq')
+  const vendor = config.agentVendor
+  const vendorMeta = getAgentVendorMeta(vendor)
+  const profile = getActiveAgentProfile(config)
+  const requestId = uid('agentreq')
   let receivedDelta = false
   let finished = false
 
@@ -749,16 +916,16 @@ export async function streamAntigravityChat(
     }
   }
 
-  callbacks.onStatus?.('正在连接本地 Agent（Antigravity）…')
+  callbacks.onStatus?.(`正在连接本地 ${vendorMeta.shortLabel}…`)
 
   const cleanupRef = { fn: () => {} }
-  const unsubscribe = bridge.onAgyEvent((ev: AgyStreamEvent) => {
+  const unsubscribe = bridge.onAgentEvent((ev: AgyStreamEvent) => {
     if (ev.requestId !== requestId || finished) return
     if (ev.conversationId) {
       callbacks.onConversationId?.(ev.conversationId)
     }
     if (ev.type === 'init') {
-      callbacks.onStatus?.('Agent 已连接，正在思考…')
+      callbacks.onStatus?.(`${vendorMeta.shortLabel} 已连接，正在思考…`)
       return
     }
     if (ev.type === 'status' && ev.text) {
@@ -792,20 +959,22 @@ export async function streamAntigravityChat(
   })
   cleanupRef.fn = unsubscribe
 
-  const startRes = await bridge.startAgy({
+  const startRes = await bridge.startAgent({
     requestId,
-    agyPath: config.agyPath,
+    vendor,
+    cliPath: profile.cliPath,
     prompt: finalPrompt,
-    model: config.agyModel,
-    cwd: config.agyCwd,
+    model: profile.model,
+    cwd: profile.cwd,
     conversationId: existingConversationId,
-    permissionMode: config.agyPermissionMode,
+    permissionMode: profile.permissionMode,
+    customArgs: profile.customArgs,
   })
 
   if (!startRes.ok) {
     finished = true
     unsubscribe()
-    callbacks.onError(startRes.error || '无法启动本地 Agent（Antigravity）')
+    callbacks.onError(startRes.error || `无法启动本地 ${vendorMeta.shortLabel}`)
     return null
   }
 
@@ -815,7 +984,7 @@ export async function streamAntigravityChat(
       if (!finished) {
         finished = true
         unsubscribe()
-        void bridge.abortAgy(requestId)
+        void bridge.abortAgent(requestId)
         callbacks.onDone?.()
       }
     },
