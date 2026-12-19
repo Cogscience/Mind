@@ -49,6 +49,7 @@ let tray = null
 let allowExit = false
 let currentTheme = 'dark'
 const activeAgyProcesses = new Map()
+const activeGeminiCliProcesses = new Map()
 
 function resolveAgyExecutable(customPath) {
   const trimmed = typeof customPath === 'string' ? customPath.trim() : ''
@@ -65,6 +66,72 @@ function resolveAgyExecutable(customPath) {
     if (candidate && fs.existsSync(candidate)) return candidate
   }
   return 'agy'
+}
+
+function resolveGeminiCliExecutable(customPath) {
+  const trimmed = typeof customPath === 'string' ? customPath.trim() : ''
+  if (trimmed) {
+    if (fs.existsSync(trimmed)) return trimmed
+    return trimmed
+  }
+  const candidates = [
+    path.join(process.env.APPDATA || '', 'npm', 'gemini.cmd'),
+    path.join(process.env.USERPROFILE || '', 'AppData', 'Roaming', 'npm', 'gemini.cmd'),
+  ]
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) return candidate
+  }
+  return process.platform === 'win32' ? 'gemini.cmd' : 'gemini'
+}
+
+function getWindowsProxyEnv() {
+  if (process.platform !== 'win32') return {}
+  try {
+    const { execFileSync } = require('node:child_process')
+    const out = execFileSync(
+      'reg',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+      { windowsHide: true, encoding: 'utf8', timeout: 3000 },
+    )
+    const enabled = /ProxyEnable\s+REG_DWORD\s+0x1/i.test(out)
+    const match = out.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i)
+    if (enabled && match && match[1]) {
+      const server = match[1].trim()
+      const proxyUrl = /^https?:\/\//i.test(server) ? server : `http://${server}`
+      return {
+        HTTP_PROXY: proxyUrl,
+        HTTPS_PROXY: proxyUrl,
+        http_proxy: proxyUrl,
+        https_proxy: proxyUrl,
+        NODE_USE_ENV_PROXY: '1',
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return {}
+}
+
+function checkGeminiCliAuth() {
+  const home = process.env.USERPROFILE || process.env.HOME || ''
+  if (!home) return { loggedIn: false, account: '' }
+  const geminiDir = path.join(home, '.gemini')
+  const oauthPath = path.join(geminiDir, 'oauth_creds.json')
+  const accountsPath = path.join(geminiDir, 'google_accounts.json')
+  let loggedIn = fs.existsSync(oauthPath)
+  let account = ''
+  if (fs.existsSync(accountsPath)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(accountsPath, 'utf8'))
+      if (data && typeof data.active === 'string' && data.active.trim()) {
+        account = data.active.trim()
+        loggedIn = true
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return { loggedIn, account }
 }
 
 function killProcessTree(child) {
@@ -254,6 +321,10 @@ app.on('before-quit', () => {
     killProcessTree(child)
   }
   activeAgyProcesses.clear()
+  for (const child of activeGeminiCliProcesses.values()) {
+    killProcessTree(child)
+  }
+  activeGeminiCliProcesses.clear()
 })
 
 app.whenReady().then(() => {
@@ -489,6 +560,247 @@ app.whenReady().then(() => {
     if (child) {
       killProcessTree(child)
       activeAgyProcesses.delete(String(requestId || ''))
+      return { ok: true }
+    }
+    return { ok: false }
+  })
+
+  // ---------------- Google 官方 Gemini CLI (Google 账号 OAuth 登录，免 API Key) ----------------
+  ipcMain.handle('mind:ai:detect-gemini-cli', async (_event, customPath) => {
+    const exe = resolveGeminiCliExecutable(customPath)
+    const auth = checkGeminiCliAuth()
+    const runOpts = {
+      windowsHide: true,
+      timeout: 12000,
+      shell: process.platform === 'win32',
+    }
+    return await new Promise((resolve) => {
+      execFile(exe, ['--version'], runOpts, (err, stdout) => {
+        if (err) {
+          resolve({
+            ok: false,
+            path: exe,
+            version: '',
+            loggedIn: auth.loggedIn,
+            account: auth.account,
+            message: `未检测到 Gemini CLI（${exe}）：${err.message}`,
+          })
+          return
+        }
+        const version = String(stdout || '').trim()
+        const authText = auth.loggedIn
+          ? auth.account
+            ? `（已登录：${auth.account}）`
+            : '（已登录 Google 账号）'
+          : '（尚未登录 Google 账号，请点击右侧「Google 账号登录」）'
+        resolve({
+          ok: true,
+          path: exe,
+          version,
+          loggedIn: auth.loggedIn,
+          account: auth.account,
+          message: `已检测到 Gemini CLI v${version}${authText}`,
+        })
+      })
+    })
+  })
+
+  ipcMain.handle('mind:ai:list-gemini-cli-models', async (_event, customPath) => {
+    const exe = resolveGeminiCliExecutable(customPath)
+    return await new Promise((resolve) => {
+      execFile(
+        exe,
+        ['--list-models'],
+        {
+          windowsHide: true,
+          timeout: 20000,
+          shell: process.platform === 'win32',
+          env: { ...process.env, ...getWindowsProxyEnv() },
+        },
+        (err, stdout, stderr) => {
+          if (err) {
+            resolve({
+              ok: false,
+              models: [],
+              error: stderr?.trim() || err.message || '获取 Gemini CLI 模型列表失败',
+            })
+            return
+          }
+          const models = []
+          for (const rawLine of String(stdout || '').split(/\r?\n/)) {
+            const line = rawLine.trim()
+            const m = line.match(/^([a-z0-9._-]+)\s+\(([^)]+)\)$/i)
+            if (m) {
+              models.push({ id: m[1].trim(), label: m[2].trim() === m[1].trim() ? m[1].trim() : `${m[2].trim()} (${m[1].trim()})` })
+            }
+          }
+          resolve({ ok: true, models })
+        },
+      )
+    })
+  })
+
+  ipcMain.handle('mind:ai:login-gemini-cli', async (_event, customPath) => {
+    const exe = resolveGeminiCliExecutable(customPath)
+    const proxyEnv = getWindowsProxyEnv()
+    try {
+      if (process.platform === 'win32') {
+        const proxySetters = proxyEnv.HTTP_PROXY
+          ? `$env:HTTP_PROXY='${proxyEnv.HTTP_PROXY}'; $env:HTTPS_PROXY='${proxyEnv.HTTPS_PROXY}'; $env:NODE_USE_ENV_PROXY='1'; `
+          : ''
+        const psCmd = `${proxySetters}Write-Host '请在下方选择 Login with Google 完成账号登录，登录成功后可输入 /quit 或直接关闭此窗口。' -ForegroundColor Cyan; & '${exe.replace(/'/g, "''")}'`
+        const child = spawn('cmd.exe', ['/c', 'start', 'Mind - Gemini CLI Google 账号登录', 'powershell.exe', '-NoExit', '-Command', psCmd], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: false,
+        })
+        child.unref()
+        return { ok: true, message: '已打开 Gemini CLI 登录终端，请在弹出的窗口中选择 Login with Google 完成授权。' }
+      }
+      return { ok: false, message: '请在终端中运行 gemini 完成登录' }
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle('mind:ai:start-gemini-cli', async (event, payload) => {
+    const requestId = String(payload?.requestId || '')
+    const prompt = String(payload?.prompt || '')
+    if (!requestId || !prompt.trim()) {
+      return { ok: false, error: '请求参数不完整' }
+    }
+
+    const exe = resolveGeminiCliExecutable(payload?.geminiCliPath)
+    const args = ['--output-format', 'stream-json', '--skip-trust']
+    if (payload?.model && typeof payload.model === 'string' && payload.model.trim() && payload.model.trim() !== 'auto') {
+      args.push('--model', payload.model.trim())
+    }
+    if (payload?.sessionId && typeof payload.sessionId === 'string' && payload.sessionId.trim()) {
+      args.push('--resume', payload.sessionId.trim())
+    }
+    const mode = payload?.approvalMode || 'default'
+    if (mode === 'default' || mode === 'auto_edit' || mode === 'yolo' || mode === 'plan') {
+      args.push('--approval-mode', mode)
+    }
+    // 传入空 -p 并从 stdin 写入正文，避免 Windows cmd.exe 换行与长度转义问题
+    args.push('-p', '""')
+
+    const requestedCwd = typeof payload?.cwd === 'string' ? payload.cwd.trim() : ''
+    const cwd = requestedCwd && fs.existsSync(requestedCwd) ? requestedCwd : process.cwd()
+
+    const sendEvent = (data) => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('mind:ai:gemini-cli-event', { requestId, ...data })
+      }
+    }
+
+    try {
+      const child = spawn(exe, args, {
+        cwd,
+        env: { ...process.env, ...getWindowsProxyEnv() },
+        windowsHide: true,
+        shell: process.platform === 'win32',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+      activeGeminiCliProcesses.set(requestId, child)
+
+      child.stdin.write(prompt, 'utf8')
+      child.stdin.end()
+
+      let stdoutBuf = ''
+      let stderrBuf = ''
+      let latestSessionId = payload?.sessionId || ''
+
+      const processLine = (line) => {
+        const trimmed = line.trim()
+        if (!trimmed || !trimmed.startsWith('{')) return
+        try {
+          const obj = JSON.parse(trimmed)
+          if (obj.session_id) latestSessionId = obj.session_id
+
+          if (obj.type === 'init') {
+            sendEvent({ type: 'init', conversationId: latestSessionId, model: obj.model })
+            return
+          }
+          if (obj.type === 'message' && obj.role === 'assistant' && typeof obj.content === 'string' && obj.content.length > 0) {
+            sendEvent({ type: 'delta', text: obj.content, conversationId: latestSessionId })
+            return
+          }
+          if (obj.type === 'tool_use') {
+            const toolName = obj.tool_name || obj.name || '工具'
+            sendEvent({ type: 'status', text: `正在调用工具：${toolName}`, conversationId: latestSessionId })
+            return
+          }
+          if (obj.type === 'tool_result') {
+            sendEvent({ type: 'status', text: '正在整理结果…', conversationId: latestSessionId })
+            return
+          }
+          if (obj.type === 'error') {
+            sendEvent({ type: 'error', error: obj.message || obj.error || 'Gemini CLI 返回错误' })
+            return
+          }
+          if (obj.type === 'result') {
+            if (obj.status === 'error' || obj.error) {
+              const errMsg = typeof obj.error === 'string' ? obj.error : obj.error?.message || 'Gemini CLI 执行失败'
+              sendEvent({ type: 'error', error: errMsg })
+            } else {
+              sendEvent({ type: 'result', conversationId: latestSessionId, status: obj.status || 'success' })
+            }
+          }
+        } catch {
+          // ignore non-JSON log lines
+        }
+      }
+
+      child.stdout.on('data', (chunk) => {
+        stdoutBuf += chunk.toString('utf8')
+        let idx
+        while ((idx = stdoutBuf.indexOf('\n')) !== -1) {
+          const line = stdoutBuf.slice(0, idx)
+          stdoutBuf = stdoutBuf.slice(idx + 1)
+          processLine(line)
+        }
+      })
+
+      child.stderr.on('data', (chunk) => {
+        stderrBuf += chunk.toString('utf8')
+      })
+
+      child.on('error', (err) => {
+        activeGeminiCliProcesses.delete(requestId)
+        sendEvent({ type: 'error', error: `启动 Gemini CLI 失败：${err.message}` })
+        sendEvent({ type: 'done', exitCode: -1, conversationId: latestSessionId })
+      })
+
+      child.on('close', (code) => {
+        if (stdoutBuf.trim()) {
+          processLine(stdoutBuf)
+        }
+        activeGeminiCliProcesses.delete(requestId)
+        if (code !== 0 && stderrBuf.trim()) {
+          const cleanErr = stderrBuf.trim()
+          const needsLogin = /login|auth|credential|api.?key|oauth/i.test(cleanErr)
+          sendEvent({
+            type: 'error',
+            error: needsLogin
+              ? `尚未完成 Google 账号登录，请先前往「数据设置 → 内置 AI 助手 → Gemini CLI」点击「Google 账号登录」。\n\n原始信息：${cleanErr.slice(0, 260)}`
+              : cleanErr.slice(0, 400),
+          })
+        }
+        sendEvent({ type: 'done', exitCode: code ?? 0, conversationId: latestSessionId })
+      })
+
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle('mind:ai:abort-gemini-cli', async (_event, requestId) => {
+    const child = activeGeminiCliProcesses.get(String(requestId || ''))
+    if (child) {
+      killProcessTree(child)
+      activeGeminiCliProcesses.delete(String(requestId || ''))
       return { ok: true }
     }
     return { ok: false }

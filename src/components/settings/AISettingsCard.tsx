@@ -5,6 +5,7 @@ import {
   EyeOff,
   FolderOpen,
   KeyRound,
+  LogIn,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -19,6 +20,7 @@ import {
   useAIStore,
   type AIProvider,
   type AgyPermissionMode,
+  type GeminiCliApprovalMode,
 } from '../../lib/ai'
 import { isDesktopHost } from '../../lib/desktopBridge'
 import { cn } from '../../lib/utils'
@@ -36,6 +38,7 @@ export function AISettingsCard() {
   const [loadingModels, setLoadingModels] = useState(false)
   const [testingGemini, setTestingGemini] = useState(false)
   const [agyStatus, setAgyStatus] = useState<{ ok: boolean; message: string } | null>(null)
+  const [geminiCliStatus, setGeminiCliStatus] = useState<{ ok: boolean; loggedIn: boolean; message: string } | null>(null)
 
   const desktop = isDesktopHost()
   const configured = isAIConfigured(config)
@@ -75,11 +78,55 @@ export function AISettingsCard() {
     toast(`已同步 ${res.models.length} 个 Antigravity 可用模型`, 'success')
   }
 
-  const handlePickCwd = async () => {
+  const handleDetectGeminiCli = async () => {
+    if (!window.mindDesktop?.ai) {
+      toast('仅桌面端 Mind.exe 支持检测本地 Gemini CLI', 'warning')
+      return
+    }
+    setDetecting(true)
+    const res = await window.mindDesktop.ai.detectGeminiCli(config.geminiCliPath)
+    setDetecting(false)
+    setGeminiCliStatus({ ok: res.ok, loggedIn: res.loggedIn, message: res.message })
+    if (res.ok && !config.geminiCliPath.trim() && res.path) {
+      setConfig({ geminiCliPath: res.path })
+    }
+    toast(res.message, res.ok ? (res.loggedIn ? 'success' : 'warning') : 'danger')
+  }
+
+  const handleLoginGeminiCli = async () => {
+    if (!window.mindDesktop?.ai) {
+      toast('仅桌面端 Mind.exe 支持打开本地登录终端', 'warning')
+      return
+    }
+    const res = await window.mindDesktop.ai.loginGeminiCli(config.geminiCliPath)
+    toast(res.message, res.ok ? 'success' : 'danger')
+  }
+
+  const handleFetchGeminiCliModels = async () => {
+    if (!window.mindDesktop?.ai) {
+      toast('仅桌面端 Mind.exe 支持拉取 Gemini CLI 模型列表', 'warning')
+      return
+    }
+    setLoadingModels(true)
+    const res = await window.mindDesktop.ai.listGeminiCliModels(config.geminiCliPath)
+    setLoadingModels(false)
+    if (!res.ok || res.models.length === 0) {
+      toast(res.error || '未能获取到 Gemini CLI 模型列表', 'danger')
+      return
+    }
+    const patch: Partial<typeof config> = { geminiCliCachedModels: res.models }
+    if (!res.models.some((m) => m.id === config.geminiCliModel)) {
+      patch.geminiCliModel = res.models[0].id
+    }
+    setConfig(patch)
+    toast(`已同步 ${res.models.length} 个 Gemini CLI 可用模型`, 'success')
+  }
+
+  const handlePickCwd = async (target: 'agyCwd' | 'geminiCliCwd') => {
     if (!window.mindDesktop?.ai) return
-    const selected = await window.mindDesktop.ai.pickDirectory(config.agyCwd)
+    const selected = await window.mindDesktop.ai.pickDirectory(config[target])
     if (selected) {
-      setConfig({ agyCwd: selected })
+      setConfig({ [target]: selected })
       toast(`工作目录已设为：${selected}`, 'success')
     }
   }
@@ -94,23 +141,37 @@ export function AISettingsCard() {
   const providers: Array<{ id: AIProvider; title: string; desc: string; icon: typeof Terminal }> = [
     {
       id: 'antigravity',
-      title: 'Antigravity（本地 CLI · 类似 Claudian）',
-      desc: '直连本机已登录的 agy，自动继承全部 Skill、MCP 插件与账号额度',
+      title: 'Antigravity（本地 CLI）',
+      desc: '直连本机 agy，复用全部 Skill、MCP 插件与账号额度',
       icon: Terminal,
     },
     {
-      id: 'gemini',
-      title: 'Gemini（API Key · 电脑/手机通用）',
-      desc: '直连 Google Gemini API，电脑端与手机网页版均可随时使用',
+      id: 'gemini-cli',
+      title: 'Gemini CLI（Google 账号）',
+      desc: 'Google 官方 CLI，直接用 Google 账号登录，免 API Key',
       icon: Sparkles,
     },
+    {
+      id: 'gemini',
+      title: 'Gemini API（手机通用）',
+      desc: '填写 API Key 直连，电脑端与手机网页版均可使用',
+      icon: KeyRound,
+    },
   ]
+
+  const badgeText = !configured
+    ? '待配置'
+    : config.provider === 'antigravity'
+      ? 'Antigravity 本地引擎'
+      : config.provider === 'gemini-cli'
+        ? 'Gemini CLI 账号引擎'
+        : 'Gemini API 已配置'
 
   return (
     <Card className="xl:col-span-12">
       <CardHeader
-        title="内置 AI 助手（Antigravity / Gemini）"
-        subtitle="类似 Obsidian 的 Claudian：在 Mind 中直连本地 Antigravity CLI 或 Gemini API，并在「AI」页面进行流式对话。"
+        title="内置 AI 助手（Antigravity / Gemini CLI / Gemini API）"
+        subtitle="类似 Obsidian 的 Claudian：在 Mind 中直连本地 Antigravity 或 Google 官方 Gemini CLI（Google 账号登录免 API），也可配置 Gemini API 给手机端使用。"
         action={
           <Badge
             className={
@@ -120,17 +181,13 @@ export function AISettingsCard() {
             }
           >
             <Bot size={11} />
-            {configured
-              ? config.provider === 'antigravity'
-                ? 'Antigravity 本地引擎'
-                : 'Gemini API 已配置'
-              : '待配置'}
+            {badgeText}
           </Badge>
         }
       />
 
-      {/* 引擎切换 */}
-      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+      {/* 三引擎切换 */}
+      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
         {providers.map(({ id, title, desc, icon: Icon }) => {
           const active = config.provider === id
           return (
@@ -169,7 +226,7 @@ export function AISettingsCard() {
         <div className="mt-4 space-y-3 rounded-xl border border-navy-100 bg-navy-50/40 p-3.5 dark:border-ink-800 dark:bg-ink-900/40">
           {!desktop ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-200">
-              当前处于浏览器/手机端，无法直接调用本机 <code>agy.exe</code>。如需在手机端使用 AI，请切换到上方的「Gemini（API Key）」模式。
+              当前处于浏览器/手机端，无法调用本机 <code>agy.exe</code>。如需在手机端使用，请切换到「Gemini API」模式。
             </div>
           ) : null}
 
@@ -195,7 +252,7 @@ export function AISettingsCard() {
                   onChange={(e) => setConfig({ agyCwd: e.target.value })}
                   placeholder="留空默认当前目录，可选择你的科研/笔记目录"
                 />
-                <Button type="button" size="sm" onClick={handlePickCwd} disabled={!desktop}>
+                <Button type="button" size="sm" onClick={() => void handlePickCwd('agyCwd')} disabled={!desktop}>
                   <FolderOpen size={13} />
                   选择
                 </Button>
@@ -206,10 +263,7 @@ export function AISettingsCard() {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <Field label="Antigravity 模型">
               <div className="flex gap-2">
-                <Select
-                  value={config.agyModel}
-                  onChange={(e) => setConfig({ agyModel: e.target.value })}
-                >
+                <Select value={config.agyModel} onChange={(e) => setConfig({ agyModel: e.target.value })}>
                   {config.agyCachedModels.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label} ({m.id})
@@ -253,7 +307,115 @@ export function AISettingsCard() {
             </p>
           ) : (
             <p className="text-[11.5px] text-navy-400 dark:text-ink-400">
-              提示：使用你本机已登录的 Antigravity CLI（<code>agy.exe</code>），无需额外填 API Key，自动支持你已安装的 Skill、MCP 与多轮会话记忆。
+              提示：使用本机已登录的 Antigravity CLI（<code>agy.exe</code>），无需填 API Key，自动支持全部 Skill、MCP 与多轮记忆。
+            </p>
+          )}
+        </div>
+      ) : config.provider === 'gemini-cli' ? (
+        /* Google 官方 Gemini CLI 配置（免 API，Google 账号 OAuth 登录） */
+        <div className="mt-4 space-y-3 rounded-xl border border-navy-100 bg-navy-50/40 p-3.5 dark:border-ink-800 dark:bg-ink-900/40">
+          {!desktop ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-800/60 dark:bg-amber-900/20 dark:text-amber-200">
+              当前处于浏览器/手机端，无法调用本机 <code>gemini</code> CLI。如需在手机端使用，请切换到「Gemini API」模式。
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent-300/50 bg-accent-50/50 px-3.5 py-2.5 dark:border-accent-500/30 dark:bg-accent-900/20">
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-bold text-navy-900 dark:text-ink-50">
+                Google 账号 OAuth 登录（免 API Key）
+              </p>
+              <p className="text-[11.5px] text-navy-500 dark:text-ink-300">
+                首次使用点击右侧按钮打开官方登录窗口，选择 <strong>Login with Google</strong> 授权一次即可长期使用。
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button type="button" size="sm" onClick={handleDetectGeminiCli} disabled={detecting || !desktop}>
+                {detecting ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                检测状态
+              </Button>
+              <Button type="button" size="sm" variant="primary" onClick={handleLoginGeminiCli} disabled={!desktop}>
+                <LogIn size={13} />
+                Google 账号登录
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <Field label="Gemini CLI 路径（留空自动检测）">
+              <TextInput
+                value={config.geminiCliPath}
+                onChange={(e) => setConfig({ geminiCliPath: e.target.value })}
+                placeholder="自动检测 C:\Users\...\AppData\Roaming\npm\gemini.cmd"
+              />
+            </Field>
+
+            <Field label="默认工作目录">
+              <div className="flex gap-2">
+                <TextInput
+                  value={config.geminiCliCwd}
+                  onChange={(e) => setConfig({ geminiCliCwd: e.target.value })}
+                  placeholder="留空默认当前目录，可选择你的科研/笔记目录"
+                />
+                <Button type="button" size="sm" onClick={() => void handlePickCwd('geminiCliCwd')} disabled={!desktop}>
+                  <FolderOpen size={13} />
+                  选择
+                </Button>
+              </div>
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <Field label="Gemini CLI 模型">
+              <div className="flex gap-2">
+                <Select value={config.geminiCliModel} onChange={(e) => setConfig({ geminiCliModel: e.target.value })}>
+                  {config.geminiCliCachedModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleFetchGeminiCliModels}
+                  disabled={loadingModels || !desktop}
+                >
+                  <RefreshCw size={13} className={loadingModels ? 'animate-spin' : ''} />
+                  同步模型
+                </Button>
+              </div>
+            </Field>
+
+            <Field label="工具审批模式">
+              <Select
+                value={config.geminiCliApprovalMode}
+                onChange={(e) => setConfig({ geminiCliApprovalMode: e.target.value as GeminiCliApprovalMode })}
+              >
+                <option value="default">default（标准安全模式 · 推荐）</option>
+                <option value="auto_edit">auto_edit（自动允许文件编辑）</option>
+                <option value="plan">plan（只读分析与规划）</option>
+                <option value="yolo">yolo（自动执行全部操作）</option>
+              </Select>
+            </Field>
+          </div>
+
+          {geminiCliStatus ? (
+            <p
+              className={cn(
+                'text-[11.5px]',
+                geminiCliStatus.ok && geminiCliStatus.loggedIn
+                  ? 'text-mint-600 dark:text-mint-300'
+                  : geminiCliStatus.ok
+                    ? 'text-amber-600 dark:text-amber-300'
+                    : 'text-danger-600 dark:text-danger-300',
+              )}
+            >
+              {geminiCliStatus.message}
+            </p>
+          ) : (
+            <p className="text-[11.5px] text-navy-400 dark:text-ink-400">
+              提示：已自动适配本机系统代理，支持多轮会话续聊（<code>--resume</code>）以及 Gemini CLI 原生 Skills / MCP 扩展。
             </p>
           )}
         </div>
@@ -315,7 +477,7 @@ export function AISettingsCard() {
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <p className="flex items-center gap-1.5 text-[11.5px] text-navy-400 dark:text-ink-400">
               <KeyRound size={12} />
-              可在 Google AI Studio（aistudio.google.com）免费获取 API Key。
+              可在 Google AI Studio（aistudio.google.com）免费获取 API Key，供手机端网页版使用。
             </p>
             <Button type="button" size="sm" variant="primary" onClick={handleTestGemini} disabled={testingGemini}>
               {testingGemini ? <RefreshCw size={13} className="animate-spin" /> : <Zap size={13} />}
