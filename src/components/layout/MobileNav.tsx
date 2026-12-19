@@ -8,6 +8,7 @@ import {
   NotebookPen,
   RefreshCw,
   Settings2,
+  Sparkles,
   Sun,
   Undo2,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ import { toast } from '../../store/ui'
 
 const MOBILE_NAV = [
   { to: '/', label: '首页', icon: LayoutDashboard },
+  { to: '/ai', label: 'AI', icon: Sparkles },
   { to: '/study-plan', label: '计划', icon: CalendarRange },
   { to: '/tasks', label: '项目', icon: ListChecks },
   { to: '/notes', label: '笔记', icon: NotebookPen },
@@ -91,7 +93,7 @@ export function MobileBottomNav() {
       className="fixed bottom-0 left-0 right-0 z-30 border-t border-navy-100 bg-white/95 px-1.5 pt-1.5 backdrop-blur-md dark:border-ink-800 dark:bg-ink-950/95 lg:hidden"
       style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
     >
-      <div className="grid grid-cols-6 gap-0.5">
+      <div className="grid grid-cols-7 gap-0.5">
         {MOBILE_NAV.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}

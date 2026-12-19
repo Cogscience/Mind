@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import { STORAGE_KEY } from './data/adapter'
 import { isDesktopHost, syncDesktopTheme } from './lib/desktopBridge'
+import { AIPage } from './pages/AIPage'
 import { Dashboard } from './pages/Dashboard'
 import { NotesPage } from './pages/NotesPage'
 import { ResourcesPage } from './pages/ResourcesPage'
@@ -64,6 +65,7 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<Dashboard />} />
+        <Route path="ai" element={<AIPage />} />
         <Route path="study-plan" element={<StudyPlanPage />} />
         {/* 兼容旧地址：即使旧收藏仍能打开对应视图 */}
         <Route path="calendar" element={<StudyPlanPage initialView="week" />} />

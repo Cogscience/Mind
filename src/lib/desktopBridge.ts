@@ -3,11 +3,49 @@
  * 在普通浏览器 / 手机 PWA 中自动安全降级（使用浏览器 Notification API）。
  */
 
+export interface AgyModelOption {
+  id: string
+  label: string
+}
+
+export interface AgyStreamEvent {
+  requestId: string
+  type: 'init' | 'delta' | 'status' | 'result' | 'error' | 'done'
+  conversationId?: string
+  model?: string
+  text?: string
+  response?: string
+  status?: string
+  error?: string
+  exitCode?: number
+  durationSeconds?: number
+}
+
+export interface AgyStartPayload {
+  requestId: string
+  agyPath?: string
+  prompt: string
+  model?: string
+  cwd?: string
+  conversationId?: string
+  permissionMode?: 'auto' | 'accept-edits' | 'plan' | 'bypass'
+}
+
+export interface MindDesktopAIBridge {
+  detectAgy: (customPath?: string) => Promise<{ ok: boolean; path: string; message: string }>
+  listAgyModels: (customPath?: string) => Promise<{ ok: boolean; models: AgyModelOption[]; error?: string }>
+  pickDirectory: (defaultPath?: string) => Promise<string | null>
+  startAgy: (payload: AgyStartPayload) => Promise<{ ok: boolean; error?: string }>
+  abortAgy: (requestId: string) => Promise<{ ok: boolean }>
+  onAgyEvent: (handler: (event: AgyStreamEvent) => void) => () => void
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
   syncTheme: (theme: 'light' | 'dark') => void
   openMain: () => void
+  ai?: MindDesktopAIBridge
 }
 
 declare global {

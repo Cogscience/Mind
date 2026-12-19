@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Settings2,
+  Sparkles,
   Sun,
   Undo2,
 } from 'lucide-react'
@@ -22,6 +23,7 @@ import { cn } from '../../lib/utils'
 
 const NAV = [
   { to: '/', label: '首页', icon: LayoutDashboard },
+  { to: '/ai', label: 'AI', icon: Sparkles },
   { to: '/study-plan', label: '学习计划', icon: CalendarRange },
   { to: '/tasks', label: '项目管理', icon: ListChecks },
   { to: '/notes', label: '笔记本', icon: NotebookPen },

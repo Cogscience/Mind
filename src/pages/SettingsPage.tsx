@@ -6,6 +6,7 @@ import { ACCENT_THEMES, cn, formatBytes, safeParseJSON } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
 import { toast } from '../store/ui'
 import { PageHeader } from '../components/layout/PageHeader'
+import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { CloudSyncCard } from '../components/settings/CloudSyncCard'
 import { ConfirmDialog } from '../components/ui/Modal'
 import { Badge, Button, Card, CardHeader, StatCard } from '../components/ui'
@@ -197,6 +198,8 @@ export function SettingsPage() {
             <p className="mt-2 text-[11px] text-navy-400">切换后立即生效；深色模式下会自动用更亮的同色系。</p>
           </div>
         </Card>
+
+        <AISettingsCard />
 
         <CloudSyncCard />
 
