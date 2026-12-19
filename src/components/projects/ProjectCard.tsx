@@ -279,7 +279,7 @@ export function ProjectCard({
           </h3>
 
           <p className="mt-1 font-mono text-[12px] font-semibold text-navy-500 dark:text-ink-300">
-            {stats.done}/{stats.total} ({stats.rate}%)
+            {stats.done}/{stats.total}
           </p>
         </div>
 
