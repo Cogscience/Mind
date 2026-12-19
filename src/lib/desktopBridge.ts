@@ -35,9 +35,18 @@ export interface AgentStartPayload {
   customArgs?: string
 }
 
+export interface AgyUsageItem {
+  group: string
+  metric: string
+  percentStr: string
+  percent: number | null
+  resetAt: string
+}
+
 export interface MindDesktopAIBridge {
   detectAgent: (vendor: DesktopAgentVendor, customPath?: string) => Promise<{ ok: boolean; path: string; message: string }>
   listAgyModels: (customPath?: string) => Promise<{ ok: boolean; models: AgyModelOption[]; error?: string }>
+  getAgyUsage: (customPath?: string) => Promise<{ ok: boolean; items: AgyUsageItem[]; error?: string }>
   pickDirectory: (defaultPath?: string) => Promise<string | null>
   startAgent: (payload: AgentStartPayload) => Promise<{ ok: boolean; error?: string }>
   abortAgent: (requestId: string) => Promise<{ ok: boolean }>

@@ -432,13 +432,13 @@ function saveAISessions(sessions: AISession[]) {
 interface AIStoreState {
   config: AIConfig
   sessions: AISession[]
-  activeSessionId: string | null
+  activeSessionIds: Record<AIProvider, string | null>
   setConfig: (patch: Partial<AIConfig>) => void
   setAgentProfile: (vendor: AgentVendorId, patch: Partial<AgentVendorProfile>) => void
   setAPIProfile: (vendor: APIVendorId, patch: Partial<APIVendorProfile>) => void
   resetConfig: () => void
   createSession: (provider?: AIProvider) => AISession
-  selectSession: (id: string) => void
+  selectSession: (provider: AIProvider, id: string) => void
   deleteSession: (id: string) => void
   updateSession: (id: string, updater: (session: AISession) => AISession) => void
   appendMessage: (sessionId: string, msg: AIMessage) => void
@@ -451,7 +451,10 @@ const initialSessions = loadAISessions()
 export const useAIStore = create<AIStoreState>((set, get) => ({
   config: initialConfig,
   sessions: initialSessions,
-  activeSessionId: initialSessions[0]?.id ?? null,
+  activeSessionIds: {
+    agent: initialSessions.find((s) => s.provider === 'agent')?.id ?? null,
+    api: initialSessions.find((s) => s.provider === 'api')?.id ?? null,
+  },
 
   setConfig: (patch) => {
     const next = { ...get().config, ...patch }
@@ -499,27 +502,46 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
 
   createSession: (provider) => {
     const now = new Date().toISOString()
+    const targetProvider = provider ?? get().config.provider
     const session: AISession = {
       id: uid('ai'),
       title: '新对话',
       createdAt: now,
       updatedAt: now,
-      provider: provider ?? get().config.provider,
+      provider: targetProvider,
       messages: [],
     }
     const next = [session, ...get().sessions]
     saveAISessions(next)
-    set({ sessions: next, activeSessionId: session.id })
+    set({
+      sessions: next,
+      activeSessionIds: {
+        ...get().activeSessionIds,
+        [targetProvider]: session.id,
+      },
+    })
     return session
   },
 
-  selectSession: (id) => set({ activeSessionId: id }),
+  selectSession: (provider, id) =>
+    set({
+      activeSessionIds: {
+        ...get().activeSessionIds,
+        [provider]: id,
+      },
+    }),
 
   deleteSession: (id) => {
+    const target = get().sessions.find((s) => s.id === id)
     const next = get().sessions.filter((s) => s.id !== id)
     saveAISessions(next)
-    const active = get().activeSessionId === id ? (next[0]?.id ?? null) : get().activeSessionId
-    set({ sessions: next, activeSessionId: active })
+    const curIds = { ...get().activeSessionIds }
+    if (target) {
+      if (curIds[target.provider] === id) {
+        curIds[target.provider] = next.find((s) => s.provider === target.provider)?.id ?? null
+      }
+    }
+    set({ sessions: next, activeSessionIds: curIds })
   },
 
   updateSession: (id, updater) => {
@@ -636,6 +658,148 @@ export function isAIConfigured(config: AIConfig): boolean {
     return true
   }
   return Boolean(getActiveAPIProfile(config).apiKey.trim())
+}
+
+export interface APIBalanceResult {
+  ok: boolean
+  supported: boolean
+  balanceText: string
+  detail?: string
+  billingUrl?: string
+}
+
+/** 查询当前所选 API 厂商的账号余额（支持 DeepSeek / OpenRouter / 硅基流动 / Kimi 等） */
+export async function fetchAPIBalance(config: AIConfig): Promise<APIBalanceResult> {
+  const vendor = getAPIVendorMeta(config.apiVendor)
+  const profile = getActiveAPIProfile(config)
+  const apiKey = profile.apiKey.trim()
+  const baseUrl = (profile.baseUrl.trim() || vendor.defaultBaseUrl).replace(/\/+$/, '')
+
+  if (!apiKey) {
+    return { ok: false, supported: true, balanceText: '未配置 Key', detail: `请先填写 ${vendor.label} API Key` }
+  }
+
+  try {
+    // DeepSeek 官方余额接口
+    if (config.apiVendor === 'deepseek' || /deepseek\.com/i.test(baseUrl)) {
+      const origin = baseUrl.replace(/\/v1$/i, '')
+      const res = await fetch(`${origin}/user/balance`, {
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      })
+      if (!res.ok) {
+        return { ok: false, supported: true, balanceText: '查询失败', detail: `HTTP ${res.status}` }
+      }
+      const data = (await res.json()) as {
+        is_available?: boolean
+        balance_infos?: Array<{ currency?: string; total_balance?: string; granted_balance?: string; topped_up_balance?: string }>
+      }
+      const info = data.balance_infos?.[0]
+      if (info && info.total_balance !== undefined) {
+        const sym = info.currency === 'CNY' ? '¥' : info.currency === 'USD' ? '$' : `${info.currency ?? ''} `
+        return {
+          ok: true,
+          supported: true,
+          balanceText: `${sym}${info.total_balance}`,
+          detail: `DeepSeek 余额（赠金 ${sym}${info.granted_balance ?? '0'} / 充值 ${sym}${info.topped_up_balance ?? '0'}）`,
+          billingUrl: 'https://platform.deepseek.com/usage',
+        }
+      }
+      return { ok: true, supported: true, balanceText: data.is_available ? '可用' : '余额不足' }
+    }
+
+    // OpenRouter 余额接口
+    if (/openrouter\.ai/i.test(baseUrl)) {
+      const res = await fetch('https://openrouter.ai/api/v1/credits', {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { data?: { total_credits?: number; total_usage?: number } }
+        if (data.data && typeof data.data.total_credits === 'number') {
+          const remain = Math.max(0, data.data.total_credits - (data.data.total_usage ?? 0))
+          return {
+            ok: true,
+            supported: true,
+            balanceText: `$${remain.toFixed(2)}`,
+            detail: `OpenRouter 剩余额度（总额 $${data.data.total_credits.toFixed(2)}）`,
+            billingUrl: 'https://openrouter.ai/credits',
+          }
+        }
+      }
+    }
+
+    // 硅基流动 SiliconFlow 余额接口
+    if (/siliconflow/i.test(baseUrl)) {
+      const res = await fetch(`${baseUrl}/user/info`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { data?: { totalBalance?: string; balance?: string } }
+        const bal = data.data?.totalBalance ?? data.data?.balance
+        if (bal !== undefined) {
+          return {
+            ok: true,
+            supported: true,
+            balanceText: `¥${bal}`,
+            detail: `硅基流动账号余额：¥${bal}`,
+            billingUrl: 'https://cloud.siliconflow.cn/expensebill',
+          }
+        }
+      }
+    }
+
+    // Kimi / Moonshot 余额接口
+    if (/moonshot\.cn/i.test(baseUrl)) {
+      const res = await fetch(`${baseUrl}/users/me/balance`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { data?: { available_balance?: number } }
+        if (typeof data.data?.available_balance === 'number') {
+          return {
+            ok: true,
+            supported: true,
+            balanceText: `¥${data.data.available_balance.toFixed(2)}`,
+            detail: `Moonshot 可用余额`,
+            billingUrl: 'https://platform.moonshot.cn/console/account',
+          }
+        }
+      }
+    }
+
+    // Gemini / OpenAI 等未开放前端 API Key 余额直查的官方接口
+    if (config.apiVendor === 'gemini') {
+      return {
+        ok: true,
+        supported: false,
+        balanceText: '官网查看',
+        detail: 'Google Gemini API 暂不支持通过 API Key 直接查询余额，点击可前往 AI Studio 查看',
+        billingUrl: 'https://aistudio.google.com/apikey',
+      }
+    }
+    if (config.apiVendor === 'openai') {
+      return {
+        ok: true,
+        supported: false,
+        balanceText: '官网查看',
+        detail: 'OpenAI 已限制通过 API Key 查询账单余额，点击可前往 OpenAI Billing 查看',
+        billingUrl: 'https://platform.openai.com/settings/organization/billing/overview',
+      }
+    }
+
+    return {
+      ok: true,
+      supported: false,
+      balanceText: '不支持直查',
+      detail: '该自定义接口暂未匹配余额查询地址',
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      supported: true,
+      balanceText: '查询失败',
+      detail: err instanceof Error ? err.message : String(err),
+    }
+  }
 }
 
 /** 测试当前所选厂商 API 的连通性（兼容 Gemini 原生与 OpenAI/DeepSeek 协议） */

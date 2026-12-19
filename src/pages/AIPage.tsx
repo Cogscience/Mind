@@ -6,10 +6,13 @@ import {
   Check,
   Copy,
   Database,
+  ExternalLink,
   FolderKanban,
+  Gauge,
   Loader2,
   MessageSquare,
   Plus,
+  RefreshCw,
   Send,
   Settings2,
   Sparkles,
@@ -18,12 +21,14 @@ import {
   Trash2,
   TrendingUp,
   User,
+  Wallet,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AGENT_VENDORS,
   API_VENDORS,
+  fetchAPIBalance,
   getAPIVendorMeta,
   getActiveAPIProfile,
   getActiveAgentProfile,
@@ -34,10 +39,11 @@ import {
   useAIStore,
   type AIMessage,
   type AIProvider,
+  type APIBalanceResult,
   type APIVendorId,
   type AgentVendorId,
 } from '../lib/ai'
-import { isDesktopHost } from '../lib/desktopBridge'
+import { isDesktopHost, type AgyUsageItem } from '../lib/desktopBridge'
 import { cn, uid } from '../lib/utils'
 import { toast } from '../store/ui'
 
@@ -83,7 +89,8 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       parts.push(
         <code
           key={match.index}
-          className="rounded bg-navy-100/80 px-1.5 py-0.5 font-mono text-[12px] text-accent-700 dark:bg-ink-800 dark:text-accent-300"
+          className="rounded px-1.5 py-0.5 font-mono text-[12px]"
+          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
         >
           {token.slice(1, -1)}
         </code>,
@@ -103,7 +110,8 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
             href={m[2]}
             target="_blank"
             rel="noreferrer"
-            className="text-accent-600 underline decoration-accent-400/60 underline-offset-2 hover:text-accent-500 dark:text-accent-300"
+            className="underline underline-offset-2 hover:opacity-80"
+            style={{ color: 'var(--accent-strong)' }}
           >
             {m[1]}
           </a>,
@@ -201,7 +209,10 @@ function SimpleMarkdown({ content }: { content: string }) {
               if (/^[-*]\s+/.test(trimmed)) {
                 return (
                   <div key={li} className="flex items-start gap-2 pl-1">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500/80" />
+                    <span
+                      className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: 'var(--accent-strong)' }}
+                    />
                     <div className="min-w-0 flex-1">{renderInlineMarkdown(trimmed.replace(/^[-*]\s+/, ''))}</div>
                   </div>
                 )
@@ -210,7 +221,7 @@ function SimpleMarkdown({ content }: { content: string }) {
               if (ordered) {
                 return (
                   <div key={li} className="flex items-start gap-2 pl-1">
-                    <span className="font-mono text-[12px] font-semibold text-accent-600 dark:text-accent-300">
+                    <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--accent-strong)' }}>
                       {ordered[1]}.
                     </span>
                     <div className="min-w-0 flex-1">{renderInlineMarkdown(ordered[2])}</div>
@@ -221,7 +232,8 @@ function SimpleMarkdown({ content }: { content: string }) {
                 return (
                   <blockquote
                     key={li}
-                    className="border-l-2 border-accent-500/70 pl-3 text-navy-600 dark:text-ink-300"
+                    className="border-l-2 pl-3 text-navy-600 dark:text-ink-300"
+                    style={{ borderColor: 'var(--accent-strong)' }}
                   >
                     {renderInlineMarkdown(trimmed.replace(/^>\s+/, ''))}
                   </blockquote>
@@ -239,7 +251,7 @@ function SimpleMarkdown({ content }: { content: string }) {
 export function AIPage() {
   const config = useAIStore((s) => s.config)
   const sessions = useAIStore((s) => s.sessions)
-  const activeSessionId = useAIStore((s) => s.activeSessionId)
+  const activeSessionIds = useAIStore((s) => s.activeSessionIds)
   const setConfig = useAIStore((s) => s.setConfig)
   const setAgentProfile = useAIStore((s) => s.setAgentProfile)
   const setAPIProfile = useAIStore((s) => s.setAPIProfile)
@@ -257,6 +269,13 @@ export function AIPage() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
+  // 插件 1：额度与余额状态
+  const [agyUsage, setAgyUsage] = useState<AgyUsageItem[]>([])
+  const [agyUsageLoading, setAgyUsageLoading] = useState(false)
+  const [agyUsageError, setAgyUsageError] = useState<string | null>(null)
+  const [apiBalance, setApiBalance] = useState<APIBalanceResult | null>(null)
+  const [apiBalanceLoading, setApiBalanceLoading] = useState(false)
+
   const desktop = isDesktopHost()
   const configured = isAIConfigured(config)
   const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
@@ -265,7 +284,43 @@ export function AIPage() {
     config.agentVendor === 'antigravity' ? config.agyCachedModels : activeAgentMeta.models
   const activeVendor = getAPIVendorMeta(config.apiVendor)
   const activeProfile = getActiveAPIProfile(config)
-  const activeSession = sessions.find((s) => s.id === activeSessionId) ?? null
+
+  // Agent 与 AI对话 的聊天记录完全独立分开
+  const visibleSessions = useMemo(
+    () => sessions.filter((s) => s.provider === config.provider),
+    [sessions, config.provider],
+  )
+  const activeSessionId = activeSessionIds[config.provider]
+  const activeSession = visibleSessions.find((s) => s.id === activeSessionId) ?? null
+
+  const refreshAgyUsage = useCallback(async () => {
+    if (!desktop || !window.mindDesktop?.ai?.getAgyUsage) return
+    if (config.agentVendor !== 'antigravity') return
+    setAgyUsageLoading(true)
+    setAgyUsageError(null)
+    const res = await window.mindDesktop.ai.getAgyUsage(activeAgentProfile.cliPath)
+    setAgyUsageLoading(false)
+    if (res.ok) {
+      setAgyUsage(res.items)
+    } else {
+      setAgyUsageError(res.error || '获取失败')
+    }
+  }, [desktop, config.agentVendor, activeAgentProfile.cliPath])
+
+  const refreshAPIBalance = useCallback(async () => {
+    setApiBalanceLoading(true)
+    const res = await fetchAPIBalance(config)
+    setApiBalanceLoading(false)
+    setApiBalance(res)
+  }, [config])
+
+  useEffect(() => {
+    if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
+      void refreshAgyUsage()
+    } else if (config.provider === 'api') {
+      void refreshAPIBalance()
+    }
+  }, [config.provider, config.agentVendor, config.apiVendor, activeProfile.apiKey, activeProfile.baseUrl, refreshAgyUsage, refreshAPIBalance])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -277,7 +332,23 @@ export function AIPage() {
     }
   }, [])
 
+  // 根据当前选中的模型自动匹配 Antigravity 的 Gemini / Claude 额度组
+  const matchedQuota = useMemo(() => {
+    if (agyUsage.length === 0) return { fiveHour: null as AgyUsageItem | null, weekly: null as AgyUsageItem | null }
+    const isClaudeModel = /claude/i.test(activeAgentProfile.model)
+    const targetGroup = isClaudeModel ? /claude|gpt/i : /gemini/i
+    const groupItems = agyUsage.filter((x) => targetGroup.test(x.group))
+    const pool = groupItems.length > 0 ? groupItems : agyUsage
+    const fiveHour = pool.find((x) => /five\s*hour|5\s*h/i.test(x.metric)) ?? null
+    const weekly = pool.find((x) => /week/i.test(x.metric)) ?? null
+    return { fiveHour, weekly }
+  }, [agyUsage, activeAgentProfile.model])
+
   const handleProviderSwitch = (provider: AIProvider) => {
+    if (streaming) {
+      toast('请先等待当前回复完成或点击停止后再切换模式', 'warning')
+      return
+    }
     if (provider === 'agent' && !desktop) {
       toast('仅桌面端 Mind.exe 可调用本地 Agent，手机端请使用「AI对话」', 'warning')
       return
@@ -342,6 +413,12 @@ export function AIPage() {
         ...m,
         statusText: undefined,
       }))
+      // 回复结束后自动刷新一次额度/余额
+      if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
+        void refreshAgyUsage()
+      } else if (config.provider === 'api') {
+        void refreshAPIBalance()
+      }
     }
 
     if (config.provider === 'agent') {
@@ -414,7 +491,7 @@ export function AIPage() {
 
   return (
     <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col gap-3 lg:h-[calc(100vh-2.6rem)] lg:flex-row">
-      {/* 左侧历史对话栏 */}
+      {/* 左侧历史对话栏（Agent 与 AI对话 各自独立显示） */}
       <aside className="card flex shrink-0 flex-col p-3 lg:w-[232px]">
         <button
           type="button"
@@ -426,35 +503,43 @@ export function AIPage() {
           className="btn btn-primary btn-sm w-full justify-center"
         >
           <Plus size={14} />
-          新建对话
+          新建{config.provider === 'agent' ? ' Agent ' : ' AI '}对话
         </button>
 
         <div className="mt-3 flex flex-1 gap-1.5 overflow-x-auto lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
-          {sessions.length === 0 ? (
+          {visibleSessions.length === 0 ? (
             <div className="hidden flex-1 flex-col items-center justify-center px-3 text-center text-[12px] text-navy-400 dark:text-ink-500 lg:flex">
               <MessageSquare size={20} className="mb-2 opacity-50" />
-              暂无历史对话
+              暂无{config.provider === 'agent' ? ' Agent ' : ' AI对话 '}历史
             </div>
           ) : (
-            sessions.map((s) => {
+            visibleSessions.map((s) => {
               const isActive = s.id === activeSession?.id
               return (
                 <div
                   key={s.id}
                   onClick={() => {
                     if (streaming) return
-                    selectSession(s.id)
+                    selectSession(config.provider, s.id)
                   }}
+                  style={
+                    isActive
+                      ? {
+                          borderColor: 'var(--accent-strong)',
+                          backgroundColor: 'var(--accent-soft)',
+                        }
+                      : undefined
+                  }
                   className={cn(
                     'group flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[12.5px] transition-colors lg:w-full',
                     isActive
-                      ? 'border-accent-400/60 bg-accent-50/80 font-semibold text-navy-900 dark:border-accent-500/50 dark:bg-accent-900/25 dark:text-ink-50'
+                      ? 'font-semibold text-navy-900 dark:text-ink-50'
                       : 'border-transparent text-navy-600 hover:bg-navy-50/80 dark:text-ink-300 dark:hover:bg-white/5',
                   )}
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate">{s.title}</p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[10.5px] font-normal text-navy-400 dark:text-ink-500">
+                    <p className="mt-0.5 flex items-center gap-1 text-[10.5px] font-normal text-navy-400 dark:text-ink-400">
                       <span>{s.provider === 'agent' ? 'Agent' : 'AI对话'}</span>
                       <span>·</span>
                       <span>{s.messages.length} 条</span>
@@ -484,15 +569,20 @@ export function AIPage() {
         {/* 顶部引擎与模型控制条 */}
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-2.5 dark:border-ink-800">
           <div className="flex flex-wrap items-center gap-2">
-            {/* 引擎切换胶囊：Agent / AI对话 */}
+            {/* 引擎切换胶囊：Agent / AI对话（跟随 Mind 主题强调色） */}
             <div className="inline-flex rounded-xl border border-navy-100 bg-navy-50/70 p-0.5 dark:border-ink-800 dark:bg-ink-900/60">
               <button
                 type="button"
                 onClick={() => handleProviderSwitch('agent')}
+                style={
+                  config.provider === 'agent'
+                    ? { backgroundColor: 'var(--accent-fill)', color: '#fff' }
+                    : undefined
+                }
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
                   config.provider === 'agent'
-                    ? 'bg-white text-navy-900 shadow-sm dark:bg-accent-600 dark:text-white'
+                    ? 'shadow-sm'
                     : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
                 )}
               >
@@ -502,10 +592,15 @@ export function AIPage() {
               <button
                 type="button"
                 onClick={() => handleProviderSwitch('api')}
+                style={
+                  config.provider === 'api'
+                    ? { backgroundColor: 'var(--accent-fill)', color: '#fff' }
+                    : undefined
+                }
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
                   config.provider === 'api'
-                    ? 'bg-white text-navy-900 shadow-sm dark:bg-accent-600 dark:text-white'
+                    ? 'shadow-sm'
                     : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
                 )}
               >
@@ -520,7 +615,7 @@ export function AIPage() {
                 <select
                   value={config.agentVendor}
                   onChange={(e) => setConfig({ agentVendor: e.target.value as AgentVendorId })}
-                  className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                  className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
                 >
                   {AGENT_VENDORS.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -532,7 +627,7 @@ export function AIPage() {
                   <select
                     value={activeAgentProfile.model}
                     onChange={(e) => setAgentProfile(config.agentVendor, { model: e.target.value })}
-                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
                   >
                     {agentModelOptions.map((m) => (
                       <option key={m.id || '__default__'} value={m.id}>
@@ -547,7 +642,7 @@ export function AIPage() {
                 <select
                   value={config.apiVendor}
                   onChange={(e) => setConfig({ apiVendor: e.target.value as APIVendorId })}
-                  className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                  className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
                 >
                   {API_VENDORS.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -559,7 +654,7 @@ export function AIPage() {
                   <select
                     value={activeProfile.model}
                     onChange={(e) => setAPIProfile(activeVendor.id, { model: e.target.value })}
-                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
                   >
                     {activeVendor.models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -584,11 +679,19 @@ export function AIPage() {
               type="button"
               onClick={() => setConfig({ includeMindContext: !config.includeMindContext })}
               title="开启后将自动把今日任务、项目进度与专注数据提供给 AI"
+              style={
+                config.includeMindContext
+                  ? {
+                      borderColor: 'var(--accent-strong)',
+                      backgroundColor: 'var(--accent-soft)',
+                      color: 'var(--accent-strong)',
+                    }
+                  : undefined
+              }
               className={cn(
                 'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
-                config.includeMindContext
-                  ? 'border-accent-400/60 bg-accent-50/70 text-accent-700 dark:border-accent-500/50 dark:bg-accent-900/25 dark:text-accent-200'
-                  : 'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
+                !config.includeMindContext &&
+                  'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
               )}
             >
               <Database size={12} />
@@ -609,11 +712,14 @@ export function AIPage() {
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 lg:px-6">
           {!activeSession || activeSession.messages.length === 0 ? (
             <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center py-6">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-500/15 text-accent-600 dark:bg-accent-500/20 dark:text-accent-300">
+              <div
+                className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+              >
                 <Bot size={26} />
               </div>
               <h2 className="text-[20px] font-bold text-navy-900 dark:text-ink-50">
-                Mind AI
+                Mind {config.provider === 'agent' ? 'Agent' : 'AI对话'}
               </h2>
               <p className="mt-1.5 text-center text-[13px] text-navy-400 dark:text-ink-400">
                 {config.provider === 'agent'
@@ -636,9 +742,12 @@ export function AIPage() {
                     key={title}
                     type="button"
                     onClick={() => void handleSend(prompt)}
-                    className="group flex items-start gap-3 rounded-xl border border-navy-100 bg-white/60 p-3.5 text-left transition-all hover:border-accent-400/60 hover:bg-accent-50/40 dark:border-ink-800 dark:bg-white/[0.03] dark:hover:border-accent-500/50 dark:hover:bg-white/[0.06]"
+                    className="group flex items-start gap-3 rounded-xl border border-navy-100 bg-white/60 p-3.5 text-left transition-all hover:bg-navy-50/70 dark:border-ink-800 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
                   >
-                    <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy-100/80 text-navy-600 group-hover:bg-accent-500/15 group-hover:text-accent-600 dark:bg-ink-800 dark:text-ink-300 dark:group-hover:text-accent-300">
+                    <div
+                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+                    >
                       <Icon size={16} />
                     </div>
                     <div className="min-w-0">
@@ -657,17 +766,19 @@ export function AIPage() {
                 return (
                   <div key={msg.id} className={cn('flex gap-3', isUser ? 'justify-end' : 'justify-start')}>
                     {!isUser ? (
-                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-500/15 text-accent-600 dark:bg-accent-500/20 dark:text-accent-300">
+                      <div
+                        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+                      >
                         {msg.provider === 'agent' ? <Terminal size={14} /> : <Sparkles size={14} />}
                       </div>
                     ) : null}
 
                     <div
+                      style={isUser ? { backgroundColor: 'var(--accent-fill)', color: '#fff' } : undefined}
                       className={cn(
                         'group relative max-w-[85%] rounded-2xl px-4 py-3',
-                        isUser
-                          ? 'bg-accent-600 text-white'
-                          : 'border border-navy-100 bg-white/80 dark:border-ink-800 dark:bg-white/[0.04]',
+                        !isUser && 'border border-navy-100 bg-white/80 dark:border-ink-800 dark:bg-white/[0.04]',
                       )}
                     >
                       {isUser ? (
@@ -678,7 +789,7 @@ export function AIPage() {
 
                           {msg.statusText ? (
                             <div className="mt-1.5 flex items-center gap-2 text-[12px] text-navy-400 dark:text-ink-400">
-                              <Loader2 size={13} className="animate-spin text-accent-500" />
+                              <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent-strong)' }} />
                               <span>{msg.statusText}</span>
                             </div>
                           ) : null}
@@ -729,61 +840,180 @@ export function AIPage() {
           )}
         </div>
 
-        {/* 底部输入框 */}
+        {/* 底部：流光输入框 + 右侧额度/余额插件小组件 */}
         <footer className="border-t border-navy-100 px-4 py-3 dark:border-ink-800">
-          <div className="mx-auto max-w-3xl">
-            <div className="flex items-end gap-2 rounded-2xl border border-navy-200/80 bg-white/90 p-2 shadow-sm focus-within:border-accent-500 dark:border-ink-700 dark:bg-ink-900/70">
-              <textarea
-                ref={textareaRef}
-                rows={2}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    void handleSend()
-                  }
-                }}
-                placeholder={
-                  config.provider === 'agent'
-                    ? `向 ${activeAgentMeta.shortLabel} 发送任务，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）`
-                    : `向 ${activeVendor.shortLabel} 提问…（Enter 发送，Shift+Enter 换行）`
-                }
-                className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[13.5px] leading-relaxed text-navy-900 outline-none placeholder:text-navy-400 dark:text-ink-50 dark:placeholder:text-ink-500"
-              />
-              {streaming ? (
-                <button
-                  type="button"
-                  onClick={handleStop}
-                  title="停止生成"
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-danger-600 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-danger-700"
-                >
-                  <Square size={12} fill="currentColor" />
-                  停止
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleSend()}
-                  disabled={!input.trim()}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-accent-600 px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-accent-700 disabled:opacity-40"
-                >
-                  <Send size={13} />
-                  发送
-                </button>
-              )}
+          <div className="mx-auto flex max-w-4xl flex-col gap-2.5 sm:flex-row sm:items-stretch">
+            {/* 流光边框输入框 */}
+            <div className="min-w-0 flex-1">
+              <div className="aurora-border-card rounded-2xl">
+                <div className="relative z-10 flex items-end gap-2 rounded-2xl bg-white/95 p-2 dark:bg-[#191a20]/95">
+                  <textarea
+                    ref={textareaRef}
+                    rows={2}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        void handleSend()
+                      }
+                    }}
+                    placeholder={
+                      config.provider === 'agent'
+                        ? `向 ${activeAgentMeta.shortLabel} 发送任务，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）`
+                        : `向 ${activeVendor.shortLabel} 提问…（Enter 发送，Shift+Enter 换行）`
+                    }
+                    className="max-h-40 min-h-[46px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[13.5px] leading-relaxed text-navy-900 outline-none placeholder:text-navy-400 dark:text-ink-50 dark:placeholder:text-ink-500"
+                  />
+                  {streaming ? (
+                    <button
+                      type="button"
+                      onClick={handleStop}
+                      title="停止生成"
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-danger-600 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-danger-700"
+                    >
+                      <Square size={12} fill="currentColor" />
+                      停止
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleSend()}
+                      disabled={!input.trim()}
+                      style={{ backgroundColor: 'var(--accent-fill)', color: '#fff' }}
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-semibold transition-all hover:brightness-110 disabled:opacity-40"
+                    >
+                      <Send size={13} />
+                      发送
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-navy-400 dark:text-ink-500">
+                <span>
+                  模式：
+                  {config.provider === 'agent'
+                    ? `Agent · ${activeAgentMeta.shortLabel}${activeAgentProfile.model ? ` (${activeAgentProfile.model})` : ''}`
+                    : `AI对话 · ${activeVendor.shortLabel} (${activeProfile.model})`}
+                  {config.provider === 'agent' && activeAgentProfile.cwd ? ` · 目录：${activeAgentProfile.cwd}` : ''}
+                </span>
+                {config.provider === 'agent' && activeSession?.agyConversationId ? (
+                  <span className="font-mono opacity-80">Agent 会话已连接（多轮记忆中）</span>
+                ) : null}
+              </div>
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-navy-400 dark:text-ink-500">
-              <span>
-                模式：
-                {config.provider === 'agent'
-                  ? `Agent · ${activeAgentMeta.shortLabel}${activeAgentProfile.model ? ` (${activeAgentProfile.model})` : ''}`
-                  : `AI对话 · ${activeVendor.shortLabel} (${activeProfile.model})`}
-                {config.provider === 'agent' && activeAgentProfile.cwd ? ` · 目录：${activeAgentProfile.cwd}` : ''}
-              </span>
-              {activeSession?.agyConversationId ? (
-                <span className="font-mono opacity-80">Agent 会话已连接（多轮记忆中）</span>
-              ) : null}
+
+            {/* 插件 1：右侧额度 / 余额小组件 */}
+            <div className="flex shrink-0 flex-col justify-between rounded-2xl border border-navy-100 bg-white/70 px-3 py-2.5 dark:border-white/12 dark:bg-white/[0.04] sm:w-[152px]">
+              {config.provider === 'agent' ? (
+                <>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy-600 dark:text-ink-200">
+                      <Gauge size={12} style={{ color: 'var(--accent-strong)' }} />
+                      {config.agentVendor === 'antigravity' ? '账号额度' : 'Agent 状态'}
+                    </span>
+                    {config.agentVendor === 'antigravity' ? (
+                      <button
+                        type="button"
+                        onClick={() => void refreshAgyUsage()}
+                        disabled={agyUsageLoading}
+                        title="刷新额度"
+                        className="rounded p-0.5 text-navy-400 hover:bg-navy-100 hover:text-navy-700 dark:text-ink-400 dark:hover:bg-white/10 dark:hover:text-ink-100"
+                      >
+                        <RefreshCw size={11} className={agyUsageLoading ? 'animate-spin' : ''} />
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {config.agentVendor === 'antigravity' ? (
+                    agyUsageError ? (
+                      <p className="mt-1 text-[11px] text-danger-500" title={agyUsageError}>
+                        刷新失败，点击重试
+                      </p>
+                    ) : (
+                      <div className="mt-1.5 space-y-1.5">
+                        <div>
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-navy-400 dark:text-ink-400">5小时额度</span>
+                            <span className="font-mono font-bold text-navy-800 dark:text-ink-100">
+                              {matchedQuota.fiveHour ? matchedQuota.fiveHour.percentStr : agyUsageLoading ? '…' : '--'}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-white/10">
+                            <div
+                              className="progress-aurora h-full rounded-full transition-all duration-500"
+                              style={{ width: `${matchedQuota.fiveHour?.percent ?? 0}%` }}
+                            />
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="text-navy-400 dark:text-ink-400">周额度</span>
+                            <span className="font-mono font-bold text-navy-800 dark:text-ink-100">
+                              {matchedQuota.weekly ? matchedQuota.weekly.percentStr : agyUsageLoading ? '…' : '--'}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-white/10">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${matchedQuota.weekly?.percent ?? 0}%`,
+                                backgroundColor: 'var(--accent-fill)',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  ) : (
+                    <div className="mt-1.5 text-[11px] text-navy-400 dark:text-ink-400">
+                      <p className="font-semibold text-navy-700 dark:text-ink-200">{activeAgentMeta.shortLabel}</p>
+                      <p className="mt-0.5 text-[10.5px]">本地 CLI 计费</p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy-600 dark:text-ink-200">
+                      <Wallet size={12} style={{ color: 'var(--accent-strong)' }} />
+                      账号余额
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void refreshAPIBalance()}
+                      disabled={apiBalanceLoading}
+                      title="刷新余额"
+                      className="rounded p-0.5 text-navy-400 hover:bg-navy-100 hover:text-navy-700 dark:text-ink-400 dark:hover:bg-white/10 dark:hover:text-ink-100"
+                    >
+                      <RefreshCw size={11} className={apiBalanceLoading ? 'animate-spin' : ''} />
+                    </button>
+                  </div>
+
+                  <div className="mt-1.5" title={apiBalance?.detail}>
+                    <p className="truncate font-mono text-[15px] font-bold text-navy-900 dark:text-ink-50">
+                      {apiBalanceLoading ? '查询中…' : apiBalance?.balanceText ?? '--'}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-1 text-[10.5px] text-navy-400 dark:text-ink-400">
+                      <span className="truncate">{activeVendor.shortLabel}</span>
+                      {apiBalance?.billingUrl ? (
+                        <a
+                          href={apiBalance.billingUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex shrink-0 items-center gap-0.5 hover:underline"
+                          style={{ color: 'var(--accent-strong)' }}
+                        >
+                          账单
+                          <ExternalLink size={9} />
+                        </a>
+                      ) : null}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </footer>

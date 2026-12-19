@@ -155,19 +155,25 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
               key={id}
               type="button"
               onClick={() => setConfig({ provider: id })}
+              style={
+                active
+                  ? {
+                      borderColor: 'var(--accent-strong)',
+                      backgroundColor: 'var(--accent-soft)',
+                    }
+                  : undefined
+              }
               className={cn(
                 'flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all',
-                active
-                  ? 'border-accent-500 bg-accent-50/70 dark:border-accent-500/80 dark:bg-accent-900/20'
-                  : 'border-navy-100 bg-white/60 hover:border-navy-200 dark:border-ink-800 dark:bg-ink-900/40 dark:hover:border-ink-700',
+                !active &&
+                  'border-navy-100 bg-white/60 hover:border-navy-200 dark:border-ink-800 dark:bg-ink-900/40 dark:hover:border-ink-700',
               )}
             >
               <div
+                style={active ? { backgroundColor: 'var(--accent-fill)', color: '#fff' } : undefined}
                 className={cn(
                   'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-                  active
-                    ? 'bg-accent-600 text-white'
-                    : 'bg-navy-100 text-navy-500 dark:bg-ink-800 dark:text-ink-300',
+                  !active && 'bg-navy-100 text-navy-500 dark:bg-ink-800 dark:text-ink-300',
                 )}
               >
                 <Icon size={16} />
@@ -199,10 +205,15 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
                   key={vendor.id}
                   type="button"
                   onClick={() => setConfig({ agentVendor: vendor.id })}
+                  style={
+                    selected
+                      ? { borderColor: 'var(--accent-fill)', backgroundColor: 'var(--accent-fill)', color: '#fff' }
+                      : undefined
+                  }
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition-all',
                     selected
-                      ? 'border-accent-500 bg-accent-600 text-white shadow-sm'
+                      ? 'shadow-sm'
                       : 'border-navy-100 bg-white/80 text-navy-600 hover:border-navy-200 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-300 dark:hover:border-ink-700',
                   )}
                 >
@@ -341,10 +352,15 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
                   key={vendor.id}
                   type="button"
                   onClick={() => setConfig({ apiVendor: vendor.id })}
+                  style={
+                    selected
+                      ? { borderColor: 'var(--accent-fill)', backgroundColor: 'var(--accent-fill)', color: '#fff' }
+                      : undefined
+                  }
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition-all',
                     selected
-                      ? 'border-accent-500 bg-accent-600 text-white shadow-sm'
+                      ? 'shadow-sm'
                       : 'border-navy-100 bg-white/80 text-navy-600 hover:border-navy-200 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-300 dark:hover:border-ink-700',
                   )}
                 >
@@ -466,7 +482,8 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
             type="checkbox"
             checked={config.includeMindContext}
             onChange={(e) => setConfig({ includeMindContext: e.target.checked })}
-            className="h-4 w-4 accent-accent-600"
+            style={{ accentColor: 'var(--accent-fill)' }}
+            className="h-4 w-4"
           />
         </label>
 

@@ -404,6 +404,38 @@ app.whenReady().then(() => {
     })
   })
 
+  ipcMain.handle('mind:ai:get-agy-usage', async (_event, customPath) => {
+    const exe = resolveAgentExecutable('antigravity', customPath)
+    return await new Promise((resolve) => {
+      execFile(exe, ['usage'], { windowsHide: true, timeout: 15000 }, (err, stdout, stderr) => {
+        if (err) {
+          resolve({
+            ok: false,
+            items: [],
+            error: stderr?.trim() || err.message || '获取 Antigravity 额度失败',
+          })
+          return
+        }
+        const items = []
+        for (const rawLine of String(stdout || '').split(/\r?\n/)) {
+          const line = rawLine.trim()
+          if (!line) continue
+          const parts = line.split('\t')
+          if (parts.length >= 3) {
+            const group = parts[0].trim()
+            const metric = parts[1].trim()
+            const percentStr = parts[2].trim()
+            const resetAt = (parts[3] || '').trim()
+            const pctMatch = percentStr.match(/(\d+(?:\.\d+)?)/)
+            const percent = pctMatch ? Number(pctMatch[1]) : null
+            items.push({ group, metric, percentStr, percent, resetAt })
+          }
+        }
+        resolve({ ok: true, items })
+      })
+    })
+  })
+
   ipcMain.handle('mind:ai:pick-directory', async (_event, defaultPath) => {
     const options = {
       title: '选择 Agent 工作目录',
