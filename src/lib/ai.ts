@@ -4,25 +4,108 @@ import { isDesktopHost, type AgyModelOption, type AgyStreamEvent } from './deskt
 import { uid } from './utils'
 import { useWorkspaceStore } from '../store/workspace'
 
-export type AIProvider = 'antigravity' | 'gemini-cli' | 'gemini'
+/**
+ * agent = 本地 Antigravity（类似 Obsidian Claudian，直连本机 agy）
+ * api   = AI对话（支持 Gemini / ChatGPT / DeepSeek / 自定义 OpenAI 兼容 API）
+ */
+export type AIProvider = 'agent' | 'api'
 export type AgyPermissionMode = 'auto' | 'accept-edits' | 'plan' | 'bypass'
-export type GeminiCliApprovalMode = 'default' | 'auto_edit' | 'yolo' | 'plan'
+export type APIVendorId = 'gemini' | 'openai' | 'deepseek' | 'custom'
+
+export interface APIVendorProfile {
+  apiKey: string
+  model: string
+  baseUrl: string
+}
+
+export interface APIVendorMeta {
+  id: APIVendorId
+  label: string
+  shortLabel: string
+  protocol: 'gemini' | 'openai'
+  defaultBaseUrl: string
+  defaultModel: string
+  keyPlaceholder: string
+  keyHint: string
+  models: Array<{ id: string; label: string }>
+}
+
+export const API_VENDORS: APIVendorMeta[] = [
+  {
+    id: 'gemini',
+    label: 'Google Gemini',
+    shortLabel: 'Gemini',
+    protocol: 'gemini',
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com',
+    defaultModel: 'gemini-2.5-flash',
+    keyPlaceholder: 'AIzaSy...',
+    keyHint: '可在 Google AI Studio（aistudio.google.com）获取 API Key',
+    models: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（快速均衡）' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro（深度推理）' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite（轻量极速）' },
+      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+    ],
+  },
+  {
+    id: 'openai',
+    label: 'ChatGPT / OpenAI',
+    shortLabel: 'ChatGPT',
+    protocol: 'openai',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o',
+    keyPlaceholder: 'sk-...',
+    keyHint: '可在 platform.openai.com 获取 API Key，或填写兼容中转 Base URL',
+    models: [
+      { id: 'gpt-4o', label: 'GPT-4o（全能主力）' },
+      { id: 'gpt-4o-mini', label: 'GPT-4o mini（快速高性价比）' },
+      { id: 'gpt-4.1', label: 'GPT-4.1' },
+      { id: 'o3-mini', label: 'o3-mini（深度推理）' },
+    ],
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    shortLabel: 'DeepSeek',
+    protocol: 'openai',
+    defaultBaseUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+    keyPlaceholder: 'sk-...',
+    keyHint: '可在 platform.deepseek.com 获取 API Key，国内直连无需代理',
+    models: [
+      { id: 'deepseek-chat', label: 'DeepSeek-V3（deepseek-chat）' },
+      { id: 'deepseek-reasoner', label: 'DeepSeek-R1（deepseek-reasoner 深度思考）' },
+    ],
+  },
+  {
+    id: 'custom',
+    label: '自定义（OpenAI 兼容）',
+    shortLabel: '自定义 API',
+    protocol: 'openai',
+    defaultBaseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'anthropic/claude-sonnet-4',
+    keyPlaceholder: 'sk-...',
+    keyHint: '支持 OpenRouter、硅基流动、Kimi、通义千问、Claude 中转站等任意 OpenAI 兼容接口',
+    models: [],
+  },
+]
+
+export function getAPIVendorMeta(id: APIVendorId): APIVendorMeta {
+  return API_VENDORS.find((v) => v.id === id) ?? API_VENDORS[0]
+}
 
 export interface AIConfig {
   provider: AIProvider
+  // Agent (Antigravity local CLI)
   agyPath: string
   agyCwd: string
   agyModel: string
   agyPermissionMode: AgyPermissionMode
   agyCachedModels: AgyModelOption[]
-  geminiCliPath: string
-  geminiCliCwd: string
-  geminiCliModel: string
-  geminiCliApprovalMode: GeminiCliApprovalMode
-  geminiCliCachedModels: AgyModelOption[]
-  geminiApiKey: string
-  geminiModel: string
-  geminiBaseUrl: string
+  // AI对话 (Multi-vendor API)
+  apiVendor: APIVendorId
+  apiProfiles: Record<APIVendorId, APIVendorProfile>
+  // Shared preferences
   includeMindContext: boolean
   systemPrompt: string
 }
@@ -33,6 +116,7 @@ export interface AIMessage {
   content: string
   createdAt: string
   provider?: AIProvider
+  vendor?: APIVendorId
   model?: string
   statusText?: string
   error?: string
@@ -45,7 +129,6 @@ export interface AISession {
   updatedAt: string
   provider: AIProvider
   agyConversationId?: string
-  geminiCliSessionId?: string
   messages: AIMessage[]
 }
 
@@ -62,42 +145,53 @@ export const DEFAULT_AGY_MODELS: AgyModelOption[] = [
   { id: 'claude-opus-5-5-medium', label: 'Claude Opus 5.5 (Medium)' },
 ]
 
-export const DEFAULT_GEMINI_CLI_MODELS: AgyModelOption[] = [
-  { id: 'auto', label: 'Auto（自动选择最佳模型）' },
-  { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
-  { id: 'gemini-3.5-flash', label: 'gemini-3.5-flash' },
-  { id: 'gemini-3.1-flash-lite', label: 'gemini-3.1-flash-lite' },
-]
-
-export const GEMINI_MODEL_PRESETS: Array<{ id: string; label: string }> = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（推荐 · 快速均衡）' },
-  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro（深度推理）' },
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite（极速轻量）' },
-  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
-]
-
 export const DEFAULT_SYSTEM_PROMPT =
   '你是内置在 Mind 个人规划与科研自律工作台中的智能助手。请用清晰、简洁、可执行的中文回答；当提供用户的 Mind 上下文时，请结合其项目进度、截止日期、学习计划与专注数据给出具体建议。'
 
+function createDefaultAPIProfiles(): Record<APIVendorId, APIVendorProfile> {
+  return {
+    gemini: {
+      apiKey: '',
+      model: 'gemini-2.5-flash',
+      baseUrl: 'https://generativelanguage.googleapis.com',
+    },
+    openai: {
+      apiKey: '',
+      model: 'gpt-4o',
+      baseUrl: 'https://api.openai.com/v1',
+    },
+    deepseek: {
+      apiKey: '',
+      model: 'deepseek-chat',
+      baseUrl: 'https://api.deepseek.com/v1',
+    },
+    custom: {
+      apiKey: '',
+      model: 'anthropic/claude-sonnet-4',
+      baseUrl: 'https://openrouter.ai/api/v1',
+    },
+  }
+}
+
 export function createDefaultAIConfig(): AIConfig {
   return {
-    provider: isDesktopHost() ? 'antigravity' : 'gemini',
+    provider: isDesktopHost() ? 'agent' : 'api',
     agyPath: '',
     agyCwd: '',
     agyModel: 'gemini-4-neon-medium',
     agyPermissionMode: 'auto',
     agyCachedModels: DEFAULT_AGY_MODELS,
-    geminiCliPath: '',
-    geminiCliCwd: '',
-    geminiCliModel: 'auto',
-    geminiCliApprovalMode: 'default',
-    geminiCliCachedModels: DEFAULT_GEMINI_CLI_MODELS,
-    geminiApiKey: '',
-    geminiModel: 'gemini-2.5-flash',
-    geminiBaseUrl: 'https://generativelanguage.googleapis.com',
+    apiVendor: 'deepseek',
+    apiProfiles: createDefaultAPIProfiles(),
     includeMindContext: true,
     systemPrompt: DEFAULT_SYSTEM_PROMPT,
   }
+}
+
+function normalizeProvider(raw: unknown, fallback: AIProvider): AIProvider {
+  if (raw === 'agent' || raw === 'antigravity') return 'agent'
+  if (raw === 'api' || raw === 'gemini' || raw === 'gemini-cli') return 'api'
+  return fallback
 }
 
 function loadAIConfig(): AIConfig {
@@ -105,22 +199,60 @@ function loadAIConfig(): AIConfig {
   try {
     const raw = localStorage.getItem(AI_CONFIG_KEY)
     if (!raw) return defaults
-    const parsed = JSON.parse(raw) as Partial<AIConfig>
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const defaultProfiles = createDefaultAPIProfiles()
+    const rawProfiles = (parsed.apiProfiles as Partial<Record<APIVendorId, Partial<APIVendorProfile>>>) ?? {}
+
+    const apiProfiles: Record<APIVendorId, APIVendorProfile> = {
+      gemini: {
+        ...defaultProfiles.gemini,
+        ...(rawProfiles.gemini ?? {}),
+        // 兼容旧版单 gemini 字段
+        apiKey:
+          rawProfiles.gemini?.apiKey ??
+          (typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : defaultProfiles.gemini.apiKey),
+        model:
+          rawProfiles.gemini?.model ??
+          (typeof parsed.geminiModel === 'string' ? parsed.geminiModel : defaultProfiles.gemini.model),
+        baseUrl:
+          rawProfiles.gemini?.baseUrl ??
+          (typeof parsed.geminiBaseUrl === 'string' ? parsed.geminiBaseUrl : defaultProfiles.gemini.baseUrl),
+      },
+      openai: { ...defaultProfiles.openai, ...(rawProfiles.openai ?? {}) },
+      deepseek: { ...defaultProfiles.deepseek, ...(rawProfiles.deepseek ?? {}) },
+      custom: { ...defaultProfiles.custom, ...(rawProfiles.custom ?? {}) },
+    }
+
+    const rawVendor = parsed.apiVendor
+    const apiVendor: APIVendorId =
+      rawVendor === 'gemini' || rawVendor === 'openai' || rawVendor === 'deepseek' || rawVendor === 'custom'
+        ? rawVendor
+        : apiProfiles.gemini.apiKey
+          ? 'gemini'
+          : defaults.apiVendor
+
     return {
       ...defaults,
-      ...parsed,
-      provider:
-        parsed.provider === 'antigravity' || parsed.provider === 'gemini-cli' || parsed.provider === 'gemini'
-          ? parsed.provider
-          : defaults.provider,
+      provider: normalizeProvider(parsed.provider, defaults.provider),
+      agyPath: typeof parsed.agyPath === 'string' ? parsed.agyPath : defaults.agyPath,
+      agyCwd: typeof parsed.agyCwd === 'string' ? parsed.agyCwd : defaults.agyCwd,
+      agyModel: typeof parsed.agyModel === 'string' ? parsed.agyModel : defaults.agyModel,
+      agyPermissionMode:
+        parsed.agyPermissionMode === 'auto' ||
+        parsed.agyPermissionMode === 'accept-edits' ||
+        parsed.agyPermissionMode === 'plan' ||
+        parsed.agyPermissionMode === 'bypass'
+          ? parsed.agyPermissionMode
+          : defaults.agyPermissionMode,
       agyCachedModels:
         Array.isArray(parsed.agyCachedModels) && parsed.agyCachedModels.length > 0
-          ? parsed.agyCachedModels
+          ? (parsed.agyCachedModels as AgyModelOption[])
           : defaults.agyCachedModels,
-      geminiCliCachedModels:
-        Array.isArray(parsed.geminiCliCachedModels) && parsed.geminiCliCachedModels.length > 0
-          ? parsed.geminiCliCachedModels
-          : defaults.geminiCliCachedModels,
+      apiVendor,
+      apiProfiles,
+      includeMindContext:
+        typeof parsed.includeMindContext === 'boolean' ? parsed.includeMindContext : defaults.includeMindContext,
+      systemPrompt: typeof parsed.systemPrompt === 'string' ? parsed.systemPrompt : defaults.systemPrompt,
     }
   } catch {
     return defaults
@@ -141,7 +273,10 @@ function loadAISessions(): AISession[] {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed as AISession[]
+    return (parsed as Array<Record<string, unknown>>).map((s) => ({
+      ...(s as unknown as AISession),
+      provider: normalizeProvider(s.provider, 'agent'),
+    }))
   } catch {
     return []
   }
@@ -160,6 +295,7 @@ interface AIStoreState {
   sessions: AISession[]
   activeSessionId: string | null
   setConfig: (patch: Partial<AIConfig>) => void
+  setAPIProfile: (vendor: APIVendorId, patch: Partial<APIVendorProfile>) => void
   resetConfig: () => void
   createSession: (provider?: AIProvider) => AISession
   selectSession: (id: string) => void
@@ -179,6 +315,22 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
 
   setConfig: (patch) => {
     const next = { ...get().config, ...patch }
+    saveAIConfig(next)
+    set({ config: next })
+  },
+
+  setAPIProfile: (vendor, patch) => {
+    const cur = get().config
+    const next: AIConfig = {
+      ...cur,
+      apiProfiles: {
+        ...cur.apiProfiles,
+        [vendor]: {
+          ...cur.apiProfiles[vendor],
+          ...patch,
+        },
+      },
+    }
     saveAIConfig(next)
     set({ config: next })
   },
@@ -311,29 +463,63 @@ export function buildMindContextSnapshot(): string {
     .join('\n\n')
 }
 
-export function isAIConfigured(config: AIConfig): boolean {
-  if (config.provider === 'antigravity' || config.provider === 'gemini-cli') {
-    return isDesktopHost() && Boolean(window.mindDesktop?.ai)
-  }
-  return Boolean(config.geminiApiKey.trim())
+export function getActiveAPIProfile(config: AIConfig): APIVendorProfile {
+  return config.apiProfiles[config.apiVendor] ?? config.apiProfiles.deepseek
 }
 
-/** 测试 Gemini API 连通性 */
-export async function testGeminiConnection(config: AIConfig): Promise<{ ok: boolean; message: string }> {
-  const apiKey = config.geminiApiKey.trim()
-  if (!apiKey) {
-    return { ok: false, message: '请先填写 Gemini API Key' }
+export function isAIConfigured(config: AIConfig): boolean {
+  if (config.provider === 'agent') {
+    return isDesktopHost() && Boolean(window.mindDesktop?.ai)
   }
-  const baseUrl = (config.geminiBaseUrl.trim() || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '')
-  const model = config.geminiModel.trim() || 'gemini-2.5-flash'
+  return Boolean(getActiveAPIProfile(config).apiKey.trim())
+}
+
+/** 测试当前所选厂商 API 的连通性（兼容 Gemini 原生与 OpenAI/DeepSeek 协议） */
+export async function testAPIConnection(config: AIConfig): Promise<{ ok: boolean; message: string }> {
+  const vendor = getAPIVendorMeta(config.apiVendor)
+  const profile = getActiveAPIProfile(config)
+  const apiKey = profile.apiKey.trim()
+  if (!apiKey) {
+    return { ok: false, message: `请先填写 ${vendor.label} 的 API Key` }
+  }
+  const baseUrl = (profile.baseUrl.trim() || vendor.defaultBaseUrl).replace(/\/+$/, '')
+  const model = profile.model.trim() || vendor.defaultModel
+
   try {
-    const res = await fetch(`${baseUrl}/v1beta/models/${encodeURIComponent(model)}?key=${encodeURIComponent(apiKey)}`)
-    if (!res.ok) {
-      const text = await res.text().catch(() => '')
-      return { ok: false, message: `连接失败（HTTP ${res.status}）：${text.slice(0, 160)}` }
+    if (vendor.protocol === 'gemini') {
+      const res = await fetch(`${baseUrl}/v1beta/models/${encodeURIComponent(model)}?key=${encodeURIComponent(apiKey)}`)
+      if (!res.ok) {
+        const text = await res.text().catch(() => '')
+        return { ok: false, message: `连接失败（HTTP ${res.status}）：${text.slice(0, 160)}` }
+      }
+      const data = (await res.json()) as { displayName?: string; name?: string }
+      return { ok: true, message: `${vendor.label} 连接成功：${data.displayName || data.name || model}` }
     }
-    const data = (await res.json()) as { displayName?: string; name?: string }
-    return { ok: true, message: `Gemini 连接成功：${data.displayName || data.name || model}` }
+
+    // OpenAI / DeepSeek / 自定义兼容协议：先尝试 GET /models，不支持则发一条极简 ping
+    const res = await fetch(`${baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    })
+    if (res.ok) {
+      return { ok: true, message: `${vendor.label} 连接成功（当前模型：${model}）` }
+    }
+    const ping = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: 'Hi' }],
+        max_tokens: 4,
+      }),
+    })
+    if (!ping.ok) {
+      const errText = await ping.text().catch(() => '')
+      return { ok: false, message: `连接失败（HTTP ${ping.status}）：${errText.slice(0, 180)}` }
+    }
+    return { ok: true, message: `${vendor.label} 连接成功（模型：${model}）` }
   } catch (err) {
     return {
       ok: false,
@@ -350,61 +536,140 @@ export interface StreamCallbacks {
   onError: (message: string) => void
 }
 
-/** 通过 Gemini REST API 流式对话（桌面端 & 手机网页版通用） */
-export async function streamGeminiChat(
+/** 统一 API 流式对话（支持 Google Gemini / ChatGPT / DeepSeek / 自定义 OpenAI 兼容接口） */
+export async function streamAPIChat(
   config: AIConfig,
   history: AIMessage[],
   userText: string,
   callbacks: StreamCallbacks,
   signal: AbortSignal,
 ): Promise<void> {
-  const apiKey = config.geminiApiKey.trim()
+  const vendor = getAPIVendorMeta(config.apiVendor)
+  const profile = getActiveAPIProfile(config)
+  const apiKey = profile.apiKey.trim()
   if (!apiKey) {
-    callbacks.onError('未配置 Gemini API Key，请先在「数据设置 → AI 助手配置」中填写。')
+    callbacks.onError(`未配置 ${vendor.label} 的 API Key，请先在「数据设置 → 内置 AI → AI对话」中填写。`)
     return
   }
 
-  const baseUrl = (config.geminiBaseUrl.trim() || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '')
-  const model = config.geminiModel.trim() || 'gemini-2.5-flash'
-  const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+  const baseUrl = (profile.baseUrl.trim() || vendor.defaultBaseUrl).replace(/\/+$/, '')
+  const model = profile.model.trim() || vendor.defaultModel
 
   const systemParts: string[] = []
   if (config.systemPrompt.trim()) systemParts.push(config.systemPrompt.trim())
   if (config.includeMindContext) systemParts.push(buildMindContextSnapshot())
+  const systemText = systemParts.join('\n\n')
 
-  const contents = [
-    ...history
-      .filter((m) => m.content.trim().length > 0)
-      .slice(-20)
-      .map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
-      })),
-    { role: 'user', parts: [{ text: userText }] },
-  ]
+  if (vendor.protocol === 'gemini') {
+    const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+    const contents = [
+      ...history
+        .filter((m) => m.content.trim().length > 0)
+        .slice(-20)
+        .map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        })),
+      { role: 'user', parts: [{ text: userText }] },
+    ]
 
-  const body: Record<string, unknown> = { contents }
-  if (systemParts.length > 0) {
-    body.systemInstruction = { parts: [{ text: systemParts.join('\n\n') }] }
+    const body: Record<string, unknown> = { contents }
+    if (systemText) {
+      body.systemInstruction = { parts: [{ text: systemText }] }
+    }
+
+    try {
+      callbacks.onStatus?.(`正在连接 ${vendor.shortLabel}…`)
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      })
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '')
+        callbacks.onError(`${vendor.label} API 错误（HTTP ${res.status}）：${errText.slice(0, 260)}`)
+        return
+      }
+      if (!res.body) {
+        callbacks.onError('未返回流式响应体')
+        return
+      }
+
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder('utf-8')
+      let buffer = ''
+
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split(/\r?\n/)
+        buffer = lines.pop() ?? ''
+
+        for (const line of lines) {
+          const trimmed = line.trim()
+          if (!trimmed.startsWith('data:')) continue
+          const jsonStr = trimmed.slice(5).trim()
+          if (!jsonStr || jsonStr === '[DONE]') continue
+          try {
+            const parsed = JSON.parse(jsonStr) as {
+              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+            }
+            const parts = parsed.candidates?.[0]?.content?.parts ?? []
+            for (const part of parts) {
+              if (part.text) callbacks.onDelta(part.text)
+            }
+          } catch {
+            // ignore partial JSON
+          }
+        }
+      }
+      callbacks.onDone?.()
+    } catch (err) {
+      if (signal.aborted) {
+        callbacks.onDone?.()
+        return
+      }
+      callbacks.onError(`${vendor.label} 请求失败：${err instanceof Error ? err.message : String(err)}`)
+    }
+    return
   }
 
+  // OpenAI / DeepSeek / 自定义兼容协议 (/chat/completions SSE)
+  const url = `${baseUrl}/chat/completions`
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = []
+  if (systemText) {
+    messages.push({ role: 'system', content: systemText })
+  }
+  for (const m of history.filter((x) => x.content.trim().length > 0).slice(-20)) {
+    messages.push({ role: m.role, content: m.content })
+  }
+  messages.push({ role: 'user', content: userText })
+
   try {
-    callbacks.onStatus?.('正在连接 Gemini…')
+    callbacks.onStatus?.(`正在连接 ${vendor.shortLabel}…`)
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        stream: true,
+      }),
       signal,
     })
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '')
-      callbacks.onError(`Gemini API 错误（HTTP ${res.status}）：${errText.slice(0, 260)}`)
+      callbacks.onError(`${vendor.label} API 错误（HTTP ${res.status}）：${errText.slice(0, 260)}`)
       return
     }
-
     if (!res.body) {
-      callbacks.onError('Gemini 未返回流式响应体')
+      callbacks.onError('未返回流式响应体')
       return
     }
 
@@ -426,13 +691,16 @@ export async function streamGeminiChat(
         if (!jsonStr || jsonStr === '[DONE]') continue
         try {
           const parsed = JSON.parse(jsonStr) as {
-            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+            choices?: Array<{
+              delta?: { content?: string | null; reasoning_content?: string | null }
+            }>
           }
-          const parts = parsed.candidates?.[0]?.content?.parts ?? []
-          for (const part of parts) {
-            if (part.text) {
-              callbacks.onDelta(part.text)
-            }
+          const delta = parsed.choices?.[0]?.delta
+          if (delta?.reasoning_content) {
+            callbacks.onStatus?.('正在深度思考…')
+          }
+          if (delta?.content) {
+            callbacks.onDelta(delta.content)
           }
         } catch {
           // ignore partial SSE JSON
@@ -446,11 +714,11 @@ export async function streamGeminiChat(
       callbacks.onDone?.()
       return
     }
-    callbacks.onError(`Gemini 请求失败：${err instanceof Error ? err.message : String(err)}`)
+    callbacks.onError(`${vendor.label} 请求失败：${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
-/** 通过本地 Antigravity CLI (agy.exe) 流式对话（类似 Obsidian 的 Claudian） */
+/** 通过本地 Antigravity CLI (agy.exe) 流式对话（Agent 模式，类似 Obsidian Claudian） */
 export async function streamAntigravityChat(
   config: AIConfig,
   userText: string,
@@ -459,7 +727,7 @@ export async function streamAntigravityChat(
 ): Promise<{ requestId: string; abort: () => void } | null> {
   const bridge = window.mindDesktop?.ai
   if (!bridge) {
-    callbacks.onError('当前环境不是桌面端 Mind.exe，无法直接调用本地 Antigravity CLI。请在「数据设置」中切换到 Gemini API 模式。')
+    callbacks.onError('当前环境不是桌面端 Mind.exe，无法调用本地 Agent。请切换到「AI对话」模式使用。')
     return null
   }
 
@@ -467,7 +735,6 @@ export async function streamAntigravityChat(
   let receivedDelta = false
   let finished = false
 
-  // 仅在首轮对话时注入系统提示与 Mind 上下文，后续轮次由 --conversation 保持上下文记忆
   let finalPrompt = userText
   if (!existingConversationId) {
     const prefixParts: string[] = []
@@ -482,7 +749,7 @@ export async function streamAntigravityChat(
     }
   }
 
-  callbacks.onStatus?.('正在连接本地 Antigravity…')
+  callbacks.onStatus?.('正在连接本地 Agent（Antigravity）…')
 
   const cleanupRef = { fn: () => {} }
   const unsubscribe = bridge.onAgyEvent((ev: AgyStreamEvent) => {
@@ -491,7 +758,7 @@ export async function streamAntigravityChat(
       callbacks.onConversationId?.(ev.conversationId)
     }
     if (ev.type === 'init') {
-      callbacks.onStatus?.('Antigravity 已连接，正在思考…')
+      callbacks.onStatus?.('Agent 已连接，正在思考…')
       return
     }
     if (ev.type === 'status' && ev.text) {
@@ -538,7 +805,7 @@ export async function streamAntigravityChat(
   if (!startRes.ok) {
     finished = true
     unsubscribe()
-    callbacks.onError(startRes.error || '无法启动本地 Antigravity CLI')
+    callbacks.onError(startRes.error || '无法启动本地 Agent（Antigravity）')
     return null
   }
 
@@ -549,98 +816,6 @@ export async function streamAntigravityChat(
         finished = true
         unsubscribe()
         void bridge.abortAgy(requestId)
-        callbacks.onDone?.()
-      }
-    },
-  }
-}
-
-/** 通过本地 Google 官方 Gemini CLI 流式对话（Google 账号 OAuth 登录，免 API Key） */
-export async function streamGeminiCliChat(
-  config: AIConfig,
-  userText: string,
-  existingSessionId: string | undefined,
-  callbacks: StreamCallbacks,
-): Promise<{ requestId: string; abort: () => void } | null> {
-  const bridge = window.mindDesktop?.ai
-  if (!bridge) {
-    callbacks.onError('当前环境不是桌面端 Mind.exe，无法直接调用本地 Gemini CLI。手机端请使用 Gemini API 模式。')
-    return null
-  }
-
-  const requestId = uid('gclireq')
-  let finished = false
-
-  let finalPrompt = userText
-  if (!existingSessionId) {
-    const prefixParts: string[] = []
-    if (config.systemPrompt.trim()) {
-      prefixParts.push(config.systemPrompt.trim())
-    }
-    if (config.includeMindContext) {
-      prefixParts.push(buildMindContextSnapshot())
-    }
-    if (prefixParts.length > 0) {
-      finalPrompt = `${prefixParts.join('\n\n')}\n\n---\n用户消息：\n${userText}`
-    }
-  }
-
-  callbacks.onStatus?.('正在连接本地 Gemini CLI…')
-
-  const cleanupRef = { fn: () => {} }
-  const unsubscribe = bridge.onGeminiCliEvent((ev: AgyStreamEvent) => {
-    if (ev.requestId !== requestId || finished) return
-    if (ev.conversationId) {
-      callbacks.onConversationId?.(ev.conversationId)
-    }
-    if (ev.type === 'init') {
-      callbacks.onStatus?.('Gemini CLI 已连接，正在生成…')
-      return
-    }
-    if (ev.type === 'status' && ev.text) {
-      callbacks.onStatus?.(ev.text)
-      return
-    }
-    if (ev.type === 'delta' && ev.text) {
-      callbacks.onDelta(ev.text)
-      return
-    }
-    if (ev.type === 'error' && ev.error) {
-      callbacks.onError(ev.error)
-      return
-    }
-    if (ev.type === 'done') {
-      finished = true
-      cleanupRef.fn()
-      callbacks.onDone?.()
-    }
-  })
-  cleanupRef.fn = unsubscribe
-
-  const startRes = await bridge.startGeminiCli({
-    requestId,
-    geminiCliPath: config.geminiCliPath,
-    prompt: finalPrompt,
-    model: config.geminiCliModel,
-    cwd: config.geminiCliCwd || config.agyCwd,
-    sessionId: existingSessionId,
-    approvalMode: config.geminiCliApprovalMode,
-  })
-
-  if (!startRes.ok) {
-    finished = true
-    unsubscribe()
-    callbacks.onError(startRes.error || '无法启动本地 Gemini CLI')
-    return null
-  }
-
-  return {
-    requestId,
-    abort: () => {
-      if (!finished) {
-        finished = true
-        unsubscribe()
-        void bridge.abortGeminiCli(requestId)
         callbacks.onDone?.()
       }
     },

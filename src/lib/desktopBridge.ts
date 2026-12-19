@@ -31,16 +31,6 @@ export interface AgyStartPayload {
   permissionMode?: 'auto' | 'accept-edits' | 'plan' | 'bypass'
 }
 
-export interface GeminiCliStartPayload {
-  requestId: string
-  geminiCliPath?: string
-  prompt: string
-  model?: string
-  cwd?: string
-  sessionId?: string
-  approvalMode?: 'default' | 'auto_edit' | 'yolo' | 'plan'
-}
-
 export interface MindDesktopAIBridge {
   detectAgy: (customPath?: string) => Promise<{ ok: boolean; path: string; message: string }>
   listAgyModels: (customPath?: string) => Promise<{ ok: boolean; models: AgyModelOption[]; error?: string }>
@@ -48,14 +38,6 @@ export interface MindDesktopAIBridge {
   startAgy: (payload: AgyStartPayload) => Promise<{ ok: boolean; error?: string }>
   abortAgy: (requestId: string) => Promise<{ ok: boolean }>
   onAgyEvent: (handler: (event: AgyStreamEvent) => void) => () => void
-  detectGeminiCli: (
-    customPath?: string,
-  ) => Promise<{ ok: boolean; path: string; version: string; loggedIn: boolean; account: string; message: string }>
-  listGeminiCliModels: (customPath?: string) => Promise<{ ok: boolean; models: AgyModelOption[]; error?: string }>
-  loginGeminiCli: (customPath?: string) => Promise<{ ok: boolean; message: string }>
-  startGeminiCli: (payload: GeminiCliStartPayload) => Promise<{ ok: boolean; error?: string }>
-  abortGeminiCli: (requestId: string) => Promise<{ ok: boolean }>
-  onGeminiCliEvent: (handler: (event: AgyStreamEvent) => void) => () => void
 }
 
 interface MindDesktopBridge {

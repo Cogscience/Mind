@@ -16,15 +16,5 @@ contextBridge.exposeInMainWorld('mindDesktop', {
       ipcRenderer.on('mind:ai:agy-event', listener)
       return () => ipcRenderer.removeListener('mind:ai:agy-event', listener)
     },
-    detectGeminiCli: (customPath) => ipcRenderer.invoke('mind:ai:detect-gemini-cli', customPath),
-    listGeminiCliModels: (customPath) => ipcRenderer.invoke('mind:ai:list-gemini-cli-models', customPath),
-    loginGeminiCli: (customPath) => ipcRenderer.invoke('mind:ai:login-gemini-cli', customPath),
-    startGeminiCli: (payload) => ipcRenderer.invoke('mind:ai:start-gemini-cli', payload),
-    abortGeminiCli: (requestId) => ipcRenderer.invoke('mind:ai:abort-gemini-cli', requestId),
-    onGeminiCliEvent: (handler) => {
-      const listener = (_event, data) => handler(data)
-      ipcRenderer.on('mind:ai:gemini-cli-event', listener)
-      return () => ipcRenderer.removeListener('mind:ai:gemini-cli-event', listener)
-    },
   },
 })

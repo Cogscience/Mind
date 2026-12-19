@@ -22,14 +22,16 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  GEMINI_MODEL_PRESETS,
+  API_VENDORS,
+  getAPIVendorMeta,
+  getActiveAPIProfile,
   isAIConfigured,
+  streamAPIChat,
   streamAntigravityChat,
-  streamGeminiChat,
-  streamGeminiCliChat,
   useAIStore,
   type AIMessage,
   type AIProvider,
+  type APIVendorId,
 } from '../lib/ai'
 import { isDesktopHost } from '../lib/desktopBridge'
 import { cn, uid } from '../lib/utils'
@@ -235,6 +237,7 @@ export function AIPage() {
   const sessions = useAIStore((s) => s.sessions)
   const activeSessionId = useAIStore((s) => s.activeSessionId)
   const setConfig = useAIStore((s) => s.setConfig)
+  const setAPIProfile = useAIStore((s) => s.setAPIProfile)
   const createSession = useAIStore((s) => s.createSession)
   const selectSession = useAIStore((s) => s.selectSession)
   const deleteSession = useAIStore((s) => s.deleteSession)
@@ -251,6 +254,8 @@ export function AIPage() {
 
   const desktop = isDesktopHost()
   const configured = isAIConfigured(config)
+  const activeVendor = getAPIVendorMeta(config.apiVendor)
+  const activeProfile = getActiveAPIProfile(config)
   const activeSession = sessions.find((s) => s.id === activeSessionId) ?? null
 
   useEffect(() => {
@@ -264,8 +269,8 @@ export function AIPage() {
   }, [])
 
   const handleProviderSwitch = (provider: AIProvider) => {
-    if ((provider === 'antigravity' || provider === 'gemini-cli') && !desktop) {
-      toast('仅桌面端 Mind.exe 可调用本地 CLI，手机端请使用 Gemini API', 'warning')
+    if (provider === 'agent' && !desktop) {
+      toast('仅桌面端 Mind.exe 可调用本地 Agent，手机端请使用「AI对话」', 'warning')
       return
     }
     setConfig({ provider })
@@ -283,9 +288,9 @@ export function AIPage() {
 
     if (!configured) {
       toast(
-        config.provider === 'gemini'
-          ? '请先在「数据设置」中填写 Gemini API Key'
-          : '当前环境无法连接本地 Antigravity CLI，请在「数据设置」中检查配置',
+        config.provider === 'api'
+          ? `请先在「数据设置」中填写 ${activeVendor.label} 的 API Key`
+          : '当前环境无法连接本地 Agent（Antigravity），请在「数据设置」中检查配置',
         'warning',
       )
       return
@@ -302,25 +307,16 @@ export function AIPage() {
       createdAt: now,
     }
     const assistantMsgId = uid('msg')
-    const currentModel =
-      config.provider === 'antigravity'
-        ? config.agyModel
-        : config.provider === 'gemini-cli'
-          ? config.geminiCliModel
-          : config.geminiModel
+    const currentModel = config.provider === 'agent' ? config.agyModel : activeProfile.model
     const assistantMsg: AIMessage = {
       id: assistantMsgId,
       role: 'assistant',
       content: '',
       createdAt: now,
       provider: config.provider,
+      vendor: config.provider === 'api' ? config.apiVendor : undefined,
       model: currentModel,
-      statusText:
-        config.provider === 'antigravity'
-          ? '正在启动 Antigravity…'
-          : config.provider === 'gemini-cli'
-            ? '正在启动 Gemini CLI…'
-            : '正在连接 Gemini…',
+      statusText: config.provider === 'agent' ? '正在启动 Agent…' : `正在连接 ${activeVendor.shortLabel}…`,
     }
 
     appendMessage(session.id, userMsg)
@@ -337,42 +333,10 @@ export function AIPage() {
       }))
     }
 
-    if (config.provider === 'antigravity') {
+    if (config.provider === 'agent') {
       const handle = await streamAntigravityChat(config, text, session.agyConversationId, {
         onConversationId: (convId) => {
           updateSession(session.id, (s) => (s.agyConversationId === convId ? s : { ...s, agyConversationId: convId }))
-        },
-        onStatus: (statusText) => {
-          updateMessage(session.id, assistantMsgId, (m) => ({ ...m, statusText }))
-        },
-        onDelta: (delta) => {
-          updateMessage(session.id, assistantMsgId, (m) => ({
-            ...m,
-            content: m.content + delta,
-            statusText: undefined,
-          }))
-        },
-        onError: (errMsg) => {
-          updateMessage(session.id, assistantMsgId, (m) => ({
-            ...m,
-            error: errMsg,
-            statusText: undefined,
-          }))
-        },
-        onDone: finishStream,
-      })
-
-      if (handle) {
-        abortRef.current = handle.abort
-      } else {
-        finishStream()
-      }
-    } else if (config.provider === 'gemini-cli') {
-      const handle = await streamGeminiCliChat(config, text, session.geminiCliSessionId, {
-        onConversationId: (sessId) => {
-          updateSession(session.id, (s) =>
-            s.geminiCliSessionId === sessId ? s : { ...s, geminiCliSessionId: sessId },
-          )
         },
         onStatus: (statusText) => {
           updateMessage(session.id, assistantMsgId, (m) => ({ ...m, statusText }))
@@ -403,7 +367,7 @@ export function AIPage() {
       const controller = new AbortController()
       abortRef.current = () => controller.abort()
 
-      await streamGeminiChat(
+      await streamAPIChat(
         config,
         historySnapshot,
         text,
@@ -475,13 +439,7 @@ export function AIPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate">{s.title}</p>
                     <p className="mt-0.5 flex items-center gap-1 text-[10.5px] font-normal text-navy-400 dark:text-ink-500">
-                      <span>
-                        {s.provider === 'antigravity'
-                          ? 'Antigravity'
-                          : s.provider === 'gemini-cli'
-                            ? 'Gemini CLI'
-                            : 'Gemini API'}
-                      </span>
+                      <span>{s.provider === 'agent' ? 'Agent' : 'AI对话'}</span>
                       <span>·</span>
                       <span>{s.messages.length} 条</span>
                     </p>
@@ -510,50 +468,38 @@ export function AIPage() {
         {/* 顶部引擎与模型控制条 */}
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-2.5 dark:border-ink-800">
           <div className="flex flex-wrap items-center gap-2">
-            {/* 引擎切换胶囊 */}
+            {/* 引擎切换胶囊：Agent / AI对话 */}
             <div className="inline-flex rounded-xl border border-navy-100 bg-navy-50/70 p-0.5 dark:border-ink-800 dark:bg-ink-900/60">
               <button
                 type="button"
-                onClick={() => handleProviderSwitch('antigravity')}
+                onClick={() => handleProviderSwitch('agent')}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
-                  config.provider === 'antigravity'
+                  config.provider === 'agent'
                     ? 'bg-white text-navy-900 shadow-sm dark:bg-accent-600 dark:text-white'
                     : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
                 )}
               >
                 <Terminal size={13} />
-                Antigravity
+                Agent
               </button>
               <button
                 type="button"
-                onClick={() => handleProviderSwitch('gemini-cli')}
+                onClick={() => handleProviderSwitch('api')}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
-                  config.provider === 'gemini-cli'
+                  config.provider === 'api'
                     ? 'bg-white text-navy-900 shadow-sm dark:bg-accent-600 dark:text-white'
                     : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
                 )}
               >
                 <Sparkles size={13} />
-                Gemini CLI
-              </button>
-              <button
-                type="button"
-                onClick={() => handleProviderSwitch('gemini')}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
-                  config.provider === 'gemini'
-                    ? 'bg-white text-navy-900 shadow-sm dark:bg-accent-600 dark:text-white'
-                    : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
-                )}
-              >
-                Gemini API
+                AI对话
               </button>
             </div>
 
-            {/* 模型下拉 */}
-            {config.provider === 'antigravity' ? (
+            {/* 模型选择器 */}
+            {config.provider === 'agent' ? (
               <select
                 value={config.agyModel}
                 onChange={(e) => setConfig({ agyModel: e.target.value })}
@@ -565,35 +511,40 @@ export function AIPage() {
                   </option>
                 ))}
               </select>
-            ) : config.provider === 'gemini-cli' ? (
-              <select
-                value={config.geminiCliModel}
-                onChange={(e) => setConfig({ geminiCliModel: e.target.value })}
-                className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
-              >
-                {config.geminiCliCachedModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
             ) : (
-              <select
-                value={
-                  GEMINI_MODEL_PRESETS.some((m) => m.id === config.geminiModel) ? config.geminiModel : config.geminiModel
-                }
-                onChange={(e) => setConfig({ geminiModel: e.target.value })}
-                className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
-              >
-                {GEMINI_MODEL_PRESETS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                  </option>
-                ))}
-                {!GEMINI_MODEL_PRESETS.some((m) => m.id === config.geminiModel) ? (
-                  <option value={config.geminiModel}>{config.geminiModel}</option>
-                ) : null}
-              </select>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={config.apiVendor}
+                  onChange={(e) => setConfig({ apiVendor: e.target.value as APIVendorId })}
+                  className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                >
+                  {API_VENDORS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.shortLabel}
+                    </option>
+                  ))}
+                </select>
+                {activeVendor.models.length > 0 ? (
+                  <select
+                    value={activeProfile.model}
+                    onChange={(e) => setAPIProfile(activeVendor.id, { model: e.target.value })}
+                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none focus:border-accent-500 dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                  >
+                    {activeVendor.models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.id}
+                      </option>
+                    ))}
+                    {!activeVendor.models.some((m) => m.id === activeProfile.model) && activeProfile.model ? (
+                      <option value={activeProfile.model}>{activeProfile.model}</option>
+                    ) : null}
+                  </select>
+                ) : (
+                  <span className="rounded-xl border border-navy-100 px-2.5 py-1 font-mono text-[11.5px] text-navy-500 dark:border-ink-800 dark:text-ink-300">
+                    {activeProfile.model || '未填模型'}
+                  </span>
+                )}
+              </div>
             )}
           </div>
 
@@ -631,16 +582,14 @@ export function AIPage() {
                 <Bot size={26} />
               </div>
               <h2 className="text-[20px] font-bold text-navy-900 dark:text-ink-50">
-                Mind AI 助手
+                Mind AI
               </h2>
               <p className="mt-1.5 text-center text-[13px] text-navy-400 dark:text-ink-400">
-                {config.provider === 'antigravity'
-                  ? '当前已接入本地 Antigravity CLI（支持你的全部 Skill、MCP 插件与多轮会话）'
-                  : config.provider === 'gemini-cli'
-                    ? '当前已接入 Google 官方 Gemini CLI（直接用 Google 账号登录，免 API Key）'
-                    : configured
-                      ? `当前已接入 Gemini API（${config.geminiModel}）`
-                      : '尚未配置 Gemini API Key，点击右上角「配置」即可连接'}
+                {config.provider === 'agent'
+                  ? '当前为 Agent 模式（本地 Antigravity，支持你的全部 Skill、MCP 插件与多轮会话）'
+                  : configured
+                    ? `当前为 AI对话模式（${activeVendor.label} · ${activeProfile.model}）`
+                    : `尚未配置 ${activeVendor.label} 的 API Key，点击右上角「配置」即可连接`}
               </p>
 
               {!configured ? (
@@ -673,11 +622,12 @@ export function AIPage() {
             <div className="mx-auto flex max-w-3xl flex-col gap-4">
               {activeSession.messages.map((msg) => {
                 const isUser = msg.role === 'user'
+                const msgVendorLabel = msg.vendor ? getAPIVendorMeta(msg.vendor).shortLabel : 'AI对话'
                 return (
                   <div key={msg.id} className={cn('flex gap-3', isUser ? 'justify-end' : 'justify-start')}>
                     {!isUser ? (
                       <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-500/15 text-accent-600 dark:bg-accent-500/20 dark:text-accent-300">
-                        {msg.provider === 'antigravity' ? <Terminal size={14} /> : <Sparkles size={14} />}
+                        {msg.provider === 'agent' ? <Terminal size={14} /> : <Sparkles size={14} />}
                       </div>
                     ) : null}
 
@@ -712,11 +662,7 @@ export function AIPage() {
                           {msg.content && !msg.statusText ? (
                             <div className="mt-2 flex items-center justify-between gap-3 border-t border-navy-100/70 pt-1.5 text-[10.5px] text-navy-400 dark:border-ink-800/80 dark:text-ink-500">
                               <span>
-                                {msg.provider === 'antigravity'
-                                  ? 'Antigravity'
-                                  : msg.provider === 'gemini-cli'
-                                    ? 'Gemini CLI'
-                                    : 'Gemini API'}
+                                {msg.provider === 'agent' ? 'Agent' : `AI对话 · ${msgVendorLabel}`}
                                 {msg.model ? ` · ${msg.model}` : ''}
                               </span>
                               <button
@@ -766,11 +712,9 @@ export function AIPage() {
                   }
                 }}
                 placeholder={
-                  config.provider === 'antigravity'
-                    ? '向 Antigravity 提问，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）'
-                    : config.provider === 'gemini-cli'
-                      ? '向 Google Gemini CLI 提问…（Enter 发送，Shift+Enter 换行）'
-                      : '向 Gemini API 提问…（Enter 发送，Shift+Enter 换行）'
+                  config.provider === 'agent'
+                    ? '向 Agent 发送任务，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）'
+                    : `向 ${activeVendor.shortLabel} 提问…（Enter 发送，Shift+Enter 换行）`
                 }
                 className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[13.5px] leading-relaxed text-navy-900 outline-none placeholder:text-navy-400 dark:text-ink-50 dark:placeholder:text-ink-500"
               />
@@ -798,19 +742,14 @@ export function AIPage() {
             </div>
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-navy-400 dark:text-ink-500">
               <span>
-                引擎：
-                {config.provider === 'antigravity'
-                  ? `Antigravity (${config.agyModel})`
-                  : config.provider === 'gemini-cli'
-                    ? `Gemini CLI (${config.geminiCliModel})`
-                    : `Gemini API (${config.geminiModel})`}
-                {config.provider === 'antigravity' && config.agyCwd ? ` · 目录：${config.agyCwd}` : ''}
-                {config.provider === 'gemini-cli' && (config.geminiCliCwd || config.agyCwd)
-                  ? ` · 目录：${config.geminiCliCwd || config.agyCwd}`
-                  : ''}
+                模式：
+                {config.provider === 'agent'
+                  ? `Agent (${config.agyModel})`
+                  : `AI对话 · ${activeVendor.shortLabel} (${activeProfile.model})`}
+                {config.provider === 'agent' && config.agyCwd ? ` · 目录：${config.agyCwd}` : ''}
               </span>
-              {activeSession?.agyConversationId || activeSession?.geminiCliSessionId ? (
-                <span className="font-mono opacity-80">会话已连接（多轮记忆中）</span>
+              {activeSession?.agyConversationId ? (
+                <span className="font-mono opacity-80">Agent 会话已连接（多轮记忆中）</span>
               ) : null}
             </div>
           </div>
