@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { diffDays, todayISO, weekDays } from './date'
 import { isDesktopHost, type AgyModelOption, type AgyStreamEvent, type DesktopAgentVendor } from './desktopBridge'
+import { buildObsidianAgentContext, usePluginsStore } from './plugins'
 import { uid } from './utils'
 import { useWorkspaceStore } from '../store/workspace'
 
@@ -1066,6 +1067,10 @@ export async function streamAgentChat(
   let receivedDelta = false
   let finished = false
 
+  const pluginState = usePluginsStore.getState()
+  const obsidianEnabled = Boolean(pluginState.enabled['obsidian-bridge'] && pluginState.obsidian.vaultPath.trim())
+  const extraDirs = obsidianEnabled ? [pluginState.obsidian.vaultPath.trim()] : []
+
   let finalPrompt = userText
   if (!existingConversationId) {
     const prefixParts: string[] = []
@@ -1074,6 +1079,10 @@ export async function streamAgentChat(
     }
     if (config.includeMindContext) {
       prefixParts.push(buildMindContextSnapshot())
+    }
+    if (obsidianEnabled) {
+      const obsCtx = buildObsidianAgentContext()
+      if (obsCtx) prefixParts.push(obsCtx)
     }
     if (prefixParts.length > 0) {
       finalPrompt = `${prefixParts.join('\n\n')}\n\n---\n用户消息：\n${userText}`
@@ -1130,6 +1139,7 @@ export async function streamAgentChat(
     prompt: finalPrompt,
     model: profile.model,
     cwd: profile.cwd,
+    extraDirs,
     conversationId: existingConversationId,
     permissionMode: profile.permissionMode,
     customArgs: profile.customArgs,

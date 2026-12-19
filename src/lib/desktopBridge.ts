@@ -30,6 +30,7 @@ export interface AgentStartPayload {
   prompt: string
   model?: string
   cwd?: string
+  extraDirs?: string[]
   conversationId?: string
   permissionMode?: 'auto' | 'accept-edits' | 'plan' | 'bypass'
   customArgs?: string
@@ -53,12 +54,36 @@ export interface MindDesktopAIBridge {
   onAgentEvent: (handler: (event: AgyStreamEvent) => void) => () => void
 }
 
+export interface ObsidianVaultInfo {
+  id: string
+  name: string
+  path: string
+  open: boolean
+  exists: boolean
+}
+
+export interface ObsidianDetectResult {
+  ok: boolean
+  vaults: ObsidianVaultInfo[]
+  cliPath: string
+  cliExists: boolean
+  exePath: string
+  topFolders: string[]
+}
+
+export interface MindDesktopObsidianBridge {
+  detect: (customCliPath?: string) => Promise<ObsidianDetectResult>
+  listFolders: (vaultPath: string) => Promise<{ ok: boolean; folders: string[] }>
+  open: (payload?: { vaultName?: string; file?: string }) => Promise<{ ok: boolean; error?: string }>
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
   syncTheme: (theme: 'light' | 'dark') => void
   openMain: () => void
   ai?: MindDesktopAIBridge
+  obsidian?: MindDesktopObsidianBridge
 }
 
 declare global {

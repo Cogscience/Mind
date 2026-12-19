@@ -98,6 +98,94 @@ function resolveAgentExecutable(vendor, customPath) {
   return trimmed
 }
 
+function detectObsidianInstallation(customCliPath) {
+  const appData = process.env.APPDATA || ''
+  const localAppData = process.env.LOCALAPPDATA || ''
+  const userProfile = process.env.USERPROFILE || process.env.HOME || ''
+
+  // 1. 从 %APPDATA%\obsidian\obsidian.json 自动读取所有 Obsidian 仓库
+  const vaults = []
+  const obsJsonPath = path.join(appData, 'obsidian', 'obsidian.json')
+  if (appData && fs.existsSync(obsJsonPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(obsJsonPath, 'utf8'))
+      if (parsed && parsed.vaults && typeof parsed.vaults === 'object') {
+        for (const [id, info] of Object.entries(parsed.vaults)) {
+          if (info && typeof info.path === 'string' && info.path.trim()) {
+            const p = info.path.trim()
+            vaults.push({
+              id,
+              name: path.basename(p),
+              path: p,
+              open: Boolean(info.open),
+              exists: fs.existsSync(p),
+            })
+          }
+        }
+      }
+    } catch {
+      // ignore malformed json
+    }
+  }
+  vaults.sort((a, b) => Number(b.open) - Number(a.open))
+
+  // 2. 自动检测 Obsidian 官方 CLI (Obsidian.com) 与主程序 (Obsidian.exe)
+  let cliPath = typeof customCliPath === 'string' && customCliPath.trim() ? customCliPath.trim() : ''
+  if (!cliPath) {
+    const cliCandidates = [
+      'E:\\software\\Obsidian\\Obsidian.com',
+      path.join(localAppData, 'Obsidian', 'Obsidian.com'),
+      path.join(localAppData, 'Programs', 'obsidian', 'Obsidian.com'),
+      path.join(userProfile, 'AppData', 'Local', 'Obsidian', 'Obsidian.com'),
+      'C:\\Program Files\\Obsidian\\Obsidian.com',
+    ]
+    for (const c of cliCandidates) {
+      if (c && fs.existsSync(c)) {
+        cliPath = c
+        break
+      }
+    }
+  }
+
+  let exePath = ''
+  const exeCandidates = [
+    cliPath ? cliPath.replace(/\.com$/i, '.exe') : '',
+    'E:\\software\\Obsidian\\Obsidian.exe',
+    path.join(localAppData, 'Obsidian', 'Obsidian.exe'),
+    path.join(localAppData, 'Programs', 'obsidian', 'Obsidian.exe'),
+    'C:\\Program Files\\Obsidian\\Obsidian.exe',
+  ]
+  for (const c of exeCandidates) {
+    if (c && fs.existsSync(c)) {
+      exePath = c
+      break
+    }
+  }
+
+  // 读取首选仓库的顶层文件夹列表（供注入给 Agent）
+  const primaryVault = vaults.find((v) => v.exists) || vaults[0]
+  let topFolders = []
+  if (primaryVault && fs.existsSync(primaryVault.path)) {
+    try {
+      topFolders = fs
+        .readdirSync(primaryVault.path, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+        .map((d) => d.name)
+        .slice(0, 20)
+    } catch {
+      // ignore
+    }
+  }
+
+  return {
+    vaults,
+    cliPath,
+    cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+    exePath,
+    topFolders,
+  }
+}
+
 function splitArgString(raw) {
   if (!raw || typeof raw !== 'string') return []
   const args = []
@@ -476,11 +564,19 @@ app.whenReady().then(() => {
     const model = typeof payload?.model === 'string' ? payload.model.trim() : ''
     const convId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : ''
     const perm = payload?.permissionMode || 'auto'
+    const extraDirs = Array.isArray(payload?.extraDirs)
+      ? payload.extraDirs
+          .filter((d) => typeof d === 'string' && d.trim() && fs.existsSync(d.trim()))
+          .map((d) => d.trim())
+      : []
 
     if (vendor === 'antigravity') {
       args = ['--output-format', 'stream-json']
       if (model) args.push('--model', model)
       if (convId) args.push('--conversation', convId)
+      for (const dir of extraDirs) {
+        args.push('--add-dir', dir)
+      }
       if (perm === 'bypass') args.push('--dangerously-skip-permissions')
       else if (perm === 'auto' || perm === 'accept-edits' || perm === 'plan') args.push('--mode', perm)
       args.push('-p', prompt)
@@ -488,6 +584,9 @@ app.whenReady().then(() => {
       args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
       if (model) args.push('--model', model)
       if (convId) args.push('--resume', convId)
+      for (const dir of extraDirs) {
+        args.push('--add-dir', dir)
+      }
       if (perm === 'bypass') args.push('--dangerously-skip-permissions')
       else if (perm === 'accept-edits') args.push('--permission-mode', 'acceptEdits')
       else if (perm === 'plan') args.push('--permission-mode', 'plan')
@@ -495,6 +594,9 @@ app.whenReady().then(() => {
     } else if (vendor === 'codex') {
       args = convId ? ['exec', 'resume', convId, '--json'] : ['exec', '--json']
       if (model) args.push('--model', model)
+      for (const dir of extraDirs) {
+        args.push('--add-dir', dir)
+      }
       if (perm === 'bypass' || perm === 'auto' || perm === 'accept-edits') args.push('--full-auto')
       args.push('-')
       pipePromptToStdin = true
@@ -714,6 +816,50 @@ app.whenReady().then(() => {
       return { ok: true }
     }
     return { ok: false }
+  })
+
+  // ---------------- Obsidian 知识库连接插件 IPC ----------------
+  ipcMain.handle('mind:obsidian:detect', async (_event, customCliPath) => {
+    const info = detectObsidianInstallation(customCliPath)
+    return { ok: true, ...info }
+  })
+
+  ipcMain.handle('mind:obsidian:list-folders', async (_event, vaultPath) => {
+    if (!vaultPath || typeof vaultPath !== 'string' || !fs.existsSync(vaultPath)) {
+      return { ok: false, folders: [] }
+    }
+    try {
+      const folders = fs
+        .readdirSync(vaultPath, { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+        .map((d) => d.name)
+        .slice(0, 24)
+      return { ok: true, folders }
+    } catch {
+      return { ok: false, folders: [] }
+    }
+  })
+
+  ipcMain.handle('mind:obsidian:open', async (_event, payload) => {
+    const vaultName = typeof payload?.vaultName === 'string' ? payload.vaultName.trim() : ''
+    const file = typeof payload?.file === 'string' ? payload.file.trim() : ''
+    try {
+      if (vaultName) {
+        const params = new URLSearchParams({ vault: vaultName })
+        if (file) params.set('file', file)
+        await shell.openExternal(`obsidian://open?${params.toString()}`)
+        return { ok: true }
+      }
+      const info = detectObsidianInstallation()
+      if (info.exePath) {
+        const child = spawn(info.exePath, [], { detached: true, stdio: 'ignore' })
+        child.unref()
+        return { ok: true }
+      }
+      return { ok: false, error: '未找到 Obsidian 客户端' }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
   })
 
   setupTray()

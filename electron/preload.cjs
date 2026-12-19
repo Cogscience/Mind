@@ -18,4 +18,9 @@ contextBridge.exposeInMainWorld('mindDesktop', {
       return () => ipcRenderer.removeListener('mind:ai:agent-event', listener)
     },
   },
+  obsidian: {
+    detect: (customCliPath) => ipcRenderer.invoke('mind:obsidian:detect', customCliPath),
+    listFolders: (vaultPath) => ipcRenderer.invoke('mind:obsidian:list-folders', vaultPath),
+    open: (payload) => ipcRenderer.invoke('mind:obsidian:open', payload),
+  },
 })

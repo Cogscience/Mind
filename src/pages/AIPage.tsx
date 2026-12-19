@@ -44,6 +44,7 @@ import {
   type AgentVendorId,
 } from '../lib/ai'
 import { isDesktopHost, type AgyUsageItem } from '../lib/desktopBridge'
+import { usePluginsStore } from '../lib/plugins'
 import { cn, uid } from '../lib/utils'
 import { toast } from '../store/ui'
 
@@ -278,6 +279,10 @@ export function AIPage() {
 
   const desktop = isDesktopHost()
   const configured = isAIConfigured(config)
+  const quotaPluginEnabled = usePluginsStore((s) => s.enabled['quota-monitor'])
+  const obsidianPluginEnabled = usePluginsStore((s) => s.enabled['obsidian-bridge'])
+  const obsidianConfig = usePluginsStore((s) => s.obsidian)
+  const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
   const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
   const activeAgentProfile = getActiveAgentProfile(config)
   const agentModelOptions =
@@ -315,12 +320,28 @@ export function AIPage() {
   }, [config])
 
   useEffect(() => {
+    if (desktop && obsidianPluginEnabled && !obsidianConfig.vaultPath) {
+      void autoDetectObsidian()
+    }
+  }, [desktop, obsidianPluginEnabled, obsidianConfig.vaultPath, autoDetectObsidian])
+
+  useEffect(() => {
+    if (!quotaPluginEnabled) return
     if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
       void refreshAgyUsage()
     } else if (config.provider === 'api') {
       void refreshAPIBalance()
     }
-  }, [config.provider, config.agentVendor, config.apiVendor, activeProfile.apiKey, activeProfile.baseUrl, refreshAgyUsage, refreshAPIBalance])
+  }, [
+    quotaPluginEnabled,
+    config.provider,
+    config.agentVendor,
+    config.apiVendor,
+    activeProfile.apiKey,
+    activeProfile.baseUrl,
+    refreshAgyUsage,
+    refreshAPIBalance,
+  ])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -414,10 +435,12 @@ export function AIPage() {
         statusText: undefined,
       }))
       // 回复结束后自动刷新一次额度/余额
-      if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
-        void refreshAgyUsage()
-      } else if (config.provider === 'api') {
-        void refreshAPIBalance()
+      if (quotaPluginEnabled) {
+        if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
+          void refreshAgyUsage()
+        } else if (config.provider === 'api') {
+          void refreshAPIBalance()
+        }
       }
     }
 
@@ -675,6 +698,34 @@ export function AIPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {config.provider === 'agent' && obsidianPluginEnabled ? (
+              <Link
+                to="/settings?section=plugins"
+                title={
+                  obsidianConfig.vaultPath
+                    ? `Obsidian 知识库已连接：${obsidianConfig.vaultPath}（点击管理插件）`
+                    : '点击配置 Obsidian 知识库连接'
+                }
+                style={
+                  obsidianConfig.vaultPath
+                    ? {
+                        borderColor: 'var(--accent-strong)',
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent-strong)',
+                      }
+                    : undefined
+                }
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
+                  !obsidianConfig.vaultPath &&
+                    'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
+                )}
+              >
+                <BookOpen size={12} />
+                Obsidian{obsidianConfig.vaultName ? ` · ${obsidianConfig.vaultName}` : ''}
+              </Link>
+            ) : null}
+
             <button
               type="button"
               onClick={() => setConfig({ includeMindContext: !config.includeMindContext })}
@@ -904,7 +955,8 @@ export function AIPage() {
               </div>
             </div>
 
-            {/* 插件 1：右侧额度 / 余额小组件 */}
+            {/* 插件 1：右侧额度 / 余额小组件（可在「设置 → 插件」中随时开关） */}
+            {quotaPluginEnabled ? (
             <div className="flex shrink-0 flex-col justify-between rounded-2xl border border-navy-100 bg-white/70 px-3 py-2.5 dark:border-white/12 dark:bg-white/[0.04] sm:w-[152px]">
               {config.provider === 'agent' ? (
                 <>
@@ -1015,6 +1067,7 @@ export function AIPage() {
                 </>
               )}
             </div>
+            ) : null}
           </div>
         </footer>
       </section>

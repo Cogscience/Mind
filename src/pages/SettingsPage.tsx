@@ -6,6 +6,7 @@ import {
   Download,
   Moon,
   Palette,
+  Puzzle,
   RotateCcw,
   Save,
   Sun,
@@ -25,6 +26,7 @@ import {
   useAIStore,
 } from '../lib/ai'
 import { isCloudSyncConfigured, useCloudSyncStore } from '../lib/cloudSync'
+import { MIND_PLUGINS, usePluginsStore } from '../lib/plugins'
 import { formatTimeFromISO } from '../lib/date'
 import { ACCENT_THEMES, cn, formatBytes, safeParseJSON } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
@@ -32,10 +34,11 @@ import { toast } from '../store/ui'
 import { PageHeader } from '../components/layout/PageHeader'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { CloudSyncCard } from '../components/settings/CloudSyncCard'
+import { PluginsPanel } from '../components/settings/PluginsPanel'
 import { ConfirmDialog, Modal } from '../components/ui/Modal'
 import { Badge, Button, StatCard } from '../components/ui'
 
-type SettingsSection = 'theme' | 'sync' | 'ai' | 'data'
+type SettingsSection = 'theme' | 'sync' | 'ai' | 'data' | 'plugins'
 
 export function SettingsPage() {
   const settings = useWorkspaceStore((s) => s.settings)
@@ -73,6 +76,10 @@ export function SettingsPage() {
   const activeVendor = getAPIVendorMeta(aiConfig.apiVendor)
   const activeAPIProfile = getActiveAPIProfile(aiConfig)
 
+  const pluginEnabled = usePluginsStore((s) => s.enabled)
+  const obsidianConfig = usePluginsStore((s) => s.obsidian)
+  const enabledPluginCount = MIND_PLUGINS.filter((p) => pluginEnabled[p.id]).length
+
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeSection, setActiveSection] = useState<SettingsSection | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -82,7 +89,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     const param = searchParams.get('section')
-    if (param === 'theme' || param === 'sync' || param === 'ai' || param === 'data') {
+    if (param === 'theme' || param === 'sync' || param === 'ai' || param === 'data' || param === 'plugins') {
       setActiveSection(param)
       setSearchParams({}, { replace: true })
     }
@@ -234,6 +241,27 @@ export function SettingsPage() {
       meta: (
         <span className="text-[12px] text-navy-500 dark:text-ink-300">
           {projects.length} 个项目 · {tasks.length} 条任务 · {notes.length} 篇笔记
+        </span>
+      ),
+    },
+    {
+      id: 'plugins',
+      title: '插件',
+      subtitle: '管理 Mind 已安装的扩展插件，查看功能介绍、配置参数并随时控制开关。',
+      icon: Puzzle,
+      iconBg: 'bg-fuchsia-500/15 text-fuchsia-600 dark:bg-fuchsia-500/20 dark:text-fuchsia-300',
+      statusText: `已启用 ${enabledPluginCount}/${MIND_PLUGINS.length}`,
+      statusTone: enabledPluginCount > 0 ? 'ok' : 'neutral',
+      meta: (
+        <span className="truncate text-[12px] text-navy-500 dark:text-ink-300">
+          {[
+            pluginEnabled['quota-monitor'] ? '额度监控' : null,
+            pluginEnabled['obsidian-bridge']
+              ? `Obsidian${obsidianConfig.vaultName ? ` (${obsidianConfig.vaultName})` : ''}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ') || '当前暂无启用中的插件'}
         </span>
       ),
     },
@@ -409,6 +437,17 @@ export function SettingsPage() {
         </p>
       </Modal>
 
+      {/* 弹窗 5：插件 */}
+      <Modal
+        open={activeSection === 'plugins'}
+        title="插件"
+        subtitle="点击任意插件查看详细功能介绍与配置，使用右侧开关随时启用或关闭"
+        onClose={() => setActiveSection(null)}
+        width="max-w-3xl"
+      >
+        <PluginsPanel />
+      </Modal>
+
       <ConfirmDialog
         open={confirmReset}
         title="恢复示例数据"
@@ -422,6 +461,17 @@ export function SettingsPage() {
         }}
       />
 
+      {/* 弹窗 5：插件 */}
+      <Modal
+        open={activeSection === 'plugins'}
+        title="插件"
+        subtitle="点击任意插件查看详细功能介绍与配置，使用右侧开关随时启用或关闭"
+        onClose={() => setActiveSection(null)}
+        width="max-w-3xl"
+      >
+        <PluginsPanel />
+      </Modal>
+
       <ConfirmDialog
         open={confirmClear}
         title="清除本地数据"
@@ -434,6 +484,17 @@ export function SettingsPage() {
           setConfirmClearFinal(true)
         }}
       />
+
+      {/* 弹窗 5：插件 */}
+      <Modal
+        open={activeSection === 'plugins'}
+        title="插件"
+        subtitle="点击任意插件查看详细功能介绍与配置，使用右侧开关随时启用或关闭"
+        onClose={() => setActiveSection(null)}
+        width="max-w-3xl"
+      >
+        <PluginsPanel />
+      </Modal>
 
       <ConfirmDialog
         open={confirmClearFinal}
