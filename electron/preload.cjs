@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     listAgyModels: (customPath) => ipcRenderer.invoke('mind:ai:list-agy-models', customPath),
     getAgyUsage: (customPath) => ipcRenderer.invoke('mind:ai:get-agy-usage', customPath),
     pickDirectory: (defaultPath) => ipcRenderer.invoke('mind:ai:pick-directory', defaultPath),
+    pickFiles: (defaultPath) => ipcRenderer.invoke('mind:ai:pick-files', defaultPath),
     startAgent: (payload) => ipcRenderer.invoke('mind:ai:start-agent', payload),
     abortAgent: (requestId) => ipcRenderer.invoke('mind:ai:abort-agent', requestId),
     onAgentEvent: (handler) => {

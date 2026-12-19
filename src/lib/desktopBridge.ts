@@ -44,11 +44,20 @@ export interface AgyUsageItem {
   resetAt: string
 }
 
+export interface PickedAttachment {
+  path?: string
+  name: string
+  isImage: boolean
+  previewDataUrl?: string
+  textContent?: string
+}
+
 export interface MindDesktopAIBridge {
   detectAgent: (vendor: DesktopAgentVendor, customPath?: string) => Promise<{ ok: boolean; path: string; message: string }>
   listAgyModels: (customPath?: string) => Promise<{ ok: boolean; models: AgyModelOption[]; error?: string }>
   getAgyUsage: (customPath?: string) => Promise<{ ok: boolean; items: AgyUsageItem[]; error?: string }>
   pickDirectory: (defaultPath?: string) => Promise<string | null>
+  pickFiles: (defaultPath?: string) => Promise<PickedAttachment[]>
   startAgent: (payload: AgentStartPayload) => Promise<{ ok: boolean; error?: string }>
   abortAgent: (requestId: string) => Promise<{ ok: boolean }>
   onAgentEvent: (handler: (event: AgyStreamEvent) => void) => () => void

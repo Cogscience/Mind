@@ -526,7 +526,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('mind:ai:pick-directory', async (_event, defaultPath) => {
     const options = {
-      title: '选择 Agent 工作目录',
+      title: '选择 Agent 工作区',
       properties: ['openDirectory'],
     }
     if (defaultPath && typeof defaultPath === 'string' && fs.existsSync(defaultPath)) {
@@ -535,6 +535,41 @@ app.whenReady().then(() => {
     const result = await dialog.showOpenDialog(mainWindow || undefined, options)
     if (result.canceled || !result.filePaths.length) return null
     return result.filePaths[0]
+  })
+
+  ipcMain.handle('mind:ai:pick-files', async (_event, defaultPath) => {
+    const options = {
+      title: '添加文件或图片到对话',
+      properties: ['openFile', 'multiSelections'],
+    }
+    if (defaultPath && typeof defaultPath === 'string' && fs.existsSync(defaultPath)) {
+      options.defaultPath = defaultPath
+    }
+    const result = await dialog.showOpenDialog(mainWindow || undefined, options)
+    if (result.canceled || !result.filePaths.length) return []
+
+    const imageExts = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'])
+    const textExts = new Set(['.txt', '.md', '.json', '.csv', '.ts', '.tsx', '.js', '.jsx', '.py', '.m', '.html', '.css', '.yml', '.yaml', '.xml', '.log'])
+
+    return result.filePaths.map((filePath) => {
+      const name = path.basename(filePath)
+      const ext = path.extname(filePath).toLowerCase()
+      const isImage = imageExts.has(ext)
+      let previewDataUrl = ''
+      let textContent = ''
+      try {
+        const stat = fs.statSync(filePath)
+        if (isImage && stat.size <= 8 * 1024 * 1024) {
+          const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : ext === '.webp' ? 'image/webp' : ext === '.gif' ? 'image/gif' : 'image/png'
+          previewDataUrl = `data:${mime};base64,${fs.readFileSync(filePath).toString('base64')}`
+        } else if (textExts.has(ext) && stat.size <= 256 * 1024) {
+          textContent = fs.readFileSync(filePath, 'utf8').slice(0, 12000)
+        }
+      } catch {
+        // ignore read error
+      }
+      return { path: filePath, name, isImage, previewDataUrl, textContent }
+    })
   })
 
   ipcMain.handle('mind:ai:start-agent', async (event, payload) => {

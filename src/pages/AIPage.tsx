@@ -7,8 +7,9 @@ import {
   Copy,
   Database,
   ExternalLink,
+  FileText,
   FolderKanban,
-  Gauge,
+  FolderOpen,
   Loader2,
   MessageSquare,
   Plus,
@@ -21,10 +22,12 @@ import {
   Trash2,
   TrendingUp,
   User,
-  Wallet,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { AISettingsCard } from '../components/settings/AISettingsCard'
+import { PluginsPanel } from '../components/settings/PluginsPanel'
+import { Modal } from '../components/ui/Modal'
 import {
   AGENT_VENDORS,
   API_VENDORS,
@@ -43,10 +46,14 @@ import {
   type APIVendorId,
   type AgentVendorId,
 } from '../lib/ai'
-import { isDesktopHost, type AgyUsageItem } from '../lib/desktopBridge'
+import { isDesktopHost, type AgyUsageItem, type PickedAttachment } from '../lib/desktopBridge'
 import { usePluginsStore } from '../lib/plugins'
 import { cn, uid } from '../lib/utils'
 import { toast } from '../store/ui'
+
+interface ComposerAttachment extends PickedAttachment {
+  id: string
+}
 
 const QUICK_PROMPTS = [
   {
@@ -264,11 +271,15 @@ export function AIPage() {
   const updateMessage = useAIStore((s) => s.updateMessage)
 
   const [input, setInput] = useState('')
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [streaming, setStreaming] = useState(false)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
+  const [showConfigModal, setShowConfigModal] = useState(false)
+  const [showPluginsModal, setShowPluginsModal] = useState(false)
   const abortRef = useRef<(() => void) | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const webFileInputRef = useRef<HTMLInputElement>(null)
 
   // 插件 1：额度与余额状态
   const [agyUsage, setAgyUsage] = useState<AgyUsageItem[]>([])
@@ -377,6 +388,78 @@ export function AIPage() {
     setConfig({ provider })
   }
 
+  const handlePickWorkspace = async () => {
+    if (!window.mindDesktop?.ai?.pickDirectory) return
+    const selected = await window.mindDesktop.ai.pickDirectory(activeAgentProfile.cwd)
+    if (selected) {
+      setAgentProfile(config.agentVendor, { cwd: selected })
+      toast(`工作区已切换为：${selected}`, 'success')
+    }
+  }
+
+  const handleAddAttachments = async () => {
+    if (desktop && window.mindDesktop?.ai?.pickFiles) {
+      const picked = await window.mindDesktop.ai.pickFiles(activeAgentProfile.cwd)
+      if (picked.length > 0) {
+        setAttachments((prev) => [...prev, ...picked.map((p) => ({ ...p, id: uid('att') }))])
+      }
+      return
+    }
+    webFileInputRef.current?.click()
+  }
+
+  const handleWebFileSelect = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    const added: ComposerAttachment[] = []
+    for (const file of Array.from(files)) {
+      const isImage = file.type.startsWith('image/')
+      if (isImage) {
+        const previewDataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+          reader.onerror = () => resolve('')
+          reader.readAsDataURL(file)
+        })
+        added.push({ id: uid('att'), name: file.name, isImage: true, previewDataUrl })
+      } else {
+        let textContent = ''
+        if (file.size <= 256 * 1024) {
+          textContent = (await file.text().catch(() => '')).slice(0, 12000)
+        }
+        added.push({ id: uid('att'), name: file.name, isImage: false, textContent })
+      }
+    }
+    if (added.length > 0) {
+      setAttachments((prev) => [...prev, ...added])
+    }
+  }
+
+  const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = Array.from(e.clipboardData?.items ?? [])
+    const imageItems = items.filter((item) => item.type.startsWith('image/'))
+    if (imageItems.length === 0) return
+    const added: ComposerAttachment[] = []
+    for (const item of imageItems) {
+      const file = item.getAsFile()
+      if (!file) continue
+      const previewDataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+        reader.onerror = () => resolve('')
+        reader.readAsDataURL(file)
+      })
+      added.push({
+        id: uid('att'),
+        name: file.name || `粘贴图片-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}.png`,
+        isImage: true,
+        previewDataUrl,
+      })
+    }
+    if (added.length > 0) {
+      setAttachments((prev) => [...prev, ...added])
+    }
+  }
+
   const handleStop = () => {
     abortRef.current?.()
     abortRef.current = null
@@ -384,18 +467,44 @@ export function AIPage() {
   }
 
   const handleSend = async (overrideText?: string) => {
-    const text = (overrideText ?? input).trim()
-    if (!text || streaming) return
+    const rawText = (overrideText ?? input).trim()
+    const currentAttachments = overrideText ? [] : attachments
+    if ((!rawText && currentAttachments.length === 0) || streaming) return
 
     if (!configured) {
       toast(
         config.provider === 'api'
-          ? `请先在「设置 → AI设置」中填写 ${activeVendor.label} 的 API Key`
-          : `当前环境无法连接本地 ${activeAgentMeta.shortLabel}，请在「设置 → AI设置」中检查配置`,
+          ? `请先点击右上角「配置」填写 ${activeVendor.label} 的 API Key`
+          : `当前环境无法连接本地 ${activeAgentMeta.shortLabel}，请点击右上角「配置」检查`,
         'warning',
       )
+      setShowConfigModal(true)
       return
     }
+
+    // 组装发给模型的实际文本（包含附件路径或文本内容）与界面展示文本
+    const attachmentSummaryLines = currentAttachments.map((att) =>
+      att.path ? `[附件：${att.name} (${att.path})]` : `[附件：${att.name}]`,
+    )
+    const displayContent = [rawText, attachmentSummaryLines.length > 0 ? attachmentSummaryLines.join('\n') : '']
+      .filter(Boolean)
+      .join('\n\n')
+
+    const modelPayloadParts: string[] = []
+    if (rawText) modelPayloadParts.push(rawText)
+    if (currentAttachments.length > 0) {
+      const attBlocks = currentAttachments.map((att) => {
+        if (config.provider === 'agent' && att.path) {
+          return `- 文件「${att.name}」路径：${att.path}（请直接读取该文件）`
+        }
+        if (att.textContent) {
+          return `- 文件「${att.name}」内容：\n\`\`\`\n${att.textContent}\n\`\`\``
+        }
+        return `- 附件「${att.name}」${att.path ? `（路径：${att.path}）` : ''}`
+      })
+      modelPayloadParts.push(`附带文件：\n${attBlocks.join('\n')}`)
+    }
+    const promptForModel = modelPayloadParts.join('\n\n')
 
     const session = activeSession ?? createSession(config.provider)
     const historySnapshot = session.messages.slice()
@@ -404,7 +513,7 @@ export function AIPage() {
     const userMsg: AIMessage = {
       id: uid('msg'),
       role: 'user',
-      content: text,
+      content: displayContent,
       createdAt: now,
     }
     const assistantMsgId = uid('msg')
@@ -424,7 +533,10 @@ export function AIPage() {
 
     appendMessage(session.id, userMsg)
     appendMessage(session.id, assistantMsg)
-    if (!overrideText) setInput('')
+    if (!overrideText) {
+      setInput('')
+      setAttachments([])
+    }
     setStreaming(true)
 
     const finishStream = () => {
@@ -434,7 +546,6 @@ export function AIPage() {
         ...m,
         statusText: undefined,
       }))
-      // 回复结束后自动刷新一次额度/余额
       if (quotaPluginEnabled) {
         if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
           void refreshAgyUsage()
@@ -446,7 +557,7 @@ export function AIPage() {
 
     if (config.provider === 'agent') {
       const resumeId = session.agentVendor === config.agentVendor ? session.agyConversationId : undefined
-      const handle = await streamAgentChat(config, text, resumeId, {
+      const handle = await streamAgentChat(config, promptForModel, resumeId, {
         onConversationId: (convId) => {
           updateSession(session.id, (s) =>
             s.agyConversationId === convId && s.agentVendor === config.agentVendor
@@ -486,7 +597,7 @@ export function AIPage() {
       await streamAPIChat(
         config,
         historySnapshot,
-        text,
+        promptForModel,
         {
           onStatus: (statusText) => {
             updateMessage(session.id, assistantMsgId, (m) => ({ ...m, statusText }))
@@ -513,201 +624,238 @@ export function AIPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col gap-3 lg:h-[calc(100vh-2.6rem)] lg:flex-row">
-      {/* 左侧历史对话栏（Agent 与 AI对话 各自独立显示） */}
-      <aside className="card flex shrink-0 flex-col p-3 lg:w-[232px]">
-        <button
-          type="button"
-          onClick={() => {
-            if (streaming) handleStop()
-            createSession(config.provider)
-            textareaRef.current?.focus()
-          }}
-          className="btn btn-primary btn-sm w-full justify-center"
-        >
-          <Plus size={14} />
-          新建{config.provider === 'agent' ? ' Agent ' : ' AI '}对话
-        </button>
+    <>
+      <input
+        ref={webFileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          void handleWebFileSelect(e.target.files)
+          e.target.value = ''
+        }}
+      />
 
-        <div className="mt-3 flex flex-1 gap-1.5 overflow-x-auto lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
-          {visibleSessions.length === 0 ? (
-            <div className="hidden flex-1 flex-col items-center justify-center px-3 text-center text-[12px] text-navy-400 dark:text-ink-500 lg:flex">
-              <MessageSquare size={20} className="mb-2 opacity-50" />
-              暂无{config.provider === 'agent' ? ' Agent ' : ' AI对话 '}历史
-            </div>
-          ) : (
-            visibleSessions.map((s) => {
-              const isActive = s.id === activeSession?.id
-              return (
-                <div
-                  key={s.id}
-                  onClick={() => {
-                    if (streaming) return
-                    selectSession(config.provider, s.id)
-                  }}
+      <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col gap-3 lg:h-[calc(100vh-2.6rem)] lg:flex-row">
+        {/* 左侧历史对话栏（Agent 与 AI对话 各自独立显示） */}
+        <aside className="card flex shrink-0 flex-col p-3 lg:w-[232px]">
+          <button
+            type="button"
+            onClick={() => {
+              if (streaming) handleStop()
+              createSession(config.provider)
+              textareaRef.current?.focus()
+            }}
+            className="btn btn-primary btn-sm w-full justify-center"
+          >
+            <Plus size={14} />
+            新建{config.provider === 'agent' ? ' Agent ' : ' AI '}对话
+          </button>
+
+          <div className="mt-3 flex flex-1 gap-1.5 overflow-x-auto lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden">
+            {visibleSessions.length === 0 ? (
+              <div className="hidden flex-1 flex-col items-center justify-center px-3 text-center text-[12px] text-navy-400 dark:text-ink-500 lg:flex">
+                <MessageSquare size={20} className="mb-2 opacity-50" />
+                暂无{config.provider === 'agent' ? ' Agent ' : ' AI对话 '}历史
+              </div>
+            ) : (
+              visibleSessions.map((s) => {
+                const isActive = s.id === activeSession?.id
+                return (
+                  <div
+                    key={s.id}
+                    onClick={() => {
+                      if (streaming) return
+                      selectSession(config.provider, s.id)
+                    }}
+                    style={
+                      isActive
+                        ? {
+                            borderColor: 'var(--accent-strong)',
+                            backgroundColor: 'var(--accent-soft)',
+                          }
+                        : undefined
+                    }
+                    className={cn(
+                      'group flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[12.5px] transition-colors lg:w-full',
+                      isActive
+                        ? 'font-semibold text-navy-900 dark:text-ink-50'
+                        : 'border-transparent text-navy-600 hover:bg-navy-50/80 dark:text-ink-300 dark:hover:bg-white/5',
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate">{s.title}</p>
+                      <p className="mt-0.5 flex items-center gap-1 text-[10.5px] font-normal text-navy-400 dark:text-ink-400">
+                        <span>{s.provider === 'agent' ? 'Agent' : 'AI对话'}</span>
+                        <span>·</span>
+                        <span>{s.messages.length} 条</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      title="删除对话"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (streaming && isActive) handleStop()
+                        deleteSession(s.id)
+                      }}
+                      className="rounded-lg p-1 text-navy-400 opacity-70 transition-opacity hover:bg-danger-50 hover:text-danger-600 dark:hover:bg-danger-900/30 dark:hover:text-danger-300 lg:opacity-0 lg:group-hover:opacity-100"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </aside>
+
+        {/* 主对话区域 */}
+        <section className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {/* 顶部引擎与模型控制条 */}
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-2.5 dark:border-ink-800">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* 引擎切换胶囊：Agent / AI对话 */}
+              <div className="inline-flex rounded-xl border border-navy-100 bg-navy-50/70 p-0.5 dark:border-ink-800 dark:bg-ink-900/60">
+                <button
+                  type="button"
+                  onClick={() => handleProviderSwitch('agent')}
                   style={
-                    isActive
+                    config.provider === 'agent'
+                      ? { backgroundColor: 'var(--accent-fill)', color: '#fff' }
+                      : undefined
+                  }
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
+                    config.provider === 'agent'
+                      ? 'shadow-sm'
+                      : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
+                  )}
+                >
+                  <Terminal size={13} />
+                  Agent
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleProviderSwitch('api')}
+                  style={
+                    config.provider === 'api'
+                      ? { backgroundColor: 'var(--accent-fill)', color: '#fff' }
+                      : undefined
+                  }
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
+                    config.provider === 'api'
+                      ? 'shadow-sm'
+                      : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
+                  )}
+                >
+                  <Sparkles size={13} />
+                  AI对话
+                </button>
+              </div>
+
+              {/* 模型选择器 */}
+              {config.provider === 'agent' ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={config.agentVendor}
+                    onChange={(e) => setConfig({ agentVendor: e.target.value as AgentVendorId })}
+                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                  >
+                    {AGENT_VENDORS.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                  {agentModelOptions.length > 0 ? (
+                    <select
+                      value={activeAgentProfile.model}
+                      onChange={(e) => setAgentProfile(config.agentVendor, { model: e.target.value })}
+                      className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                    >
+                      {agentModelOptions.map((m) => (
+                        <option key={m.id || '__default__'} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={config.apiVendor}
+                    onChange={(e) => setConfig({ apiVendor: e.target.value as APIVendorId })}
+                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                  >
+                    {API_VENDORS.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                  {activeVendor.models.length > 0 ? (
+                    <select
+                      value={activeProfile.model}
+                      onChange={(e) => setAPIProfile(activeVendor.id, { model: e.target.value })}
+                      className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                    >
+                      {activeVendor.models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.id}
+                        </option>
+                      ))}
+                      {!activeVendor.models.some((m) => m.id === activeProfile.model) && activeProfile.model ? (
+                        <option value={activeProfile.model}>{activeProfile.model}</option>
+                      ) : null}
+                    </select>
+                  ) : (
+                    <span className="rounded-xl border border-navy-100 px-2.5 py-1 font-mono text-[11.5px] text-navy-500 dark:border-ink-800 dark:text-ink-300">
+                      {activeProfile.model || '未填模型'}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              {config.provider === 'agent' && obsidianPluginEnabled ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPluginsModal(true)}
+                  title={
+                    obsidianConfig.vaultPath
+                      ? `Obsidian 知识库已连接：${obsidianConfig.vaultPath}（点击管理插件）`
+                      : '点击配置 Obsidian 知识库连接'
+                  }
+                  style={
+                    obsidianConfig.vaultPath
                       ? {
                           borderColor: 'var(--accent-strong)',
                           backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-strong)',
                         }
                       : undefined
                   }
                   className={cn(
-                    'group flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-[12.5px] transition-colors lg:w-full',
-                    isActive
-                      ? 'font-semibold text-navy-900 dark:text-ink-50'
-                      : 'border-transparent text-navy-600 hover:bg-navy-50/80 dark:text-ink-300 dark:hover:bg-white/5',
+                    'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
+                    !obsidianConfig.vaultPath &&
+                      'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
                   )}
                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate">{s.title}</p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[10.5px] font-normal text-navy-400 dark:text-ink-400">
-                      <span>{s.provider === 'agent' ? 'Agent' : 'AI对话'}</span>
-                      <span>·</span>
-                      <span>{s.messages.length} 条</span>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    title="删除对话"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (streaming && isActive) handleStop()
-                      deleteSession(s.id)
-                    }}
-                    className="rounded-lg p-1 text-navy-400 opacity-70 transition-opacity hover:bg-danger-50 hover:text-danger-600 dark:hover:bg-danger-900/30 dark:hover:text-danger-300 lg:opacity-0 lg:group-hover:opacity-100"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              )
-            })
-          )}
-        </div>
-      </aside>
+                  <BookOpen size={12} />
+                  Obsidian{obsidianConfig.vaultName ? ` · ${obsidianConfig.vaultName}` : ''}
+                </button>
+              ) : null}
 
-      {/* 主对话区域 */}
-      <section className="card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* 顶部引擎与模型控制条 */}
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-navy-100 px-4 py-2.5 dark:border-ink-800">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* 引擎切换胶囊：Agent / AI对话（跟随 Mind 主题强调色） */}
-            <div className="inline-flex rounded-xl border border-navy-100 bg-navy-50/70 p-0.5 dark:border-ink-800 dark:bg-ink-900/60">
               <button
                 type="button"
-                onClick={() => handleProviderSwitch('agent')}
+                onClick={() => setConfig({ includeMindContext: !config.includeMindContext })}
+                title="开启后将自动把今日任务、项目进度与专注数据提供给 AI"
                 style={
-                  config.provider === 'agent'
-                    ? { backgroundColor: 'var(--accent-fill)', color: '#fff' }
-                    : undefined
-                }
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
-                  config.provider === 'agent'
-                    ? 'shadow-sm'
-                    : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
-                )}
-              >
-                <Terminal size={13} />
-                Agent
-              </button>
-              <button
-                type="button"
-                onClick={() => handleProviderSwitch('api')}
-                style={
-                  config.provider === 'api'
-                    ? { backgroundColor: 'var(--accent-fill)', color: '#fff' }
-                    : undefined
-                }
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all',
-                  config.provider === 'api'
-                    ? 'shadow-sm'
-                    : 'text-navy-500 hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100',
-                )}
-              >
-                <Sparkles size={13} />
-                AI对话
-              </button>
-            </div>
-
-            {/* 模型选择器 */}
-            {config.provider === 'agent' ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value={config.agentVendor}
-                  onChange={(e) => setConfig({ agentVendor: e.target.value as AgentVendorId })}
-                  className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
-                >
-                  {AGENT_VENDORS.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.shortLabel}
-                    </option>
-                  ))}
-                </select>
-                {agentModelOptions.length > 0 ? (
-                  <select
-                    value={activeAgentProfile.model}
-                    onChange={(e) => setAgentProfile(config.agentVendor, { model: e.target.value })}
-                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
-                  >
-                    {agentModelOptions.map((m) => (
-                      <option key={m.id || '__default__'} value={m.id}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <select
-                  value={config.apiVendor}
-                  onChange={(e) => setConfig({ apiVendor: e.target.value as APIVendorId })}
-                  className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
-                >
-                  {API_VENDORS.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.shortLabel}
-                    </option>
-                  ))}
-                </select>
-                {activeVendor.models.length > 0 ? (
-                  <select
-                    value={activeProfile.model}
-                    onChange={(e) => setAPIProfile(activeVendor.id, { model: e.target.value })}
-                    className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
-                  >
-                    {activeVendor.models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.id}
-                      </option>
-                    ))}
-                    {!activeVendor.models.some((m) => m.id === activeProfile.model) && activeProfile.model ? (
-                      <option value={activeProfile.model}>{activeProfile.model}</option>
-                    ) : null}
-                  </select>
-                ) : (
-                  <span className="rounded-xl border border-navy-100 px-2.5 py-1 font-mono text-[11.5px] text-navy-500 dark:border-ink-800 dark:text-ink-300">
-                    {activeProfile.model || '未填模型'}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {config.provider === 'agent' && obsidianPluginEnabled ? (
-              <Link
-                to="/settings?section=plugins"
-                title={
-                  obsidianConfig.vaultPath
-                    ? `Obsidian 知识库已连接：${obsidianConfig.vaultPath}（点击管理插件）`
-                    : '点击配置 Obsidian 知识库连接'
-                }
-                style={
-                  obsidianConfig.vaultPath
+                  config.includeMindContext
                     ? {
                         borderColor: 'var(--accent-strong)',
                         backgroundColor: 'var(--accent-soft)',
@@ -717,360 +865,410 @@ export function AIPage() {
                 }
                 className={cn(
                   'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
-                  !obsidianConfig.vaultPath &&
+                  !config.includeMindContext &&
                     'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
                 )}
               >
-                <BookOpen size={12} />
-                Obsidian{obsidianConfig.vaultName ? ` · ${obsidianConfig.vaultName}` : ''}
-              </Link>
-            ) : null}
+                <Database size={12} />
+                Mind 上下文：{config.includeMindContext ? '开' : '关'}
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setConfig({ includeMindContext: !config.includeMindContext })}
-              title="开启后将自动把今日任务、项目进度与专注数据提供给 AI"
-              style={
-                config.includeMindContext
-                  ? {
-                      borderColor: 'var(--accent-strong)',
-                      backgroundColor: 'var(--accent-soft)',
-                      color: 'var(--accent-strong)',
-                    }
-                  : undefined
-              }
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
-                !config.includeMindContext &&
-                  'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
-              )}
-            >
-              <Database size={12} />
-              Mind 上下文：{config.includeMindContext ? '开' : '关'}
-            </button>
-
-            <Link
-              to="/settings?section=ai"
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-navy-100 px-2.5 text-[11.5px] font-medium text-navy-600 transition-colors hover:border-navy-200 hover:text-navy-900 dark:border-ink-800 dark:text-ink-300 dark:hover:text-ink-50"
-            >
-              <Settings2 size={13} />
-              配置
-            </Link>
-          </div>
-        </header>
-
-        {/* 消息流区域 */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 lg:px-6">
-          {!activeSession || activeSession.messages.length === 0 ? (
-            <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center py-6">
-              <div
-                className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+              {/* 点击「配置」直接在当前 AI 页面弹窗配置，不跳转页面 */}
+              <button
+                type="button"
+                onClick={() => setShowConfigModal(true)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-navy-100 px-2.5 text-[11.5px] font-medium text-navy-600 transition-colors hover:border-navy-200 hover:text-navy-900 dark:border-ink-800 dark:text-ink-300 dark:hover:text-ink-50"
               >
-                <Bot size={26} />
-              </div>
-              <h2 className="text-[20px] font-bold text-navy-900 dark:text-ink-50">
-                Mind {config.provider === 'agent' ? 'Agent' : 'AI对话'}
-              </h2>
-              <p className="mt-1.5 text-center text-[13px] text-navy-400 dark:text-ink-400">
-                {config.provider === 'agent'
-                  ? `当前为 Agent 模式（${activeAgentMeta.label}，支持本地文件、Skill、MCP 插件与多轮会话）`
-                  : configured
-                    ? `当前为 AI对话模式（${activeVendor.label} · ${activeProfile.model}）`
-                    : `尚未配置 ${activeVendor.label} 的 API Key，点击右上角「配置」即可连接`}
-              </p>
-
-              {!configured ? (
-                <Link to="/settings?section=ai" className="btn btn-primary btn-sm mt-4">
-                  <Settings2 size={14} />
-                  前往 AI设置
-                </Link>
-              ) : null}
-
-              <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {QUICK_PROMPTS.map(({ title, desc, icon: Icon, prompt }) => (
-                  <button
-                    key={title}
-                    type="button"
-                    onClick={() => void handleSend(prompt)}
-                    className="group flex items-start gap-3 rounded-xl border border-navy-100 bg-white/60 p-3.5 text-left transition-all hover:bg-navy-50/70 dark:border-ink-800 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
-                  >
-                    <div
-                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
-                    >
-                      <Icon size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-navy-900 dark:text-ink-50">{title}</p>
-                      <p className="mt-0.5 text-[11.5px] text-navy-400 dark:text-ink-400">{desc}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
+                <Settings2 size={13} />
+                配置
+              </button>
             </div>
-          ) : (
-            <div className="mx-auto flex max-w-3xl flex-col gap-4">
-              {activeSession.messages.map((msg) => {
-                const isUser = msg.role === 'user'
-                const msgVendorLabel = msg.vendor ? getAPIVendorMeta(msg.vendor).shortLabel : 'AI对话'
-                return (
-                  <div key={msg.id} className={cn('flex gap-3', isUser ? 'justify-end' : 'justify-start')}>
-                    {!isUser ? (
+          </header>
+
+          {/* 消息流区域 */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 lg:px-6">
+            {!activeSession || activeSession.messages.length === 0 ? (
+              <div className="mx-auto flex h-full max-w-2xl flex-col items-center justify-center py-6">
+                <div
+                  className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+                >
+                  <Bot size={26} />
+                </div>
+                <h2 className="text-[20px] font-bold text-navy-900 dark:text-ink-50">
+                  Mind {config.provider === 'agent' ? 'Agent' : 'AI对话'}
+                </h2>
+                <p className="mt-1.5 text-center text-[13px] text-navy-400 dark:text-ink-400">
+                  {config.provider === 'agent'
+                    ? `当前为 Agent 模式（${activeAgentMeta.label}，支持本地文件、Skill、MCP 插件与多轮会话）`
+                    : configured
+                      ? `当前为 AI对话模式（${activeVendor.label} · ${activeProfile.model}）`
+                      : `尚未配置 ${activeVendor.label} 的 API Key，点击右上角「配置」即可连接`}
+                </p>
+
+                {!configured ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowConfigModal(true)}
+                    className="btn btn-primary btn-sm mt-4"
+                  >
+                    <Settings2 size={14} />
+                    打开 AI设置
+                  </button>
+                ) : null}
+
+                <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {QUICK_PROMPTS.map(({ title, desc, icon: Icon, prompt }) => (
+                    <button
+                      key={title}
+                      type="button"
+                      onClick={() => void handleSend(prompt)}
+                      className="group flex items-start gap-3 rounded-xl border border-navy-100 bg-white/60 p-3.5 text-left transition-all hover:bg-navy-50/70 dark:border-ink-800 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
+                    >
                       <div
-                        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
                         style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
                       >
-                        {msg.provider === 'agent' ? <Terminal size={14} /> : <Sparkles size={14} />}
+                        <Icon size={16} />
                       </div>
-                    ) : null}
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold text-navy-900 dark:text-ink-50">{title}</p>
+                        <p className="mt-0.5 text-[11.5px] text-navy-400 dark:text-ink-400">{desc}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="mx-auto flex max-w-3xl flex-col gap-4">
+                {activeSession.messages.map((msg) => {
+                  const isUser = msg.role === 'user'
+                  const msgVendorLabel = msg.vendor ? getAPIVendorMeta(msg.vendor).shortLabel : 'AI对话'
+                  return (
+                    <div key={msg.id} className={cn('flex gap-3', isUser ? 'justify-end' : 'justify-start')}>
+                      {!isUser ? (
+                        <div
+                          className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
+                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+                        >
+                          {msg.provider === 'agent' ? <Terminal size={14} /> : <Sparkles size={14} />}
+                        </div>
+                      ) : null}
 
-                    <div
-                      style={isUser ? { backgroundColor: 'var(--accent-fill)', color: '#fff' } : undefined}
-                      className={cn(
-                        'group relative max-w-[85%] rounded-2xl px-4 py-3',
-                        !isUser && 'border border-navy-100 bg-white/80 dark:border-ink-800 dark:bg-white/[0.04]',
-                      )}
-                    >
+                      <div
+                        style={isUser ? { backgroundColor: 'var(--accent-fill)', color: '#fff' } : undefined}
+                        className={cn(
+                          'group relative max-w-[85%] rounded-2xl px-4 py-3',
+                          !isUser && 'border border-navy-100 bg-white/80 dark:border-ink-800 dark:bg-white/[0.04]',
+                        )}
+                      >
+                        {isUser ? (
+                          <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">{msg.content}</p>
+                        ) : (
+                          <>
+                            {msg.content ? <SimpleMarkdown content={msg.content} /> : null}
+
+                            {msg.statusText ? (
+                              <div className="mt-1.5 flex items-center gap-2 text-[12px] text-navy-400 dark:text-ink-400">
+                                <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent-strong)' }} />
+                                <span>{msg.statusText}</span>
+                              </div>
+                            ) : null}
+
+                            {msg.error ? (
+                              <div className="mt-2 flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50/80 px-3 py-2 text-[12px] text-danger-700 dark:border-danger-900/60 dark:bg-danger-900/25 dark:text-danger-200">
+                                <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                                <span className="whitespace-pre-wrap break-all">{msg.error}</span>
+                              </div>
+                            ) : null}
+
+                            {msg.content && !msg.statusText ? (
+                              <div className="mt-2 flex items-center justify-between gap-3 border-t border-navy-100/70 pt-1.5 text-[10.5px] text-navy-400 dark:border-ink-800/80 dark:text-ink-500">
+                                <span>
+                                  {msg.provider === 'agent'
+                                    ? `Agent · ${getAgentVendorMeta(msg.agentVendor ?? 'antigravity').shortLabel}`
+                                    : `AI对话 · ${msgVendorLabel}`}
+                                  {msg.model ? ` · ${msg.model}` : ''}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void navigator.clipboard.writeText(msg.content)
+                                    setCopiedMsgId(msg.id)
+                                    window.setTimeout(() => setCopiedMsgId(null), 1500)
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-navy-100 hover:text-navy-700 dark:hover:bg-white/10 dark:hover:text-ink-200"
+                                >
+                                  {copiedMsgId === msg.id ? <Check size={11} /> : <Copy size={11} />}
+                                  {copiedMsgId === msg.id ? '已复制' : '复制'}
+                                </button>
+                              </div>
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+
                       {isUser ? (
-                        <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">{msg.content}</p>
-                      ) : (
-                        <>
-                          {msg.content ? <SimpleMarkdown content={msg.content} /> : null}
+                        <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-navy-100 text-navy-600 dark:bg-ink-800 dark:text-ink-300">
+                          <User size={14} />
+                        </div>
+                      ) : null}
+                    </div>
+                  )
+                })}
+                <div ref={bottomRef} />
+              </div>
+            )}
+          </div>
 
-                          {msg.statusText ? (
-                            <div className="mt-1.5 flex items-center gap-2 text-[12px] text-navy-400 dark:text-ink-400">
-                              <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent-strong)' }} />
-                              <span>{msg.statusText}</span>
-                            </div>
-                          ) : null}
+          {/* 底部：上方可点击切换的工作区 + 流光输入框（带 + 添加附件）+ 右侧无边框额度/余额 */}
+          <footer className="border-t border-navy-100 px-4 py-3 dark:border-ink-800">
+            <div className="mx-auto max-w-4xl">
+              {/* 工作区栏（位于输入框上方，点击即可切换工作区） */}
+              {config.provider === 'agent' ? (
+                <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                  <button
+                    type="button"
+                    onClick={() => void handlePickWorkspace()}
+                    disabled={!desktop}
+                    title="点击切换工作区目录"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-lg px-2 py-1 text-[11.5px] font-medium text-navy-500 transition-colors hover:bg-navy-100/80 hover:text-navy-900 disabled:cursor-default dark:text-ink-300 dark:hover:bg-white/10 dark:hover:text-ink-50"
+                  >
+                    <FolderOpen size={13} className="shrink-0" style={{ color: 'var(--accent-strong)' }} />
+                    <span className="shrink-0 text-navy-400 dark:text-ink-400">工作区：</span>
+                    <span className="truncate font-mono">{activeAgentProfile.cwd || '点击选择工作区目录'}</span>
+                  </button>
+                  {activeSession?.agyConversationId ? (
+                    <span className="shrink-0 font-mono text-[10.5px] text-navy-400 opacity-80 dark:text-ink-500">
+                      多轮记忆中
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
 
-                          {msg.error ? (
-                            <div className="mt-2 flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50/80 px-3 py-2 text-[12px] text-danger-700 dark:border-danger-900/60 dark:bg-danger-900/25 dark:text-danger-200">
-                              <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                              <span className="whitespace-pre-wrap break-all">{msg.error}</span>
-                            </div>
-                          ) : null}
-
-                          {msg.content && !msg.statusText ? (
-                            <div className="mt-2 flex items-center justify-between gap-3 border-t border-navy-100/70 pt-1.5 text-[10.5px] text-navy-400 dark:border-ink-800/80 dark:text-ink-500">
-                              <span>
-                                {msg.provider === 'agent'
-                                  ? `Agent · ${getAgentVendorMeta(msg.agentVendor ?? 'antigravity').shortLabel}`
-                                  : `AI对话 · ${msgVendorLabel}`}
-                                {msg.model ? ` · ${msg.model}` : ''}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                {/* 流光边框输入框（Antigravity 风格：顶部附件预览 + 文本输入 + 左下角 + 号添加按钮 + 右下角发送） */}
+                <div className="min-w-0 flex-1">
+                  <div className="aurora-border-card rounded-2xl">
+                    <div className="relative z-10 flex flex-col rounded-2xl bg-white/95 p-2.5 dark:bg-[#191a20]/95">
+                      {/* 已添加的图片/文件预览 */}
+                      {attachments.length > 0 ? (
+                        <div className="mb-2 flex flex-wrap gap-2 px-1">
+                          {attachments.map((att) => (
+                            <div
+                              key={att.id}
+                              className="group relative flex items-center gap-2 rounded-xl border border-navy-100 bg-navy-50/70 p-1.5 pr-2.5 dark:border-white/10 dark:bg-white/[0.06]"
+                            >
+                              {att.isImage && att.previewDataUrl ? (
+                                <img
+                                  src={att.previewDataUrl}
+                                  alt={att.name}
+                                  className="h-10 w-10 rounded-lg object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-100 text-navy-500 dark:bg-white/10 dark:text-ink-300">
+                                  <FileText size={15} />
+                                </div>
+                              )}
+                              <span className="max-w-[140px] truncate text-[11.5px] text-navy-700 dark:text-ink-200">
+                                {att.name}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  void navigator.clipboard.writeText(msg.content)
-                                  setCopiedMsgId(msg.id)
-                                  window.setTimeout(() => setCopiedMsgId(null), 1500)
-                                }}
-                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-navy-100 hover:text-navy-700 dark:hover:bg-white/10 dark:hover:text-ink-200"
+                                title="移除"
+                                onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                                className="ml-0.5 rounded-full bg-navy-200/80 p-0.5 text-navy-600 hover:bg-danger-500 hover:text-white dark:bg-white/15 dark:text-ink-200"
                               >
-                                {copiedMsgId === msg.id ? <Check size={11} /> : <Copy size={11} />}
-                                {copiedMsgId === msg.id ? '已复制' : '复制'}
+                                <X size={11} />
                               </button>
                             </div>
-                          ) : null}
-                        </>
-                      )}
-                    </div>
+                          ))}
+                        </div>
+                      ) : null}
 
-                    {isUser ? (
-                      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-navy-100 text-navy-600 dark:bg-ink-800 dark:text-ink-300">
-                        <User size={14} />
+                      <textarea
+                        ref={textareaRef}
+                        rows={2}
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onPaste={(e) => void handlePaste(e)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault()
+                            void handleSend()
+                          }
+                        }}
+                        placeholder={
+                          config.provider === 'agent'
+                            ? `向 ${activeAgentMeta.shortLabel} 发送任务，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）`
+                            : `向 ${activeVendor.shortLabel} 提问…（Enter 发送，Shift+Enter 换行）`
+                        }
+                        className="max-h-40 min-h-[44px] w-full resize-none bg-transparent px-1.5 py-1 text-[13.5px] leading-relaxed text-navy-900 outline-none placeholder:text-navy-400 dark:text-ink-50 dark:placeholder:text-ink-500"
+                      />
+
+                      <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5">
+                        {/* 左下角圆形 + 按钮（添加图片或文件） */}
+                        <button
+                          type="button"
+                          onClick={() => void handleAddAttachments()}
+                          title="添加文件或图片（也支持直接 Ctrl+V 粘贴截图）"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-navy-200/80 bg-navy-50/80 text-navy-600 transition-colors hover:bg-navy-100 hover:text-navy-900 dark:border-white/15 dark:bg-white/[0.06] dark:text-ink-200 dark:hover:bg-white/15 dark:hover:text-white"
+                        >
+                          <Plus size={15} />
+                        </button>
+
+                        {streaming ? (
+                          <button
+                            type="button"
+                            onClick={handleStop}
+                            title="停止生成"
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-danger-600 px-3 text-[12px] font-semibold text-white transition-colors hover:bg-danger-700"
+                          >
+                            <Square size={11} fill="currentColor" />
+                            停止
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void handleSend()}
+                            disabled={!input.trim() && attachments.length === 0}
+                            style={{ backgroundColor: 'var(--accent-fill)', color: '#fff' }}
+                            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[12px] font-semibold transition-all hover:brightness-110 disabled:opacity-40"
+                          >
+                            <Send size={12} />
+                            发送
+                          </button>
+                        )}
                       </div>
-                    ) : null}
+                    </div>
                   </div>
-                )
-              })}
-              <div ref={bottomRef} />
-            </div>
-          )}
-        </div>
-
-        {/* 底部：流光输入框 + 右侧额度/余额插件小组件 */}
-        <footer className="border-t border-navy-100 px-4 py-3 dark:border-ink-800">
-          <div className="mx-auto flex max-w-4xl flex-col gap-2.5 sm:flex-row sm:items-stretch">
-            {/* 流光边框输入框 */}
-            <div className="min-w-0 flex-1">
-              <div className="aurora-border-card rounded-2xl">
-                <div className="relative z-10 flex items-end gap-2 rounded-2xl bg-white/95 p-2 dark:bg-[#191a20]/95">
-                  <textarea
-                    ref={textareaRef}
-                    rows={2}
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault()
-                        void handleSend()
-                      }
-                    }}
-                    placeholder={
-                      config.provider === 'agent'
-                        ? `向 ${activeAgentMeta.shortLabel} 发送任务，或输入 /技能 指令…（Enter 发送，Shift+Enter 换行）`
-                        : `向 ${activeVendor.shortLabel} 提问…（Enter 发送，Shift+Enter 换行）`
-                    }
-                    className="max-h-40 min-h-[46px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[13.5px] leading-relaxed text-navy-900 outline-none placeholder:text-navy-400 dark:text-ink-50 dark:placeholder:text-ink-500"
-                  />
-                  {streaming ? (
-                    <button
-                      type="button"
-                      onClick={handleStop}
-                      title="停止生成"
-                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-danger-600 px-3 text-[12.5px] font-semibold text-white transition-colors hover:bg-danger-700"
-                    >
-                      <Square size={12} fill="currentColor" />
-                      停止
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleSend()}
-                      disabled={!input.trim()}
-                      style={{ backgroundColor: 'var(--accent-fill)', color: '#fff' }}
-                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-[12.5px] font-semibold transition-all hover:brightness-110 disabled:opacity-40"
-                    >
-                      <Send size={13} />
-                      发送
-                    </button>
-                  )}
                 </div>
-              </div>
 
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-navy-400 dark:text-ink-500">
-                <span>
-                  模式：
-                  {config.provider === 'agent'
-                    ? `Agent · ${activeAgentMeta.shortLabel}${activeAgentProfile.model ? ` (${activeAgentProfile.model})` : ''}`
-                    : `AI对话 · ${activeVendor.shortLabel} (${activeProfile.model})`}
-                  {config.provider === 'agent' && activeAgentProfile.cwd ? ` · 目录：${activeAgentProfile.cwd}` : ''}
-                </span>
-                {config.provider === 'agent' && activeSession?.agyConversationId ? (
-                  <span className="font-mono opacity-80">Agent 会话已连接（多轮记忆中）</span>
+                {/* 插件 1：无边框极简额度 / 余额小组件（点击可刷新） */}
+                {quotaPluginEnabled ? (
+                  <div className="flex shrink-0 flex-col justify-center px-1.5 py-1 sm:w-[144px]">
+                    {config.provider === 'agent' ? (
+                      config.agentVendor === 'antigravity' ? (
+                        agyUsageError ? (
+                          <button
+                            type="button"
+                            onClick={() => void refreshAgyUsage()}
+                            className="text-left text-[11px] text-danger-500 hover:underline"
+                            title={agyUsageError}
+                          >
+                            额度刷新失败，点击重试
+                          </button>
+                        ) : (
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => void refreshAgyUsage()}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') void refreshAgyUsage()
+                            }}
+                            title="点击刷新 5小时与周额度"
+                            className="cursor-pointer space-y-2.5 transition-opacity hover:opacity-85"
+                          >
+                            <div>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-navy-500 dark:text-ink-300">5小时额度</span>
+                                <span className="font-mono font-bold text-navy-800 dark:text-ink-100">
+                                  {matchedQuota.fiveHour ? matchedQuota.fiveHour.percentStr : agyUsageLoading ? '…' : '--'}
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-white/10">
+                                <div
+                                  className="progress-aurora h-full rounded-full transition-all duration-500"
+                                  style={{ width: `${matchedQuota.fiveHour?.percent ?? 0}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-navy-500 dark:text-ink-300">周额度</span>
+                                <span className="font-mono font-bold text-navy-800 dark:text-ink-100">
+                                  {matchedQuota.weekly ? matchedQuota.weekly.percentStr : agyUsageLoading ? '…' : '--'}
+                                </span>
+                              </div>
+                              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-white/10">
+                                <div
+                                  className="h-full rounded-full transition-all duration-500"
+                                  style={{
+                                    width: `${matchedQuota.weekly?.percent ?? 0}%`,
+                                    backgroundColor: 'var(--accent-fill)',
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      ) : (
+                        <div className="text-[11px] text-navy-400 dark:text-ink-400">
+                          <p className="font-semibold text-navy-700 dark:text-ink-200">{activeAgentMeta.shortLabel}</p>
+                          <p className="mt-0.5 text-[10.5px]">本地 CLI 计费</p>
+                        </div>
+                      )
+                    ) : (
+                      <div className="space-y-1" title={apiBalance?.detail}>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] text-navy-400 dark:text-ink-400">{activeVendor.shortLabel} 余额</span>
+                          <button
+                            type="button"
+                            onClick={() => void refreshAPIBalance()}
+                            disabled={apiBalanceLoading}
+                            title="刷新余额"
+                            className="rounded p-0.5 text-navy-400 hover:bg-navy-100 hover:text-navy-700 dark:text-ink-400 dark:hover:bg-white/10 dark:hover:text-ink-100"
+                          >
+                            <RefreshCw size={11} className={apiBalanceLoading ? 'animate-spin' : ''} />
+                          </button>
+                        </div>
+                        <p className="truncate font-mono text-[15px] font-bold text-navy-900 dark:text-ink-50">
+                          {apiBalanceLoading ? '查询中…' : apiBalance?.balanceText ?? '--'}
+                        </p>
+                        {apiBalance?.billingUrl ? (
+                          <a
+                            href={apiBalance.billingUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-0.5 text-[10.5px] hover:underline"
+                            style={{ color: 'var(--accent-strong)' }}
+                          >
+                            查看账单
+                            <ExternalLink size={9} />
+                          </a>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
                 ) : null}
               </div>
             </div>
+          </footer>
+        </section>
+      </div>
 
-            {/* 插件 1：右侧额度 / 余额小组件（可在「设置 → 插件」中随时开关） */}
-            {quotaPluginEnabled ? (
-            <div className="flex shrink-0 flex-col justify-between rounded-2xl border border-navy-100 bg-white/70 px-3 py-2.5 dark:border-white/12 dark:bg-white/[0.04] sm:w-[152px]">
-              {config.provider === 'agent' ? (
-                <>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy-600 dark:text-ink-200">
-                      <Gauge size={12} style={{ color: 'var(--accent-strong)' }} />
-                      {config.agentVendor === 'antigravity' ? '账号额度' : 'Agent 状态'}
-                    </span>
-                    {config.agentVendor === 'antigravity' ? (
-                      <button
-                        type="button"
-                        onClick={() => void refreshAgyUsage()}
-                        disabled={agyUsageLoading}
-                        title="刷新额度"
-                        className="rounded p-0.5 text-navy-400 hover:bg-navy-100 hover:text-navy-700 dark:text-ink-400 dark:hover:bg-white/10 dark:hover:text-ink-100"
-                      >
-                        <RefreshCw size={11} className={agyUsageLoading ? 'animate-spin' : ''} />
-                      </button>
-                    ) : null}
-                  </div>
+      {/* 页内 AI设置弹窗（点击右上角「配置」直接弹出，不跳转页面） */}
+      <Modal
+        open={showConfigModal}
+        title="AI设置"
+        subtitle="配置本地 Agent（Antigravity / Claude Code / Codex / 自定义）与多厂商 AI对话 API"
+        onClose={() => setShowConfigModal(false)}
+        width="max-w-3xl"
+      >
+        <AISettingsCard embedded />
+      </Modal>
 
-                  {config.agentVendor === 'antigravity' ? (
-                    agyUsageError ? (
-                      <p className="mt-1 text-[11px] text-danger-500" title={agyUsageError}>
-                        刷新失败，点击重试
-                      </p>
-                    ) : (
-                      <div className="mt-1.5 space-y-1.5">
-                        <div>
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-navy-400 dark:text-ink-400">5小时额度</span>
-                            <span className="font-mono font-bold text-navy-800 dark:text-ink-100">
-                              {matchedQuota.fiveHour ? matchedQuota.fiveHour.percentStr : agyUsageLoading ? '…' : '--'}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-white/10">
-                            <div
-                              className="progress-aurora h-full rounded-full transition-all duration-500"
-                              style={{ width: `${matchedQuota.fiveHour?.percent ?? 0}%` }}
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="flex items-center justify-between text-[10.5px]">
-                            <span className="text-navy-400 dark:text-ink-400">周额度</span>
-                            <span className="font-mono font-bold text-navy-800 dark:text-ink-100">
-                              {matchedQuota.weekly ? matchedQuota.weekly.percentStr : agyUsageLoading ? '…' : '--'}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-navy-100 dark:bg-white/10">
-                            <div
-                              className="h-full rounded-full transition-all duration-500"
-                              style={{
-                                width: `${matchedQuota.weekly?.percent ?? 0}%`,
-                                backgroundColor: 'var(--accent-fill)',
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    <div className="mt-1.5 text-[11px] text-navy-400 dark:text-ink-400">
-                      <p className="font-semibold text-navy-700 dark:text-ink-200">{activeAgentMeta.shortLabel}</p>
-                      <p className="mt-0.5 text-[10.5px]">本地 CLI 计费</p>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-navy-600 dark:text-ink-200">
-                      <Wallet size={12} style={{ color: 'var(--accent-strong)' }} />
-                      账号余额
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void refreshAPIBalance()}
-                      disabled={apiBalanceLoading}
-                      title="刷新余额"
-                      className="rounded p-0.5 text-navy-400 hover:bg-navy-100 hover:text-navy-700 dark:text-ink-400 dark:hover:bg-white/10 dark:hover:text-ink-100"
-                    >
-                      <RefreshCw size={11} className={apiBalanceLoading ? 'animate-spin' : ''} />
-                    </button>
-                  </div>
-
-                  <div className="mt-1.5" title={apiBalance?.detail}>
-                    <p className="truncate font-mono text-[15px] font-bold text-navy-900 dark:text-ink-50">
-                      {apiBalanceLoading ? '查询中…' : apiBalance?.balanceText ?? '--'}
-                    </p>
-                    <div className="mt-1 flex items-center justify-between gap-1 text-[10.5px] text-navy-400 dark:text-ink-400">
-                      <span className="truncate">{activeVendor.shortLabel}</span>
-                      {apiBalance?.billingUrl ? (
-                        <a
-                          href={apiBalance.billingUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex shrink-0 items-center gap-0.5 hover:underline"
-                          style={{ color: 'var(--accent-strong)' }}
-                        >
-                          账单
-                          <ExternalLink size={9} />
-                        </a>
-                      ) : null}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-            ) : null}
-          </div>
-        </footer>
-      </section>
-    </div>
+      {/* 页内插件管理弹窗（点击顶部 Obsidian 标识直接弹出，不跳转页面） */}
+      <Modal
+        open={showPluginsModal}
+        title="插件"
+        subtitle="点击任意插件查看详细功能介绍与配置，使用右侧开关随时启用或关闭"
+        onClose={() => setShowPluginsModal(false)}
+        width="max-w-3xl"
+      >
+        <PluginsPanel />
+      </Modal>
+    </>
   )
 }
