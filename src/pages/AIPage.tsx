@@ -289,8 +289,8 @@ export function AIPage() {
     if (!configured) {
       toast(
         config.provider === 'api'
-          ? `请先在「数据设置」中填写 ${activeVendor.label} 的 API Key`
-          : '当前环境无法连接本地 Agent（Antigravity），请在「数据设置」中检查配置',
+          ? `请先在「设置 → AI设置」中填写 ${activeVendor.label} 的 API Key`
+          : '当前环境无法连接本地 Agent（Antigravity），请在「设置 → AI设置」中检查配置',
         'warning',
       )
       return
@@ -565,7 +565,7 @@ export function AIPage() {
             </button>
 
             <Link
-              to="/settings"
+              to="/settings?section=ai"
               className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-navy-100 px-2.5 text-[11.5px] font-medium text-navy-600 transition-colors hover:border-navy-200 hover:text-navy-900 dark:border-ink-800 dark:text-ink-300 dark:hover:text-ink-50"
             >
               <Settings2 size={13} />
@@ -593,9 +593,9 @@ export function AIPage() {
               </p>
 
               {!configured ? (
-                <Link to="/settings" className="btn btn-primary btn-sm mt-4">
+                <Link to="/settings?section=ai" className="btn btn-primary btn-sm mt-4">
                   <Settings2 size={14} />
-                  前往数据设置配置 AI
+                  前往 AI设置
                 </Link>
               ) : null}
 

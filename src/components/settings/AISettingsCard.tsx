@@ -28,7 +28,7 @@ import { toast } from '../../store/ui'
 import { Badge, Button, Card, CardHeader } from '../ui'
 import { Field, Select, TextArea, TextInput } from '../ui/form'
 
-export function AISettingsCard() {
+export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
   const config = useAIStore((s) => s.config)
   const setConfig = useAIStore((s) => s.setConfig)
   const setAPIProfile = useAIStore((s) => s.setAPIProfile)
@@ -111,28 +111,30 @@ export function AISettingsCard() {
     },
   ]
 
-  return (
-    <Card className="xl:col-span-12">
-      <CardHeader
-        title="内置 AI（Agent / AI对话）"
-        subtitle="桌面端可直连本机 Antigravity 作为 Agent；同时支持通过 API 接入 DeepSeek、ChatGPT、Gemini 等主流模型。"
-        action={
-          <Badge
-            className={
-              configured
-                ? 'border-mint-200 bg-mint-50 text-mint-700 dark:border-mint-800 dark:bg-mint-900/30 dark:text-mint-200'
-                : 'border-navy-100 bg-white text-navy-400 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-400'
-            }
-          >
-            <Bot size={11} />
-            {configured
-              ? config.provider === 'agent'
-                ? 'Agent 已就绪'
-                : `AI对话 · ${activeVendor.shortLabel}`
-              : '待配置'}
-          </Badge>
-        }
-      />
+  const content = (
+    <>
+      {!embedded ? (
+        <CardHeader
+          title="内置 AI（Agent / AI对话）"
+          subtitle="桌面端可直连本机 Antigravity 作为 Agent；同时支持通过 API 接入 DeepSeek、ChatGPT、Gemini 等主流模型。"
+          action={
+            <Badge
+              className={
+                configured
+                  ? 'border-mint-200 bg-mint-50 text-mint-700 dark:border-mint-800 dark:bg-mint-900/30 dark:text-mint-200'
+                  : 'border-navy-100 bg-white text-navy-400 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-400'
+              }
+            >
+              <Bot size={11} />
+              {configured
+                ? config.provider === 'agent'
+                  ? 'Agent 已就绪'
+                  : `AI对话 · ${activeVendor.shortLabel}`
+                : '待配置'}
+            </Badge>
+          }
+        />
+      ) : null}
 
       {/* 两大模式切换：Agent / AI对话 */}
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -410,6 +412,8 @@ export function AISettingsCard() {
           </Button>
         </div>
       </div>
-    </Card>
+    </>
   )
+
+  return embedded ? content : <Card className="xl:col-span-12">{content}</Card>
 }

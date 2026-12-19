@@ -28,7 +28,7 @@ const NAV = [
   { to: '/tasks', label: '项目管理', icon: ListChecks },
   { to: '/notes', label: '笔记本', icon: NotebookPen },
   { to: '/resources', label: '网站资源', icon: BookMarked },
-  { to: '/settings', label: '数据设置', icon: Settings2 },
+  { to: '/settings', label: '设置', icon: Settings2 },
 ]
 
 export function Sidebar() {

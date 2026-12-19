@@ -26,7 +26,7 @@ import { toast } from '../../store/ui'
 import { Badge, Button, Card, CardHeader } from '../ui'
 import { Field, TextInput } from '../ui/form'
 
-export function CloudSyncCard() {
+export function CloudSyncCard({ embedded = false }: { embedded?: boolean }) {
   const config = useCloudSyncStore((s) => s.config)
   const status = useCloudSyncStore((s) => s.status)
   const lastSyncedAt = useCloudSyncStore((s) => s.lastSyncedAt)
@@ -103,42 +103,44 @@ export function CloudSyncCard() {
     }
   }
 
-  return (
-    <Card className="xl:col-span-12">
-      <CardHeader
-        title="云端同步（电脑 + 手机 PWA 双向同步）"
-        subtitle="基于你自己的 Supabase 免费数据库：电脑端 Mind.exe 与手机网页版填写同一组配置即可自动同步全部任务、计时、周总结与笔记本内容。"
-        action={
-          <Badge
-            className={
-              status === 'error'
-                ? 'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-900 dark:bg-danger-900/30 dark:text-danger-200'
-                : status === 'syncing'
-                  ? 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-200'
+  const content = (
+    <>
+      {!embedded ? (
+        <CardHeader
+          title="云端同步（电脑 + 手机 PWA 双向同步）"
+          subtitle="基于你自己的 Supabase 免费数据库：电脑端 Mind.exe 与手机网页版填写同一组配置即可自动同步全部任务、计时、周总结与笔记本内容。"
+          action={
+            <Badge
+              className={
+                status === 'error'
+                  ? 'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-900 dark:bg-danger-900/30 dark:text-danger-200'
+                  : status === 'syncing'
+                    ? 'border-accent-200 bg-accent-50 text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-200'
+                    : configured
+                      ? 'border-mint-200 bg-mint-50 text-mint-700 dark:border-mint-800 dark:bg-mint-900/30 dark:text-mint-200'
+                      : 'border-navy-100 bg-white text-navy-400 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-400'
+              }
+            >
+              {status === 'syncing' ? (
+                <RefreshCw size={11} className="animate-spin" />
+              ) : configured ? (
+                <Cloud size={11} />
+              ) : (
+                <CloudOff size={11} />
+              )}
+              {status === 'syncing'
+                ? '正在同步…'
+                : status === 'error'
+                  ? '同步出错'
                   : configured
-                    ? 'border-mint-200 bg-mint-50 text-mint-700 dark:border-mint-800 dark:bg-mint-900/30 dark:text-mint-200'
-                    : 'border-navy-100 bg-white text-navy-400 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-400'
-            }
-          >
-            {status === 'syncing' ? (
-              <RefreshCw size={11} className="animate-spin" />
-            ) : configured ? (
-              <Cloud size={11} />
-            ) : (
-              <CloudOff size={11} />
-            )}
-            {status === 'syncing'
-              ? '正在同步…'
-              : status === 'error'
-                ? '同步出错'
-                : configured
-                  ? lastSyncedAt
-                    ? `已同步 ${formatTimeFromISO(lastSyncedAt)}`
-                    : '已配置'
-                  : '未配置'}
-          </Badge>
-        }
-      />
+                    ? lastSyncedAt
+                      ? `已同步 ${formatTimeFromISO(lastSyncedAt)}`
+                      : '已配置'
+                    : '未配置'}
+            </Badge>
+          }
+        />
+      ) : null}
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <Field label="Supabase Project URL">
@@ -247,6 +249,8 @@ export function CloudSyncCard() {
           </pre>
         </div>
       ) : null}
-    </Card>
+    </>
   )
+
+  return embedded ? content : <Card className="xl:col-span-12">{content}</Card>
 }

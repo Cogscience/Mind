@@ -1,16 +1,34 @@
-import { Database, Download, Moon, RotateCcw, Save, Sun, Trash2, Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import {
+  Bot,
+  ChevronRight,
+  Cloud,
+  Database,
+  Download,
+  Moon,
+  Palette,
+  RotateCcw,
+  Save,
+  Sun,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import type { ThemeMode, WorkspaceData } from '../types'
 import { persistenceAdapter } from '../data/adapter'
+import { getAPIVendorMeta, getActiveAPIProfile, isAIConfigured, useAIStore } from '../lib/ai'
+import { isCloudSyncConfigured, useCloudSyncStore } from '../lib/cloudSync'
+import { formatTimeFromISO } from '../lib/date'
 import { ACCENT_THEMES, cn, formatBytes, safeParseJSON } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
 import { toast } from '../store/ui'
 import { PageHeader } from '../components/layout/PageHeader'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { CloudSyncCard } from '../components/settings/CloudSyncCard'
-import { ConfirmDialog } from '../components/ui/Modal'
-import { Badge, Button, Card, CardHeader, StatCard } from '../components/ui'
+import { ConfirmDialog, Modal } from '../components/ui/Modal'
+import { Badge, Button, StatCard } from '../components/ui'
 
+type SettingsSection = 'theme' | 'sync' | 'ai' | 'data'
 
 export function SettingsPage() {
   const settings = useWorkspaceStore((s) => s.settings)
@@ -36,10 +54,30 @@ export function SettingsPage() {
   const weeklySummaries = useWorkspaceStore((s) => s.weeklySummaries)
   const monthlyProjectNotes = useWorkspaceStore((s) => s.monthlyProjectNotes)
 
+  const syncConfig = useCloudSyncStore((s) => s.config)
+  const syncStatus = useCloudSyncStore((s) => s.status)
+  const lastSyncedAt = useCloudSyncStore((s) => s.lastSyncedAt)
+  const syncConfigured = isCloudSyncConfigured(syncConfig)
+
+  const aiConfig = useAIStore((s) => s.config)
+  const aiConfigured = isAIConfigured(aiConfig)
+  const activeVendor = getAPIVendorMeta(aiConfig.apiVendor)
+  const activeAPIProfile = getActiveAPIProfile(aiConfig)
+
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [activeSection, setActiveSection] = useState<SettingsSection | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [confirmClearFinal, setConfirmClearFinal] = useState(false)
+
+  useEffect(() => {
+    const param = searchParams.get('section')
+    if (param === 'theme' || param === 'sync' || param === 'ai' || param === 'data') {
+      setActiveSection(param)
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   const collect = (): WorkspaceData => ({
     settings,
@@ -91,52 +129,110 @@ export function SettingsPage() {
       return
     }
     const payload = (parsed.data ?? parsed.state ?? parsed) as Partial<WorkspaceData>
-    if (
-      !payload ||
-      typeof payload !== 'object' ||
-      (!payload.tasks && !payload.plans && !payload.resources)
-    ) {
+    if (!payload || typeof payload !== 'object' || (!payload.tasks && !payload.plans && !payload.resources)) {
       toast('文件结构不符合工作台数据格式', 'danger')
       return
     }
     importData(payload as WorkspaceData)
   }
 
-  const entities: Array<{ name: string; count: number; desc: string }> = [
-    { name: 'UserSettings', count: 1, desc: '主题、番茄钟时长、每日目标、提醒、研究方向' },
-    { name: 'Task', count: tasks.length, desc: '标题、项目、优先级、时段、时长、重复、子任务' },
-    { name: 'TaskSession', count: Object.keys(sessions).length, desc: '上午 / 下午 / 晚上时段的打卡状态与备注' },
-    { name: 'DailyCheckIn', count: Object.keys(checkIns).length, desc: '考勤打卡、专注分钟、当日完成任务' },
-    { name: 'Project', count: projects.length, desc: '项目名称、代码、颜色、状态、标签' },
-    { name: 'LearningPlan', count: plans.length, desc: '学习路线：方向、起止时间、说明' },
-    { name: 'LearningItem', count: learningItems.length, desc: '学习条目：阶段、状态、学时、目标日期' },
-    { name: 'AcademicResource', count: resources.length, desc: '网站资源入口：名称、网址、分类、星标' },
-    { name: 'PomodoroSession', count: pomodoroSessions.length, desc: '番茄钟记录：模式、任务、专注分钟' },
-    { name: 'TaskFocusSession', count: taskFocusSessions.length, desc: '任务专注记录：日期、任务、开始与结束时间、持续秒数' },
-    { name: 'Reminder', count: reminders.length, desc: '提醒：类型、日期、时间、关联项目' },
-    { name: 'Notebook', count: notebooks.length, desc: '笔记本：名称、创建与更新时间' },
-    { name: 'Note', count: notes.length, desc: '笔记：标题、HTML 正文、行间距（图片内嵌为 data URL）' },
-    { name: 'PlanGoal', count: planGoals.length, desc: '学习规划的长期目标（学期 / 月份，不进入任务系统）' },
+  const activeAccent = ACCENT_THEMES.find((t) => t.key === settings.accent) ?? ACCENT_THEMES[0]
+  const storageSizeText = formatBytes(persistenceAdapter.size())
+
+  const modules: Array<{
+    id: SettingsSection
+    title: string
+    subtitle: string
+    icon: typeof Palette
+    iconBg: string
+    statusText: string
+    statusTone: 'ok' | 'neutral' | 'warn'
+    meta: React.ReactNode
+  }> = [
+    {
+      id: 'theme',
+      title: '外观主题',
+      subtitle: '切换浅色 / 深色毛玻璃模式，自定义按钮、导航与进度条的强调色方案。',
+      icon: Palette,
+      iconBg: 'bg-violet-500/15 text-violet-600 dark:bg-violet-500/20 dark:text-violet-300',
+      statusText: settings.theme === 'dark' ? '深色模式' : '浅色模式',
+      statusTone: 'ok',
+      meta: (
+        <span className="inline-flex items-center gap-1.5 text-[12px] text-navy-500 dark:text-ink-300">
+          <span
+            className="h-3 w-3 rounded-full"
+            style={{ background: settings.theme === 'dark' ? activeAccent.darkHex : activeAccent.hex }}
+          />
+          当前强调色：{activeAccent.label}
+        </span>
+      ),
+    },
+    {
+      id: 'sync',
+      title: '同步',
+      subtitle: '配置 Supabase 云端数据库，实现电脑端与手机网页版自动双向同步。',
+      icon: Cloud,
+      iconBg: 'bg-sky-500/15 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300',
+      statusText:
+        syncStatus === 'error'
+          ? '同步出错'
+          : syncStatus === 'syncing'
+            ? '正在同步…'
+            : syncConfigured
+              ? '已连接'
+              : '未配置',
+      statusTone: syncStatus === 'error' ? 'warn' : syncConfigured ? 'ok' : 'neutral',
+      meta: (
+        <span className="text-[12px] text-navy-500 dark:text-ink-300">
+          {syncConfigured
+            ? lastSyncedAt
+              ? `上次同步：${formatTimeFromISO(lastSyncedAt)} · 自动同步${syncConfig.autoSync ? '已开启' : '已关闭'}`
+              : `已配置 · 自动同步${syncConfig.autoSync ? '已开启' : '已关闭'}`
+            : '点击配置云端同步或粘贴手机配置口令'}
+        </span>
+      ),
+    },
+    {
+      id: 'ai',
+      title: 'AI设置',
+      subtitle: '配置本地 Agent（Antigravity）以及 DeepSeek、ChatGPT、Gemini 等多厂商 API 对话。',
+      icon: Bot,
+      iconBg: 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300',
+      statusText: aiConfigured
+        ? aiConfig.provider === 'agent'
+          ? 'Agent 已就绪'
+          : `AI对话 · ${activeVendor.shortLabel}`
+        : '待配置',
+      statusTone: aiConfigured ? 'ok' : 'neutral',
+      meta: (
+        <span className="truncate text-[12px] text-navy-500 dark:text-ink-300">
+          {aiConfig.provider === 'agent'
+            ? `当前模型：${aiConfig.agyModel}`
+            : `当前模型：${activeAPIProfile.model || activeVendor.defaultModel}`}
+          {' · Mind 上下文'}
+          {aiConfig.includeMindContext ? '已开启' : '已关闭'}
+        </span>
+      ),
+    },
+    {
+      id: 'data',
+      title: '数据管理',
+      subtitle: '导出本地 JSON 备份、导入恢复历史数据，或恢复示例与清空本机数据。',
+      icon: Database,
+      iconBg: 'bg-amber-500/15 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300',
+      statusText: storageSizeText,
+      statusTone: 'neutral',
+      meta: (
+        <span className="text-[12px] text-navy-500 dark:text-ink-300">
+          {projects.length} 个项目 · {tasks.length} 条任务 · {notes.length} 篇笔记
+        </span>
+      ),
+    },
   ]
 
   return (
     <>
-      <PageHeader
-        title="数据设置"
-        description="个性化偏好、数据导入导出与本地数据管理。数据默认保存在浏览器 localStorage，自动保存。"
-        actions={
-          <>
-            <Button onClick={exportJSON}>
-              <Download size={14} />
-              导出 JSON
-            </Button>
-            <Button onClick={() => fileRef.current?.click()}>
-              <Upload size={14} />
-              导入 JSON
-            </Button>
-          </>
-        }
-      />
+      <PageHeader title="设置" description="点击下方任意模块，在弹窗中完成对应配置。" />
 
       <input
         ref={fileRef}
@@ -150,124 +246,166 @@ export function SettingsPage() {
         }}
       />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <Card className="xl:col-span-12">
-          <CardHeader title="外观主题" subtitle="切换后立即生效，刷新也不会闪白" />
-          <div className="flex gap-2">
-            {(['light', 'dark'] as ThemeMode[]).map((mode) => (
+      {/* 2 × 2 四个设置模块卡片 */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        {modules.map(({ id, title, subtitle, icon: Icon, iconBg, statusText, statusTone, meta }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setActiveSection(id)}
+            className="card-surface group flex min-h-[196px] flex-col justify-between p-6 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/70 hover:shadow-md dark:hover:border-accent-500/60"
+          >
+            <div className="flex w-full items-start justify-between gap-4">
+              <div className={cn('flex h-12 w-12 items-center justify-center rounded-2xl', iconBg)}>
+                <Icon size={24} />
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge
+                  className={
+                    statusTone === 'ok'
+                      ? 'border-mint-200 bg-mint-50 text-mint-700 dark:border-mint-800 dark:bg-mint-900/30 dark:text-mint-200'
+                      : statusTone === 'warn'
+                        ? 'border-danger-200 bg-danger-50 text-danger-600 dark:border-danger-900 dark:bg-danger-900/30 dark:text-danger-200'
+                        : 'border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300'
+                  }
+                >
+                  {statusText}
+                </Badge>
+                <ChevronRight
+                  size={16}
+                  className="text-navy-300 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-accent-500 dark:text-ink-500"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <h2 className="text-[18px] font-bold text-navy-900 dark:text-ink-50">{title}</h2>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-navy-400 dark:text-ink-400">{subtitle}</p>
+            </div>
+
+            <div className="mt-5 flex w-full items-center justify-between border-t border-navy-100/70 pt-3.5 dark:border-ink-800/80">
+              {meta}
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* 弹窗 1：外观主题 */}
+      <Modal
+        open={activeSection === 'theme'}
+        title="外观主题"
+        subtitle="切换后立即生效，刷新也不会闪白"
+        onClose={() => setActiveSection(null)}
+        width="max-w-2xl"
+      >
+        <div className="flex gap-2">
+          {(['light', 'dark'] as ThemeMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => {
+                if (settings.theme !== mode) toggleTheme()
+              }}
+              className={`btn flex-1 ${settings.theme === mode ? 'btn-primary' : 'btn-soft'}`}
+            >
+              {mode === 'light' ? <Sun size={14} /> : <Moon size={14} />}
+              {mode === 'light' ? '浅色' : '深色'}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 border-t border-navy-50 pt-3.5 dark:border-ink-800">
+          <span className="field-label">强调色（按钮 / 选中导航 / 进度条）</span>
+          <div className="flex flex-wrap gap-2">
+            {ACCENT_THEMES.map((item) => (
               <button
-                key={mode}
+                key={item.key}
                 type="button"
-                onClick={() => {
-                  if (settings.theme !== mode) toggleTheme()
-                }}
-                className={`btn flex-1 ${
-                  settings.theme === mode ? 'btn-primary' : 'btn-soft'
-                }`}
+                title={item.label}
+                onClick={() => updateSettings({ accent: item.key })}
+                className={cn(
+                  'flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11.5px] font-medium transition-colors',
+                  settings.accent === item.key
+                    ? 'border-navy-800 text-navy-900 dark:border-ink-200 dark:text-ink-50'
+                    : 'border-navy-100 text-navy-500 hover:border-navy-300 dark:border-ink-800 dark:text-ink-300',
+                )}
               >
-                {mode === 'light' ? <Sun size={14} /> : <Moon size={14} />}
-                {mode === 'light' ? '浅色' : '深色'}
+                <span
+                  className="h-3.5 w-3.5 rounded-full"
+                  style={{ background: settings.theme === 'dark' ? item.darkHex : item.hex }}
+                />
+                {item.label}
               </button>
             ))}
           </div>
+          <p className="mt-2.5 text-[11.5px] text-navy-400">切换后立即生效；深色模式下会自动使用更通透的同色系。</p>
+        </div>
+      </Modal>
 
-          <div className="mt-4 border-t border-navy-50 pt-3 dark:border-ink-800">
-            <span className="field-label">强调色（按钮 / 选中导航 / 进度条）</span>
-            <div className="flex flex-wrap gap-2">
-              {ACCENT_THEMES.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  title={item.label}
-                  onClick={() => updateSettings({ accent: item.key })}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11.5px] font-medium transition-colors',
-                    settings.accent === item.key
-                      ? 'border-navy-800 text-navy-900 dark:border-ink-200 dark:text-ink-50'
-                      : 'border-navy-100 text-navy-500 hover:border-navy-300 dark:border-ink-800 dark:text-ink-300',
-                  )}
-                >
-                  <span
-                    className="h-3.5 w-3.5 rounded-full"
-                    style={{ background: settings.theme === 'dark' ? item.darkHex : item.hex }}
-                  />
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-2 text-[11px] text-navy-400">切换后立即生效；深色模式下会自动用更亮的同色系。</p>
-          </div>
-        </Card>
+      {/* 弹窗 2：同步 */}
+      <Modal
+        open={activeSection === 'sync'}
+        title="同步"
+        subtitle="基于你自己的 Supabase 数据库：电脑端 Mind.exe 与手机网页版自动双向同步"
+        onClose={() => setActiveSection(null)}
+        width="max-w-3xl"
+      >
+        <CloudSyncCard embedded />
+      </Modal>
 
-        <AISettingsCard />
+      {/* 弹窗 3：AI设置 */}
+      <Modal
+        open={activeSection === 'ai'}
+        title="AI设置"
+        subtitle="配置本地 Agent（Antigravity）与多厂商 AI对话 API（DeepSeek / ChatGPT / Gemini）"
+        onClose={() => setActiveSection(null)}
+        width="max-w-3xl"
+      >
+        <AISettingsCard embedded />
+      </Modal>
 
-        <CloudSyncCard />
-
-        <Card className="xl:col-span-12">
-          <CardHeader title="数据管理" subtitle="导出备份、导入恢复、清空本地数据" />
-          <div className="grid grid-cols-2 gap-3">
-            <StatCard label="数据适配器" value={<span className="text-[15px]">{persistenceAdapter.label}</span>} />
-            <StatCard label="占用体积" value={<span className="text-[15px]">{formatBytes(persistenceAdapter.size())}</span>} />
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={exportJSON}>
-              <Download size={14} />
-              导出 JSON
-            </Button>
-            <Button onClick={() => fileRef.current?.click()}>
-              <Upload size={14} />
-              导入 JSON
-            </Button>
-            <Button onClick={() => setConfirmReset(true)}>
-              <RotateCcw size={14} />
-              恢复示例数据
-            </Button>
-            <Button variant="danger" onClick={() => setConfirmClear(true)}>
-              <Trash2 size={14} />
-              清除本地数据
-            </Button>
-          </div>
-          <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-navy-400">
-            <Save size={12} />
-            所有修改都会自动写入 localStorage（键名：mind:v1），刷新与重启浏览器都不会丢失。
-          </p>
-        </Card>
-
-        <Card className="xl:col-span-12">
-          <CardHeader
-            title="数据模型"
-            subtitle="数据层通过 PersistenceAdapter 抽象，替换为 Supabase / SQLite / IndexedDB 时业务代码无需改动"
-            action={
-              <Badge className="border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
-                <Database size={11} />
-                {persistenceAdapter.label}
-              </Badge>
-            }
-          />
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-5">
-            {entities.map((entity) => (
-              <div key={entity.name} className="rounded-xl border border-navy-100 px-3 py-2.5 dark:border-ink-800">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[12px] font-semibold text-navy-800 dark:text-ink-100">
-                    {entity.name}
-                  </span>
-                  <span className="font-mono text-[13px] font-bold text-navy-500 dark:text-ink-300">
-                    {entity.count}
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-navy-400">{entity.desc}</p>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
+      {/* 弹窗 4：数据管理 */}
+      <Modal
+        open={activeSection === 'data'}
+        title="数据管理"
+        subtitle="导出备份、导入恢复、清空本地数据"
+        onClose={() => setActiveSection(null)}
+        width="max-w-2xl"
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <StatCard label="数据适配器" value={<span className="text-[15px]">{persistenceAdapter.label}</span>} />
+          <StatCard label="占用体积" value={<span className="text-[15px]">{storageSizeText}</span>} />
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={exportJSON}>
+            <Download size={14} />
+            导出 JSON
+          </Button>
+          <Button onClick={() => fileRef.current?.click()}>
+            <Upload size={14} />
+            导入 JSON
+          </Button>
+          <Button onClick={() => setConfirmReset(true)}>
+            <RotateCcw size={14} />
+            恢复示例数据
+          </Button>
+          <Button variant="danger" onClick={() => setConfirmClear(true)}>
+            <Trash2 size={14} />
+            清除本地数据
+          </Button>
+        </div>
+        <p className="mt-4 flex items-center gap-1.5 text-[11.5px] text-navy-400">
+          <Save size={12} />
+          所有修改都会自动保存在本地（键名：mind:v1），关闭或重启软件都不会丢失。
+        </p>
+      </Modal>
 
       <ConfirmDialog
         open={confirmReset}
-        title="恢复为初始示例数据"
-        description="当前所有任务、打卡、学习规划与提醒都会被示例数据覆盖。建议先导出备份（可用「撤销」恢复上一步）。"
+        title="恢复示例数据"
+        description="这会用初始示例任务、计划与资源覆盖你当前的本地修改，无法撤销（建议先导出 JSON 备份）。确定继续吗？"
+        confirmText="恢复示例数据"
         danger
-        confirmText="确认恢复"
         onCancel={() => setConfirmReset(false)}
         onConfirm={() => {
           resetAll()
@@ -278,9 +416,9 @@ export function SettingsPage() {
       <ConfirmDialog
         open={confirmClear}
         title="清除本地数据"
-        description="将删除全部项目、任务、打卡记录、学习规划与提醒（用户设置与预置资源保留）。该操作不可自动恢复，是否继续？"
+        description="将永久清空本机保存的所有任务、项目、学习计划、笔记、专注记录与提醒，且无法撤销！建议先点击「导出 JSON」做好备份。"
+        confirmText="我已了解，下一步"
         danger
-        confirmText="继续"
         onCancel={() => setConfirmClear(false)}
         onConfirm={() => {
           setConfirmClear(false)
@@ -290,10 +428,10 @@ export function SettingsPage() {
 
       <ConfirmDialog
         open={confirmClearFinal}
-        title="再次确认"
-        description="确认清空所有本地记录？建议先点击「导出 JSON」保存备份。"
+        title="再次确认：清空全部本地数据？"
+        description="点击下方按钮后，工作台将立即重置为空白状态，所有本地记录都会被删除。确定要清除吗？"
+        confirmText="确认彻底清除"
         danger
-        confirmText="我确认清空"
         onCancel={() => setConfirmClearFinal(false)}
         onConfirm={() => {
           clearAll()
@@ -303,4 +441,3 @@ export function SettingsPage() {
     </>
   )
 }
-
