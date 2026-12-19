@@ -929,6 +929,168 @@ public class MindVoiceKey {
     }
   })
 
+  // ---------------- Zotero 文献库连接插件 IPC ----------------
+  function resolveBundledCli(filename) {
+    const candidates = [
+      path.join(process.resourcesPath || '', 'cli', filename),
+      path.join(__dirname, 'cli', filename),
+    ]
+    for (const p of candidates) {
+      if (p && fs.existsSync(p)) return p
+    }
+    return ''
+  }
+
+  function detectZoteroInstallation(customCliPath) {
+    let dataDir = ''
+    const appData = process.env.APPDATA || ''
+    const profilesDir = path.join(appData, 'Zotero', 'Zotero', 'Profiles')
+    if (fs.existsSync(profilesDir)) {
+      try {
+        const dirs = fs.readdirSync(profilesDir, { withFileTypes: true }).filter((d) => d.isDirectory())
+        for (const d of dirs) {
+          const prefsPath = path.join(profilesDir, d.name, 'prefs.js')
+          if (!fs.existsSync(prefsPath)) continue
+          const text = fs.readFileSync(prefsPath, 'utf8')
+          const m = text.match(/user_pref\("extensions\.zotero\.dataDir",\s*"([^"]+)"\)/)
+          if (m && m[1]) {
+            const candidate = m[1].replace(/\\\\/g, '\\')
+            if (fs.existsSync(path.join(candidate, 'zotero.sqlite'))) {
+              dataDir = candidate
+              break
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (!dataDir) {
+      const homeDefault = path.join(os.homedir(), 'Zotero')
+      if (fs.existsSync(path.join(homeDefault, 'zotero.sqlite'))) {
+        dataDir = homeDefault
+      }
+    }
+
+    const exeCandidates = [
+      dataDir ? path.join(path.dirname(dataDir), 'zotero.exe') : '',
+      'F:\\SCI_software\\zotero\\zotero.exe',
+      'C:\\Program Files\\Zotero\\zotero.exe',
+      'C:\\Program Files (x86)\\Zotero\\zotero.exe',
+      'E:\\software\\Zotero\\zotero.exe',
+    ].filter(Boolean)
+    const exePath = exeCandidates.find((p) => fs.existsSync(p)) || ''
+
+    const custom = typeof customCliPath === 'string' ? customCliPath.trim() : ''
+    const cliPath = custom && fs.existsSync(custom) ? custom : resolveBundledCli('zotero-cli.cmd')
+
+    return {
+      dataDir,
+      dbExists: Boolean(dataDir && fs.existsSync(path.join(dataDir, 'zotero.sqlite'))),
+      exePath,
+      cliPath,
+      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+    }
+  }
+
+  async function checkZoteroLocalApi() {
+    try {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), 1200)
+      const res = await fetch('http://127.0.0.1:23119/connector/ping', { signal: ctrl.signal })
+      clearTimeout(timer)
+      return res.ok
+    } catch {
+      return false
+    }
+  }
+
+  ipcMain.handle('mind:zotero:detect', async (_event, customCliPath) => {
+    const info = detectZoteroInstallation(customCliPath)
+    const localApiOnline = await checkZoteroLocalApi()
+    return { ok: true, ...info, localApiOnline }
+  })
+
+  ipcMain.handle('mind:zotero:open', async (_event, payload) => {
+    const itemKey = typeof payload?.itemKey === 'string' ? payload.itemKey.trim() : ''
+    try {
+      if (itemKey) {
+        await shell.openExternal(`zotero://select/library/items/${encodeURIComponent(itemKey)}`)
+        return { ok: true }
+      }
+      const info = detectZoteroInstallation()
+      if (info.exePath) {
+        const child = spawn(info.exePath, [], { detached: true, stdio: 'ignore' })
+        child.unref()
+        return { ok: true }
+      }
+      return { ok: false, error: '未找到 Zotero 客户端程序' }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // ---------------- NeoRead 阅读库连接插件 IPC ----------------
+  function detectNeoReadInstallation(customCliPath) {
+    let libraryDir = ''
+    const appData = process.env.APPDATA || ''
+    const locFile = path.join(appData, 'NeoRead', 'library-location.json')
+    if (fs.existsSync(locFile)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(locFile, 'utf8'))
+        const dir = typeof parsed?.directory === 'string' ? parsed.directory.trim() : ''
+        if (dir && fs.existsSync(path.join(dir, 'neoread.sqlite'))) {
+          libraryDir = dir
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (!libraryDir) {
+      const fallback = path.join(appData, 'NeoRead', 'library')
+      if (fs.existsSync(path.join(fallback, 'neoread.sqlite'))) {
+        libraryDir = fallback
+      }
+    }
+
+    const exeCandidates = [
+      'E:\\software\\Neoread\\NeoRead.exe',
+      path.join(process.env.LOCALAPPDATA || '', 'Programs', 'NeoRead', 'NeoRead.exe'),
+      'C:\\Program Files\\NeoRead\\NeoRead.exe',
+    ].filter(Boolean)
+    const exePath = exeCandidates.find((p) => fs.existsSync(p)) || ''
+
+    const custom = typeof customCliPath === 'string' ? customCliPath.trim() : ''
+    const cliPath = custom && fs.existsSync(custom) ? custom : resolveBundledCli('neoread-cli.cmd')
+
+    return {
+      libraryDir,
+      dbExists: Boolean(libraryDir && fs.existsSync(path.join(libraryDir, 'neoread.sqlite'))),
+      exePath,
+      cliPath,
+      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+    }
+  }
+
+  ipcMain.handle('mind:neoread:detect', async (_event, customCliPath) => {
+    const info = detectNeoReadInstallation(customCliPath)
+    return { ok: true, ...info }
+  })
+
+  ipcMain.handle('mind:neoread:open', async () => {
+    try {
+      const info = detectNeoReadInstallation()
+      if (info.exePath) {
+        const child = spawn(info.exePath, [], { detached: true, stdio: 'ignore' })
+        child.unref()
+        return { ok: true }
+      }
+      return { ok: false, error: '未找到 NeoRead 客户端程序' }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
   setupTray()
   createMainWindow(startInBackground)
 })

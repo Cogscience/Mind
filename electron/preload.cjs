@@ -25,4 +25,12 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     listFolders: (vaultPath) => ipcRenderer.invoke('mind:obsidian:list-folders', vaultPath),
     open: (payload) => ipcRenderer.invoke('mind:obsidian:open', payload),
   },
+  zotero: {
+    detect: (customCliPath) => ipcRenderer.invoke('mind:zotero:detect', customCliPath),
+    open: (payload) => ipcRenderer.invoke('mind:zotero:open', payload),
+  },
+  neoread: {
+    detect: (customCliPath) => ipcRenderer.invoke('mind:neoread:detect', customCliPath),
+    open: () => ipcRenderer.invoke('mind:neoread:open'),
+  },
 })

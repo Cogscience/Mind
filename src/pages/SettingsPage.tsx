@@ -259,6 +259,8 @@ export function SettingsPage() {
             pluginEnabled['obsidian-bridge']
               ? `Obsidian${obsidianConfig.vaultName ? ` (${obsidianConfig.vaultName})` : ''}`
               : null,
+            pluginEnabled['zotero-bridge'] ? 'Zotero CLI' : null,
+            pluginEnabled['neoread-bridge'] ? 'NeoRead CLI' : null,
           ]
             .filter(Boolean)
             .join(' · ') || '当前暂无启用中的插件'}

@@ -76,6 +76,14 @@ try {
     fs.renameSync(builtDir, targetDir)
   }
 
+  // 将 Mind 内置插件 CLI（zotero-cli / neoread-cli）复制到 resources/cli 外部目录，供本地 Agent 直接调用
+  const cliSrcDir = path.join(electronDir, 'cli')
+  if (fs.existsSync(cliSrcDir)) {
+    const cliDestDir = path.join(targetDir, 'resources', 'cli')
+    fs.mkdirSync(cliDestDir, { recursive: true })
+    fs.cpSync(cliSrcDir, cliDestDir, { recursive: true })
+  }
+
   const exePath = path.join(targetDir, 'Mind.exe')
   console.log(`Built Electron Chromium desktop app: ${exePath}`)
 } finally {

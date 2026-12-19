@@ -1,7 +1,12 @@
 import { create } from 'zustand'
 import { diffDays, todayISO, weekDays } from './date'
 import { isDesktopHost, type AgyModelOption, type AgyStreamEvent, type DesktopAgentVendor } from './desktopBridge'
-import { buildObsidianAgentContext, usePluginsStore } from './plugins'
+import {
+  buildNeoReadAgentContext,
+  buildObsidianAgentContext,
+  buildZoteroAgentContext,
+  usePluginsStore,
+} from './plugins'
 import { uid } from './utils'
 import { useWorkspaceStore } from '../store/workspace'
 
@@ -1069,7 +1074,18 @@ export async function streamAgentChat(
 
   const pluginState = usePluginsStore.getState()
   const obsidianEnabled = Boolean(pluginState.enabled['obsidian-bridge'] && pluginState.obsidian.vaultPath.trim())
-  const extraDirs = obsidianEnabled ? [pluginState.obsidian.vaultPath.trim()] : []
+  const zoteroEnabled = Boolean(
+    pluginState.enabled['zotero-bridge'] && (pluginState.zotero.dataDir.trim() || pluginState.zotero.cliPath.trim()),
+  )
+  const neoreadEnabled = Boolean(
+    pluginState.enabled['neoread-bridge'] &&
+      (pluginState.neoread.libraryDir.trim() || pluginState.neoread.cliPath.trim()),
+  )
+  const extraDirs = [
+    obsidianEnabled ? pluginState.obsidian.vaultPath.trim() : '',
+    zoteroEnabled ? pluginState.zotero.dataDir.trim() : '',
+    neoreadEnabled ? pluginState.neoread.libraryDir.trim() : '',
+  ].filter(Boolean)
 
   let finalPrompt = userText
   if (!existingConversationId) {
@@ -1083,6 +1099,14 @@ export async function streamAgentChat(
     if (obsidianEnabled) {
       const obsCtx = buildObsidianAgentContext()
       if (obsCtx) prefixParts.push(obsCtx)
+    }
+    if (zoteroEnabled) {
+      const zCtx = buildZoteroAgentContext()
+      if (zCtx) prefixParts.push(zCtx)
+    }
+    if (neoreadEnabled) {
+      const nCtx = buildNeoReadAgentContext()
+      if (nCtx) prefixParts.push(nCtx)
     }
     if (prefixParts.length > 0) {
       finalPrompt = `${prefixParts.join('\n\n')}\n\n---\n用户消息：\n${userText}`

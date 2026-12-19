@@ -87,6 +87,35 @@ export interface MindDesktopObsidianBridge {
   open: (payload?: { vaultName?: string; file?: string }) => Promise<{ ok: boolean; error?: string }>
 }
 
+export interface ZoteroDetectResult {
+  ok: boolean
+  dataDir: string
+  dbExists: boolean
+  exePath: string
+  cliPath: string
+  cliExists: boolean
+  localApiOnline: boolean
+}
+
+export interface MindDesktopZoteroBridge {
+  detect: (customCliPath?: string) => Promise<ZoteroDetectResult>
+  open: (payload?: { itemKey?: string }) => Promise<{ ok: boolean; error?: string }>
+}
+
+export interface NeoReadDetectResult {
+  ok: boolean
+  libraryDir: string
+  dbExists: boolean
+  exePath: string
+  cliPath: string
+  cliExists: boolean
+}
+
+export interface MindDesktopNeoReadBridge {
+  detect: (customCliPath?: string) => Promise<NeoReadDetectResult>
+  open: () => Promise<{ ok: boolean; error?: string }>
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
@@ -94,6 +123,8 @@ interface MindDesktopBridge {
   openMain: () => void
   ai?: MindDesktopAIBridge
   obsidian?: MindDesktopObsidianBridge
+  zotero?: MindDesktopZoteroBridge
+  neoread?: MindDesktopNeoReadBridge
 }
 
 declare global {

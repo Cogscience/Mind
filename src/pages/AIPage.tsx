@@ -10,6 +10,7 @@ import {
   FileText,
   FolderKanban,
   FolderOpen,
+  Library,
   Loader2,
   MessageSquare,
   Mic,
@@ -295,8 +296,14 @@ export function AIPage() {
   const configured = isAIConfigured(config)
   const quotaPluginEnabled = usePluginsStore((s) => s.enabled['quota-monitor'])
   const obsidianPluginEnabled = usePluginsStore((s) => s.enabled['obsidian-bridge'])
+  const zoteroPluginEnabled = usePluginsStore((s) => s.enabled['zotero-bridge'])
+  const neoreadPluginEnabled = usePluginsStore((s) => s.enabled['neoread-bridge'])
   const obsidianConfig = usePluginsStore((s) => s.obsidian)
+  const zoteroConfig = usePluginsStore((s) => s.zotero)
+  const neoreadConfig = usePluginsStore((s) => s.neoread)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
+  const autoDetectZotero = usePluginsStore((s) => s.autoDetectZotero)
+  const autoDetectNeoRead = usePluginsStore((s) => s.autoDetectNeoRead)
   const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
   const activeAgentProfile = getActiveAgentProfile(config)
   const agentModelOptions =
@@ -334,10 +341,30 @@ export function AIPage() {
   }, [config])
 
   useEffect(() => {
-    if (desktop && obsidianPluginEnabled && !obsidianConfig.vaultPath) {
+    if (!desktop) return
+    if (obsidianPluginEnabled && !obsidianConfig.vaultPath) {
       void autoDetectObsidian()
     }
-  }, [desktop, obsidianPluginEnabled, obsidianConfig.vaultPath, autoDetectObsidian])
+    if (zoteroPluginEnabled && (!zoteroConfig.dataDir || !zoteroConfig.cliPath)) {
+      void autoDetectZotero()
+    }
+    if (neoreadPluginEnabled && (!neoreadConfig.libraryDir || !neoreadConfig.cliPath)) {
+      void autoDetectNeoRead()
+    }
+  }, [
+    desktop,
+    obsidianPluginEnabled,
+    obsidianConfig.vaultPath,
+    zoteroPluginEnabled,
+    zoteroConfig.dataDir,
+    zoteroConfig.cliPath,
+    neoreadPluginEnabled,
+    neoreadConfig.libraryDir,
+    neoreadConfig.cliPath,
+    autoDetectObsidian,
+    autoDetectZotero,
+    autoDetectNeoRead,
+  ])
 
   useEffect(() => {
     if (!quotaPluginEnabled) return
@@ -922,6 +949,64 @@ export function AIPage() {
                 >
                   <BookOpen size={12} />
                   Obsidian{obsidianConfig.vaultName ? ` · ${obsidianConfig.vaultName}` : ''}
+                </button>
+              ) : null}
+
+              {config.provider === 'agent' && zoteroPluginEnabled ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPluginsModal(true)}
+                  title={
+                    zoteroConfig.dataDir
+                      ? `Zotero 文献库已连接：${zoteroConfig.dataDir}（点击管理插件）`
+                      : '点击配置 Zotero CLI 连接'
+                  }
+                  style={
+                    zoteroConfig.dataDir
+                      ? {
+                          borderColor: 'var(--accent-strong)',
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-strong)',
+                        }
+                      : undefined
+                  }
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
+                    !zoteroConfig.dataDir &&
+                      'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
+                  )}
+                >
+                  <Library size={12} />
+                  Zotero
+                </button>
+              ) : null}
+
+              {config.provider === 'agent' && neoreadPluginEnabled ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPluginsModal(true)}
+                  title={
+                    neoreadConfig.libraryDir
+                      ? `NeoRead 阅读库已连接：${neoreadConfig.libraryDir}（点击管理插件）`
+                      : '点击配置 NeoRead CLI 连接'
+                  }
+                  style={
+                    neoreadConfig.libraryDir
+                      ? {
+                          borderColor: 'var(--accent-strong)',
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-strong)',
+                        }
+                      : undefined
+                  }
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
+                    !neoreadConfig.libraryDir &&
+                      'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
+                  )}
+                >
+                  <FileText size={12} />
+                  NeoRead
                 </button>
               ) : null}
 
