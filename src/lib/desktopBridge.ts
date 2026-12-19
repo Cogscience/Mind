@@ -1,37 +1,29 @@
 /**
- * 桌面端桥接工具：与 Mind.exe (WebView2) 通信，实现 Windows 系统通知与桌面小组件控制。
- * 在普通浏览器中会自动安全降级（使用浏览器 Notification API 或忽略小组件控制）。
+ * 桌面端桥接工具：与 Electron (Chromium) 桌面外壳通信，实现 Windows 系统通知与原生毛玻璃主题同步。
+ * 在普通浏览器 / 手机 PWA 中自动安全降级（使用浏览器 Notification API）。
  */
 
-interface WebViewHost {
-  postMessage: (message: string) => void
+interface MindDesktopBridge {
+  engine: 'chromium'
+  notify: (title: string, body: string) => void
+  syncTheme: (theme: 'light' | 'dark') => void
+  openMain: () => void
 }
 
 declare global {
   interface Window {
-    chrome?: {
-      webview?: WebViewHost
-    }
+    mindDesktop?: MindDesktopBridge
   }
 }
 
 export function isDesktopHost(): boolean {
-  return typeof window !== 'undefined' && typeof window.chrome?.webview?.postMessage === 'function'
+  return typeof window !== 'undefined' && Boolean(window.mindDesktop)
 }
 
-function postDesktopMessage(payload: Record<string, unknown>): boolean {
-  if (!isDesktopHost()) return false
-  try {
-    window.chrome!.webview!.postMessage(JSON.stringify(payload))
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** 发送系统级桌面通知（在 Mind.exe 中直接推送到 Windows 通知中心） */
+/** 发送系统级桌面通知（在桌面端推送到 Windows 通知中心） */
 export function sendSystemNotification(title: string, body: string): void {
-  if (postDesktopMessage({ type: 'notify', title, body })) {
+  if (typeof window !== 'undefined' && window.mindDesktop) {
+    window.mindDesktop.notify(title, body)
     return
   }
 
@@ -47,37 +39,20 @@ export function sendSystemNotification(title: string, body: string): void {
   }
 }
 
-/** 打开 / 隐藏桌面小组件 */
-export function toggleDesktopWidget(): boolean {
-  return postDesktopMessage({ type: 'widget-toggle' })
-}
-
-/** 关闭（隐藏）桌面小组件 */
-export function closeDesktopWidget(): boolean {
-  return postDesktopMessage({ type: 'widget-close' })
-}
-
-/** 设置桌面小组件置顶状态 */
-export function setDesktopWidgetPinned(pinned: boolean): boolean {
-  return postDesktopMessage({ type: 'widget-pin', pinned })
-}
-
-/** 触发桌面小组件原生拖拽 */
-export function startDesktopWidgetDrag(): boolean {
-  return postDesktopMessage({ type: 'widget-drag' })
-}
-
-/** 触发桌面小组件右下角拖拽缩放 */
-export function startDesktopWidgetResize(): boolean {
-  return postDesktopMessage({ type: 'widget-resize' })
-}
-
-/** 从桌面小组件打开 Mind 主窗口 */
+/** 打开 Mind 主窗口 */
 export function openMainWindow(): boolean {
-  return postDesktopMessage({ type: 'open-main' })
+  if (typeof window !== 'undefined' && window.mindDesktop) {
+    window.mindDesktop.openMain()
+    return true
+  }
+  return false
 }
 
-/** 同步浅色/深色主题给 Windows 桌面外壳，用于开启/关闭原生毛玻璃（Acrylic）与深色标题栏 */
+/** 同步浅色/深色主题给 Electron 桌面外壳，控制 Windows 11 原生毛玻璃（Acrylic）与深色标题栏 */
 export function syncDesktopTheme(theme: 'light' | 'dark'): boolean {
-  return postDesktopMessage({ type: 'theme-change', theme })
+  if (typeof window !== 'undefined' && window.mindDesktop) {
+    window.mindDesktop.syncTheme(theme)
+    return true
+  }
+  return false
 }
