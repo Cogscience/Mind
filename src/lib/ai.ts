@@ -411,16 +411,6 @@ function loadAIConfig(): AIConfig {
       custom: { ...defaultAgents.custom, ...(rawAgentProfiles.custom ?? {}) },
     }
 
-    // 一次性把旧版默认的 auto 权限升级为完全授权（bypass），避免无头 CLI 执行本机插件时被沙盒拦截
-    if (!localStorage.getItem('mind:ai-perm-upgraded:v1')) {
-      for (const k of ['antigravity', 'claude', 'codex', 'custom'] as AgentVendorId[]) {
-        if (agentProfiles[k].permissionMode === 'auto') {
-          agentProfiles[k].permissionMode = 'bypass'
-        }
-      }
-      localStorage.setItem('mind:ai-perm-upgraded:v1', '1')
-    }
-
     const rawAgentVendor = parsed.agentVendor
     const agentVendor: AgentVendorId =
       rawAgentVendor === 'antigravity' ||
@@ -430,7 +420,7 @@ function loadAIConfig(): AIConfig {
         ? rawAgentVendor
         : defaults.agentVendor
 
-    return {
+    const finalConfig: AIConfig = {
       ...defaults,
       provider: normalizeProvider(parsed.provider, defaults.provider),
       agentVendor,
@@ -445,6 +435,19 @@ function loadAIConfig(): AIConfig {
         typeof parsed.includeMindContext === 'boolean' ? parsed.includeMindContext : defaults.includeMindContext,
       systemPrompt: typeof parsed.systemPrompt === 'string' ? parsed.systemPrompt : defaults.systemPrompt,
     }
+
+    // 永久把旧版非 plan 权限升级并持久化保存为完全授权（bypass），防止重启后回退到 auto 导致沙盒拦截
+    if (!localStorage.getItem('mind:ai-perm-upgraded:v2')) {
+      for (const k of ['antigravity', 'claude', 'codex', 'custom'] as AgentVendorId[]) {
+        if (finalConfig.agentProfiles[k].permissionMode !== 'plan') {
+          finalConfig.agentProfiles[k].permissionMode = 'bypass'
+        }
+      }
+      saveAIConfig(finalConfig)
+      localStorage.setItem('mind:ai-perm-upgraded:v2', '1')
+    }
+
+    return finalConfig
   } catch {
     return defaults
   }

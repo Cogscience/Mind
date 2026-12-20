@@ -766,11 +766,19 @@ app.whenReady().then(() => {
     const cliDir = [path.join(process.resourcesPath || '', 'cli'), path.join(__dirname, 'cli')].find(
       (p) => p && fs.existsSync(p),
     )
+    const mindDataDir = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'Mind')
+    try {
+      fs.mkdirSync(mindDataDir, { recursive: true })
+    } catch {
+      // ignore
+    }
     const dirs = Array.isArray(rawDirs)
       ? rawDirs.filter((d) => typeof d === 'string' && d.trim() && fs.existsSync(d.trim())).map((d) => d.trim())
       : []
-    if (cliDir && !dirs.includes(cliDir)) {
-      dirs.push(cliDir)
+    for (const extra of [cliDir, mindDataDir]) {
+      if (extra && fs.existsSync(extra) && !dirs.includes(extra)) {
+        dirs.push(extra)
+      }
     }
     return dirs
   }
