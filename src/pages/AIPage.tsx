@@ -5,12 +5,10 @@ import {
   CalendarClock,
   Check,
   Copy,
-  Database,
   ExternalLink,
   FileText,
   FolderKanban,
   FolderOpen,
-  Library,
   Loader2,
   MessageSquare,
   Mic,
@@ -28,7 +26,6 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
-import { PluginsPanel } from '../components/settings/PluginsPanel'
 import { Modal } from '../components/ui/Modal'
 import {
   AGENT_VENDORS,
@@ -278,7 +275,6 @@ export function AIPage() {
   const [listening, setListening] = useState(false)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [showConfigModal, setShowConfigModal] = useState(false)
-  const [showPluginsModal, setShowPluginsModal] = useState(false)
   const abortRef = useRef<(() => void) | null>(null)
   const recognitionRef = useRef<{ stop: () => void } | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -922,117 +918,7 @@ export function AIPage() {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
-              {config.provider === 'agent' && obsidianPluginEnabled ? (
-                <button
-                  type="button"
-                  onClick={() => setShowPluginsModal(true)}
-                  title={
-                    obsidianConfig.vaultPath
-                      ? `Obsidian 知识库已连接：${obsidianConfig.vaultPath}（点击管理插件）`
-                      : '点击配置 Obsidian 知识库连接'
-                  }
-                  style={
-                    obsidianConfig.vaultPath
-                      ? {
-                          borderColor: 'var(--accent-strong)',
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent-strong)',
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
-                    !obsidianConfig.vaultPath &&
-                      'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
-                  )}
-                >
-                  <BookOpen size={12} />
-                  Obsidian{obsidianConfig.vaultName ? ` · ${obsidianConfig.vaultName}` : ''}
-                </button>
-              ) : null}
-
-              {config.provider === 'agent' && zoteroPluginEnabled ? (
-                <button
-                  type="button"
-                  onClick={() => setShowPluginsModal(true)}
-                  title={
-                    zoteroConfig.dataDir
-                      ? `Zotero 文献库已连接：${zoteroConfig.dataDir}（点击管理插件）`
-                      : '点击配置 Zotero CLI 连接'
-                  }
-                  style={
-                    zoteroConfig.dataDir
-                      ? {
-                          borderColor: 'var(--accent-strong)',
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent-strong)',
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
-                    !zoteroConfig.dataDir &&
-                      'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
-                  )}
-                >
-                  <Library size={12} />
-                  Zotero
-                </button>
-              ) : null}
-
-              {config.provider === 'agent' && neoreadPluginEnabled ? (
-                <button
-                  type="button"
-                  onClick={() => setShowPluginsModal(true)}
-                  title={
-                    neoreadConfig.libraryDir
-                      ? `NeoRead 阅读库已连接：${neoreadConfig.libraryDir}（点击管理插件）`
-                      : '点击配置 NeoRead CLI 连接'
-                  }
-                  style={
-                    neoreadConfig.libraryDir
-                      ? {
-                          borderColor: 'var(--accent-strong)',
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent-strong)',
-                        }
-                      : undefined
-                  }
-                  className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
-                    !neoreadConfig.libraryDir &&
-                      'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
-                  )}
-                >
-                  <FileText size={12} />
-                  NeoRead
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => setConfig({ includeMindContext: !config.includeMindContext })}
-                title="开启后将自动把今日任务、项目进度与专注数据提供给 AI"
-                style={
-                  config.includeMindContext
-                    ? {
-                        borderColor: 'var(--accent-strong)',
-                        backgroundColor: 'var(--accent-soft)',
-                        color: 'var(--accent-strong)',
-                      }
-                    : undefined
-                }
-                className={cn(
-                  'inline-flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[11.5px] font-medium transition-colors',
-                  !config.includeMindContext &&
-                    'border-navy-100 text-navy-400 hover:text-navy-700 dark:border-ink-800 dark:text-ink-400',
-                )}
-              >
-                <Database size={12} />
-                Mind 上下文：{config.includeMindContext ? '开' : '关'}
-              </button>
-
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               {/* 点击「配置」直接在当前 AI 页面弹窗配置，不跳转页面 */}
               <button
                 type="button"
@@ -1432,17 +1318,6 @@ export function AIPage() {
         width="max-w-3xl"
       >
         <AISettingsCard embedded />
-      </Modal>
-
-      {/* 页内插件管理弹窗（点击顶部 Obsidian 标识直接弹出，不跳转页面） */}
-      <Modal
-        open={showPluginsModal}
-        title="插件"
-        subtitle="点击任意插件查看详细功能介绍与配置，使用右侧开关随时启用或关闭"
-        onClose={() => setShowPluginsModal(false)}
-        width="max-w-3xl"
-      >
-        <PluginsPanel />
       </Modal>
     </>
   )
