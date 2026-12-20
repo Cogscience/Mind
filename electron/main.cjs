@@ -1091,6 +1091,159 @@ public class MindVoiceKey {
     }
   })
 
+  // ---------------- 默认浏览器连接插件 IPC ----------------
+  function detectBrowsersInstallation(customCliPath) {
+    const local = process.env.LOCALAPPDATA || ''
+    const defs = [
+      {
+        id: 'chrome',
+        name: 'Google Chrome',
+        exes: [
+          'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+          'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+          path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        ],
+      },
+      {
+        id: 'edge',
+        name: 'Microsoft Edge',
+        exes: [
+          'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+          'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+        ],
+      },
+      {
+        id: 'brave',
+        name: 'Brave',
+        exes: [
+          'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+          path.join(local, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+        ],
+      },
+      {
+        id: 'firefox',
+        name: 'Mozilla Firefox',
+        exes: [
+          'C:\\Program Files\\Mozilla Firefox\\firefox.exe',
+          'C:\\Program Files (x86)\\Mozilla Firefox\\firefox.exe',
+        ],
+      },
+    ]
+    const installed = defs
+      .map((b) => ({ id: b.id, name: b.name, exePath: b.exes.find((p) => fs.existsSync(p)) || '' }))
+      .filter((b) => b.exePath)
+
+    const custom = typeof customCliPath === 'string' ? customCliPath.trim() : ''
+    const cliPath = custom && fs.existsSync(custom) ? custom : resolveBundledCli('browser-cli.cmd')
+    return {
+      installed,
+      defaultBrowserId: installed.find((b) => b.id === 'chrome')?.id || installed[0]?.id || 'auto',
+      cliPath,
+      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+    }
+  }
+
+  async function checkBrowserCdp(port = 9222) {
+    try {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), 1200)
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: ctrl.signal })
+      clearTimeout(timer)
+      if (!res.ok) return { online: false, tabCount: 0 }
+      const list = await res.json()
+      const tabs = Array.isArray(list) ? list.filter((t) => t.type === 'page') : []
+      return { online: true, tabCount: tabs.length }
+    } catch {
+      return { online: false, tabCount: 0 }
+    }
+  }
+
+  ipcMain.handle('mind:browser:detect', async (_event, payload) => {
+    const customCliPath = typeof payload?.cliPath === 'string' ? payload.cliPath : ''
+    const port = Number(payload?.cdpPort) || 9222
+    const info = detectBrowsersInstallation(customCliPath)
+    const cdp = await checkBrowserCdp(port)
+    return { ok: true, ...info, cdpOnline: cdp.online, cdpTabCount: cdp.tabCount }
+  })
+
+  ipcMain.handle('mind:browser:launch-debug', async (_event, payload) => {
+    const browserId = typeof payload?.browserId === 'string' ? payload.browserId : 'chrome'
+    const port = Number(payload?.cdpPort) || 9222
+    const info = detectBrowsersInstallation()
+    const target =
+      info.installed.find((b) => b.id === browserId && b.id !== 'firefox') ||
+      info.installed.find((b) => b.id !== 'firefox')
+    if (!target) {
+      return { ok: false, error: '未检测到支持远程调试的 Chrome / Edge / Brave 浏览器' }
+    }
+    try {
+      const debugProfile = path.join(os.tmpdir(), `mind-browser-cdp-${target.id}`)
+      const child = spawn(
+        target.exePath,
+        [`--remote-debugging-port=${port}`, `--user-data-dir=${debugProfile}`, '--no-first-run'],
+        { detached: true, stdio: 'ignore' },
+      )
+      child.unref()
+      return { ok: true, browserName: target.name, port }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // ---------------- 微信与 QQ 社交软件连接插件 IPC ----------------
+  function detectSocialApps(payload) {
+    const customWeChat = typeof payload?.wechatExe === 'string' ? payload.wechatExe.trim() : ''
+    const customQQ = typeof payload?.qqExe === 'string' ? payload.qqExe.trim() : ''
+    const customCli = typeof payload?.cliPath === 'string' ? payload.cliPath.trim() : ''
+
+    const wechatCandidates = [
+      customWeChat,
+      'E:\\software\\微信\\Weixin\\Weixin.exe',
+      'C:\\Program Files\\Tencent\\Weixin\\Weixin.exe',
+      'C:\\Program Files\\Tencent\\WeChat\\WeChat.exe',
+      'C:\\Program Files (x86)\\Tencent\\WeChat\\WeChat.exe',
+      'D:\\Program Files\\Tencent\\WeChat\\WeChat.exe',
+    ].filter(Boolean)
+    const qqCandidates = [
+      customQQ,
+      'E:\\software\\QQ\\QQ.exe',
+      'C:\\Program Files\\Tencent\\QQNT\\QQ.exe',
+      'C:\\Program Files (x86)\\Tencent\\QQ\\Bin\\QQ.exe',
+    ].filter(Boolean)
+
+    const wechatExe = wechatCandidates.find((p) => fs.existsSync(p)) || ''
+    const qqExe = qqCandidates.find((p) => fs.existsSync(p)) || ''
+    const cliPath = customCli && fs.existsSync(customCli) ? customCli : resolveBundledCli('social-cli.cmd')
+
+    return {
+      wechatExe,
+      qqExe,
+      cliPath,
+      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+    }
+  }
+
+  ipcMain.handle('mind:social:detect', async (_event, payload) => {
+    const info = detectSocialApps(payload)
+    return { ok: true, ...info }
+  })
+
+  ipcMain.handle('mind:social:open', async (_event, payload) => {
+    const appName = payload?.app === 'qq' ? 'qq' : 'wechat'
+    const info = detectSocialApps(payload)
+    const exe = appName === 'qq' ? info.qqExe : info.wechatExe
+    if (!exe) {
+      return { ok: false, error: `未找到 ${appName === 'qq' ? 'QQ' : '微信'} 客户端程序` }
+    }
+    try {
+      const child = spawn(exe, [], { detached: true, stdio: 'ignore' })
+      child.unref()
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
   setupTray()
   createMainWindow(startInBackground)
 })

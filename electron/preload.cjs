@@ -33,4 +33,12 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     detect: (customCliPath) => ipcRenderer.invoke('mind:neoread:detect', customCliPath),
     open: () => ipcRenderer.invoke('mind:neoread:open'),
   },
+  browser: {
+    detect: (payload) => ipcRenderer.invoke('mind:browser:detect', payload),
+    launchDebug: (payload) => ipcRenderer.invoke('mind:browser:launch-debug', payload),
+  },
+  social: {
+    detect: (payload) => ipcRenderer.invoke('mind:social:detect', payload),
+    open: (payload) => ipcRenderer.invoke('mind:social:open', payload),
+  },
 })

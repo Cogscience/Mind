@@ -116,6 +116,45 @@ export interface MindDesktopNeoReadBridge {
   open: () => Promise<{ ok: boolean; error?: string }>
 }
 
+export interface BrowserInfoItem {
+  id: string
+  name: string
+  exePath: string
+}
+
+export interface BrowserDetectResult {
+  ok: boolean
+  installed: BrowserInfoItem[]
+  defaultBrowserId: string
+  cliPath: string
+  cliExists: boolean
+  cdpOnline: boolean
+  cdpTabCount: number
+}
+
+export interface MindDesktopBrowserBridge {
+  detect: (payload?: { cliPath?: string; cdpPort?: number }) => Promise<BrowserDetectResult>
+  launchDebug: (payload?: { browserId?: string; cdpPort?: number }) => Promise<{
+    ok: boolean
+    browserName?: string
+    port?: number
+    error?: string
+  }>
+}
+
+export interface SocialDetectResult {
+  ok: boolean
+  wechatExe: string
+  qqExe: string
+  cliPath: string
+  cliExists: boolean
+}
+
+export interface MindDesktopSocialBridge {
+  detect: (payload?: { wechatExe?: string; qqExe?: string; cliPath?: string }) => Promise<SocialDetectResult>
+  open: (payload: { app: 'wechat' | 'qq'; wechatExe?: string; qqExe?: string }) => Promise<{ ok: boolean; error?: string }>
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
@@ -125,6 +164,8 @@ interface MindDesktopBridge {
   obsidian?: MindDesktopObsidianBridge
   zotero?: MindDesktopZoteroBridge
   neoread?: MindDesktopNeoReadBridge
+  browser?: MindDesktopBrowserBridge
+  social?: MindDesktopSocialBridge
 }
 
 declare global {

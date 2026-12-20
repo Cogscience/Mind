@@ -7,8 +7,11 @@ import {
   FileText,
   FolderOpen,
   Gauge,
+  Globe,
   Library,
+  MessageCircle,
   RefreshCw,
+  ShieldCheck,
   Terminal,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -17,7 +20,7 @@ import { MIND_PLUGINS, usePluginsStore, type MindPluginId } from '../../lib/plug
 import { cn } from '../../lib/utils'
 import { toast } from '../../store/ui'
 import { Badge, Button } from '../ui'
-import { Field, TextInput } from '../ui/form'
+import { Field, Select, TextInput } from '../ui/form'
 
 function PluginSwitch({
   checked,
@@ -60,13 +63,19 @@ export function PluginsPanel() {
   const obsidian = usePluginsStore((s) => s.obsidian)
   const zotero = usePluginsStore((s) => s.zotero)
   const neoread = usePluginsStore((s) => s.neoread)
+  const browser = usePluginsStore((s) => s.browser)
+  const social = usePluginsStore((s) => s.social)
   const togglePlugin = usePluginsStore((s) => s.togglePlugin)
   const setObsidianConfig = usePluginsStore((s) => s.setObsidianConfig)
   const setZoteroConfig = usePluginsStore((s) => s.setZoteroConfig)
   const setNeoReadConfig = usePluginsStore((s) => s.setNeoReadConfig)
+  const setBrowserConfig = usePluginsStore((s) => s.setBrowserConfig)
+  const setSocialConfig = usePluginsStore((s) => s.setSocialConfig)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
   const autoDetectZotero = usePluginsStore((s) => s.autoDetectZotero)
   const autoDetectNeoRead = usePluginsStore((s) => s.autoDetectNeoRead)
+  const autoDetectBrowser = usePluginsStore((s) => s.autoDetectBrowser)
+  const autoDetectSocial = usePluginsStore((s) => s.autoDetectSocial)
 
   // 默认全部折叠，仅在用户点击时展开详细介绍与配置
   const [selectedId, setSelectedId] = useState<MindPluginId | null>(null)
@@ -79,6 +88,8 @@ export function PluginsPanel() {
     if (!obsidian.vaultPath) void autoDetectObsidian()
     if (!zotero.dataDir || !zotero.cliPath) void autoDetectZotero()
     if (!neoread.libraryDir || !neoread.cliPath) void autoDetectNeoRead()
+    if (!browser.cliPath) void autoDetectBrowser()
+    if (!social.cliPath) void autoDetectSocial()
   }, [
     desktop,
     obsidian.vaultPath,
@@ -86,9 +97,13 @@ export function PluginsPanel() {
     zotero.cliPath,
     neoread.libraryDir,
     neoread.cliPath,
+    browser.cliPath,
+    social.cliPath,
     autoDetectObsidian,
     autoDetectZotero,
     autoDetectNeoRead,
+    autoDetectBrowser,
+    autoDetectSocial,
   ])
 
   const handleDetectObsidian = async () => {
@@ -160,17 +175,63 @@ export function PluginsPanel() {
     if (!res.ok) toast(res.error || '无法打开 NeoRead', 'danger')
   }
 
+  const handleDetectBrowser = async () => {
+    setDetectingId('browser-bridge')
+    const res = await autoDetectBrowser()
+    setDetectingId(null)
+    toast(res.message, res.ok ? 'success' : 'warning')
+  }
+
+  const handleLaunchBrowserDebug = async () => {
+    if (!window.mindDesktop?.browser) return
+    const res = await window.mindDesktop.browser.launchDebug({
+      browserId: browser.preferredBrowser,
+      cdpPort: browser.cdpPort,
+    })
+    if (res.ok) {
+      toast(`已启动 ${res.browserName} 调试窗口（端口 ${res.port}）`, 'success')
+      window.setTimeout(() => void autoDetectBrowser(), 1200)
+    } else {
+      toast(res.error || '启动调试浏览器失败', 'danger')
+    }
+  }
+
+  const handleDetectSocial = async () => {
+    setDetectingId('social-bridge')
+    const res = await autoDetectSocial()
+    setDetectingId(null)
+    toast(res.message, res.ok ? 'success' : 'warning')
+  }
+
+  const handleOpenSocial = async (app: 'wechat' | 'qq') => {
+    if (!window.mindDesktop?.social) return
+    const res = await window.mindDesktop.social.open({
+      app,
+      wechatExe: social.wechatExe,
+      qqExe: social.qqExe,
+    })
+    if (!res.ok) toast(res.error || `无法打开${app === 'qq' ? 'QQ' : '微信'}`, 'danger')
+  }
+
   const getIcon = (id: MindPluginId) => {
     if (id === 'quota-monitor') return Gauge
     if (id === 'obsidian-bridge') return BookOpen
     if (id === 'zotero-bridge') return Library
-    return FileText
+    if (id === 'neoread-bridge') return FileText
+    if (id === 'browser-bridge') return Globe
+    return MessageCircle
   }
 
   const getStatusBadge = (id: MindPluginId) => {
     if (id === 'obsidian-bridge' && obsidian.vaultName) return obsidian.vaultName
     if (id === 'zotero-bridge' && zotero.dataDir) return zotero.localApiOnline ? 'API 在线' : '已连接'
     if (id === 'neoread-bridge' && neoread.libraryDir) return '已连接'
+    if (id === 'browser-bridge' && browser.cliPath) {
+      return browser.cdpOnline ? 'CDP 在线' : browser.preferredBrowser.toUpperCase()
+    }
+    if (id === 'social-bridge' && (social.wechatExe || social.qqExe)) {
+      return [social.wechatExe ? '微信' : null, social.qqExe ? 'QQ' : null].filter(Boolean).join(' / ')
+    }
     return ''
   }
 
@@ -517,6 +578,190 @@ export function PluginsPanel() {
                         <ExternalLink size={13} />
                         打开 NeoRead
                       </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 默认浏览器连接插件专属配置区 */}
+                {plugin.id === 'browser-bridge' ? (
+                  <div className="mt-3.5 space-y-3 rounded-xl border border-navy-100 bg-white/70 p-3.5 dark:border-ink-800 dark:bg-ink-900/50">
+                    {!desktop ? (
+                      <p className="text-[12px] text-amber-600 dark:text-amber-300">
+                        当前为浏览器/手机端，仅桌面端 Mind.exe 可连接本机浏览器并运行 Browser CLI。
+                      </p>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <Field label="首选本地浏览器">
+                        <Select
+                          value={browser.preferredBrowser}
+                          onChange={(e) =>
+                            setBrowserConfig({
+                              preferredBrowser: e.target.value as 'auto' | 'chrome' | 'edge' | 'brave' | 'firefox',
+                            })
+                          }
+                        >
+                          <option value="chrome">Google Chrome（推荐）</option>
+                          <option value="edge">Microsoft Edge</option>
+                          <option value="brave">Brave</option>
+                          <option value="firefox">Mozilla Firefox</option>
+                          <option value="auto">自动检测系统默认</option>
+                        </Select>
+                      </Field>
+
+                      <Field label="Browser CLI 路径（Mind 内置）">
+                        <div className="flex gap-2">
+                          <TextInput
+                            value={browser.cliPath}
+                            onChange={(e) => setBrowserConfig({ cliPath: e.target.value })}
+                            placeholder="自动定位 browser-cli.cmd"
+                            className="min-w-0 flex-1"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="shrink-0 whitespace-nowrap"
+                            onClick={handleDetectBrowser}
+                            disabled={detectingId === 'browser-bridge' || !desktop}
+                          >
+                            {detectingId === 'browser-bridge' ? (
+                              <RefreshCw size={13} className="animate-spin" />
+                            ) : (
+                              <CheckCircle2 size={13} />
+                            )}
+                            自动检测
+                          </Button>
+                        </div>
+                      </Field>
+                    </div>
+
+                    {browser.installedNames.length > 0 ? (
+                      <p className="text-[11.5px] text-navy-500 dark:text-ink-300">
+                        已检测到本机浏览器：{browser.installedNames.join('、')} · CDP 端口 {browser.cdpPort}（
+                        {browser.cdpOnline ? '在线' : '未开启，联网搜索/抓取/书签/历史仍直接可用'}）
+                      </p>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="flex items-center gap-1.5 text-[11px] text-navy-400 dark:text-ink-400">
+                        <Terminal size={12} />
+                        如需让 Agent 直接读取/操作动态网页标签页，可点击右侧一键开启 CDP 调试窗口。
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="shrink-0 whitespace-nowrap"
+                        onClick={handleLaunchBrowserDebug}
+                        disabled={!desktop}
+                      >
+                        <ExternalLink size={13} />
+                        启动调试浏览器
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* 微信与 QQ 社交软件联动插件专属配置区 */}
+                {plugin.id === 'social-bridge' ? (
+                  <div className="mt-3.5 space-y-3 rounded-xl border border-navy-100 bg-white/70 p-3.5 dark:border-ink-800 dark:bg-ink-900/50">
+                    {!desktop ? (
+                      <p className="text-[12px] text-amber-600 dark:text-amber-300">
+                        当前为浏览器/手机端，仅桌面端 Mind.exe 可直接联动本机微信与 QQ 客户端。
+                      </p>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <Field label="微信客户端路径（Weixin.exe / WeChat.exe）">
+                        <TextInput
+                          value={social.wechatExe}
+                          onChange={(e) => setSocialConfig({ wechatExe: e.target.value })}
+                          placeholder="例如：E:\software\微信\Weixin\Weixin.exe"
+                        />
+                      </Field>
+
+                      <Field label="QQ 客户端路径（QQ.exe）">
+                        <TextInput
+                          value={social.qqExe}
+                          onChange={(e) => setSocialConfig({ qqExe: e.target.value })}
+                          placeholder="例如：E:\software\QQ\QQ.exe"
+                        />
+                      </Field>
+                    </div>
+
+                    <Field label="Social CLI 路径（Mind 内置）">
+                      <div className="flex gap-2">
+                        <TextInput
+                          value={social.cliPath}
+                          onChange={(e) => setSocialConfig({ cliPath: e.target.value })}
+                          placeholder="自动定位 social-cli.cmd"
+                          className="min-w-0 flex-1"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="shrink-0 whitespace-nowrap"
+                          onClick={handleDetectSocial}
+                          disabled={detectingId === 'social-bridge' || !desktop}
+                        >
+                          {detectingId === 'social-bridge' ? (
+                            <RefreshCw size={13} className="animate-spin" />
+                          ) : (
+                            <CheckCircle2 size={13} />
+                          )}
+                          自动检测
+                        </Button>
+                      </div>
+                    </Field>
+
+                    {/* 安全审核开关：默认开启 */}
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-navy-100/80 bg-navy-50/50 px-3 py-2.5 dark:border-ink-800 dark:bg-ink-900/60">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck size={16} style={{ color: 'var(--accent-strong)' }} className="shrink-0" />
+                        <div>
+                          <p className="text-[12.5px] font-semibold text-navy-800 dark:text-ink-100">
+                            发送前必须经我审核确认（推荐）
+                          </p>
+                          <p className="text-[11px] text-navy-400 dark:text-ink-400">
+                            开启后，Agent 必须先列出接收人、正文与附件草稿等你批准，绝不擅自发出消息或文件。
+                          </p>
+                        </div>
+                      </div>
+                      <PluginSwitch
+                        checked={social.requireReviewBeforeSend}
+                        label="发送前必须经我审核确认"
+                        onChange={() =>
+                          setSocialConfig({ requireReviewBeforeSend: !social.requireReviewBeforeSend })
+                        }
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="flex items-center gap-1.5 text-[11px] text-navy-400 dark:text-ink-400">
+                        <Terminal size={12} />
+                        支持让 Agent 整理今日日程/文件并先生成草稿，审核通过后自动发送。
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="shrink-0 whitespace-nowrap"
+                          onClick={() => handleOpenSocial('wechat')}
+                          disabled={!desktop}
+                        >
+                          <ExternalLink size={13} />
+                          打开微信
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="shrink-0 whitespace-nowrap"
+                          onClick={() => handleOpenSocial('qq')}
+                          disabled={!desktop}
+                        >
+                          <ExternalLink size={13} />
+                          打开 QQ
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ) : null}

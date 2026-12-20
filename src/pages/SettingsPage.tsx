@@ -261,6 +261,8 @@ export function SettingsPage() {
               : null,
             pluginEnabled['zotero-bridge'] ? 'Zotero CLI' : null,
             pluginEnabled['neoread-bridge'] ? 'NeoRead CLI' : null,
+            pluginEnabled['browser-bridge'] ? '浏览器' : null,
+            pluginEnabled['social-bridge'] ? '微信/QQ' : null,
           ]
             .filter(Boolean)
             .join(' · ') || '当前暂无启用中的插件'}

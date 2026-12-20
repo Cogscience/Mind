@@ -2,8 +2,10 @@ import { create } from 'zustand'
 import { diffDays, todayISO, weekDays } from './date'
 import { isDesktopHost, type AgyModelOption, type AgyStreamEvent, type DesktopAgentVendor } from './desktopBridge'
 import {
+  buildBrowserAgentContext,
   buildNeoReadAgentContext,
   buildObsidianAgentContext,
+  buildSocialAgentContext,
   buildZoteroAgentContext,
   usePluginsStore,
 } from './plugins'
@@ -1199,6 +1201,8 @@ export async function streamAgentChat(
     pluginState.enabled['neoread-bridge'] &&
       (pluginState.neoread.libraryDir.trim() || pluginState.neoread.cliPath.trim()),
   )
+  const browserEnabled = Boolean(pluginState.enabled['browser-bridge'] && pluginState.browser.cliPath.trim())
+  const socialEnabled = Boolean(pluginState.enabled['social-bridge'] && pluginState.social.cliPath.trim())
   const extraDirs = [
     obsidianEnabled ? pluginState.obsidian.vaultPath.trim() : '',
     zoteroEnabled ? pluginState.zotero.dataDir.trim() : '',
@@ -1225,6 +1229,14 @@ export async function streamAgentChat(
     if (neoreadEnabled) {
       const nCtx = buildNeoReadAgentContext()
       if (nCtx) prefixParts.push(nCtx)
+    }
+    if (browserEnabled) {
+      const bCtx = buildBrowserAgentContext()
+      if (bCtx) prefixParts.push(bCtx)
+    }
+    if (socialEnabled) {
+      const sCtx = buildSocialAgentContext()
+      if (sCtx) prefixParts.push(sCtx)
     }
     if (prefixParts.length > 0) {
       finalPrompt = `${prefixParts.join('\n\n')}\n\n---\n用户消息：\n${userText}`

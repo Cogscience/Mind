@@ -295,12 +295,18 @@ export function AIPage() {
   const obsidianPluginEnabled = usePluginsStore((s) => s.enabled['obsidian-bridge'])
   const zoteroPluginEnabled = usePluginsStore((s) => s.enabled['zotero-bridge'])
   const neoreadPluginEnabled = usePluginsStore((s) => s.enabled['neoread-bridge'])
+  const browserPluginEnabled = usePluginsStore((s) => s.enabled['browser-bridge'])
+  const socialPluginEnabled = usePluginsStore((s) => s.enabled['social-bridge'])
   const obsidianConfig = usePluginsStore((s) => s.obsidian)
   const zoteroConfig = usePluginsStore((s) => s.zotero)
   const neoreadConfig = usePluginsStore((s) => s.neoread)
+  const browserConfig = usePluginsStore((s) => s.browser)
+  const socialConfig = usePluginsStore((s) => s.social)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
   const autoDetectZotero = usePluginsStore((s) => s.autoDetectZotero)
   const autoDetectNeoRead = usePluginsStore((s) => s.autoDetectNeoRead)
+  const autoDetectBrowser = usePluginsStore((s) => s.autoDetectBrowser)
+  const autoDetectSocial = usePluginsStore((s) => s.autoDetectSocial)
   const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
   const activeAgentProfile = getActiveAgentProfile(config)
   const agentModelOptions =
@@ -349,6 +355,12 @@ export function AIPage() {
     if (neoreadPluginEnabled && (!neoreadConfig.libraryDir || !neoreadConfig.cliPath)) {
       void autoDetectNeoRead()
     }
+    if (browserPluginEnabled && !browserConfig.cliPath) {
+      void autoDetectBrowser()
+    }
+    if (socialPluginEnabled && !socialConfig.cliPath) {
+      void autoDetectSocial()
+    }
   }, [
     desktop,
     obsidianPluginEnabled,
@@ -359,9 +371,15 @@ export function AIPage() {
     neoreadPluginEnabled,
     neoreadConfig.libraryDir,
     neoreadConfig.cliPath,
+    browserPluginEnabled,
+    browserConfig.cliPath,
+    socialPluginEnabled,
+    socialConfig.cliPath,
     autoDetectObsidian,
     autoDetectZotero,
     autoDetectNeoRead,
+    autoDetectBrowser,
+    autoDetectSocial,
   ])
 
   useEffect(() => {

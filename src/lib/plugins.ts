@@ -1,7 +1,13 @@
 import { create } from 'zustand'
 import { isDesktopHost } from './desktopBridge'
 
-export type MindPluginId = 'quota-monitor' | 'obsidian-bridge' | 'zotero-bridge' | 'neoread-bridge'
+export type MindPluginId =
+  | 'quota-monitor'
+  | 'obsidian-bridge'
+  | 'zotero-bridge'
+  | 'neoread-bridge'
+  | 'browser-bridge'
+  | 'social-bridge'
 
 export interface ObsidianPluginConfig {
   vaultPath: string
@@ -23,11 +29,28 @@ export interface NeoReadPluginConfig {
   exePath: string
 }
 
+export interface BrowserPluginConfig {
+  preferredBrowser: 'auto' | 'chrome' | 'edge' | 'brave' | 'firefox'
+  cliPath: string
+  cdpPort: number
+  cdpOnline: boolean
+  installedNames: string[]
+}
+
+export interface SocialPluginConfig {
+  wechatExe: string
+  qqExe: string
+  cliPath: string
+  requireReviewBeforeSend: boolean
+}
+
 export interface MindPluginsStateData {
   enabled: Record<MindPluginId, boolean>
   obsidian: ObsidianPluginConfig
   zotero: ZoteroPluginConfig
   neoread: NeoReadPluginConfig
+  browser: BrowserPluginConfig
+  social: SocialPluginConfig
 }
 
 export interface MindPluginMeta {
@@ -104,6 +127,38 @@ export const MIND_PLUGINS: MindPluginMeta[] = [
     where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
     desktopOnly: true,
   },
+  {
+    id: 'browser-bridge',
+    name: '默认浏览器连接',
+    tagline: '连接 Chrome / Edge 等本地浏览器，联网搜索、抓取网页、查书签历史与操控页面',
+    version: '1.0.0',
+    description:
+      '为 Mind 内置 Agent 提供专属浏览器 CLI 工具（browser-cli.cmd），直连你电脑上的默认浏览器（支持 Chrome、Edge、Brave、Firefox）。Agent 可联网搜索、抓取网页正文、检索本地书签与浏览历史、一键打开网页，并在开启调试端口（CDP）后读取或操作实时标签页。',
+    features: [
+      '联网搜索与网页抓取：支持 Google / Bing / DuckDuckGo / 百度 / Google Scholar 检索并提取干净网页正文（自动适配本机系统代理）',
+      '本地浏览器联动：直接读取 Chrome / Edge 书签与浏览历史（只读快照不锁浏览器），并可用指定浏览器打开任意链接',
+      '实时页面操控（CDP）：支持一键启动调试窗口，Agent 可列出标签页、读取动态渲染网页内容与执行页面操作',
+      '可与 Mind 计划、笔记、Obsidian 联动：查完资料直接整理进笔记或生成学习任务',
+    ],
+    where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
+    desktopOnly: true,
+  },
+  {
+    id: 'social-bridge',
+    name: '微信与 QQ 联动',
+    tagline: '连接本机微信与 QQ，支持审核草稿、发消息、发文件与同步 Mind 日程',
+    version: '1.0.0',
+    description:
+      '为 Mind 内置 Agent 提供微信（Weixin/WeChat）与 QQ（QQNT）本地联动 CLI（social-cli.cmd）。你可以在 Mind 中让 Agent 整理今日日程、总结项目进度或挑选本地文件，先生成待审核草稿给你确认，经你批准后再自动定位联系人并发送消息或附件。',
+    features: [
+      '先审后发安全机制（默认开启）：发消息或文件前先展示接收人、正文与附件清单，或粘贴到输入框待你核对，确认后才正式发送',
+      '支持给指定微信 / QQ 联系人或群聊发送中文文本消息与本地文件附件',
+      '支持直接结合 Mind 上下文：一键把今日任务、周总结或论文笔记整理成消息发给导师、同学或自己（如文件传输助手）',
+      '内置草稿箱管理（draft-create / draft-list / draft-send / draft-delete），避免误发',
+    ],
+    where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
+    desktopOnly: true,
+  },
 ]
 
 const PLUGINS_STORAGE_KEY = 'mind:plugins:v1'
@@ -115,6 +170,8 @@ function createDefaultPluginsData(): MindPluginsStateData {
       'obsidian-bridge': true,
       'zotero-bridge': true,
       'neoread-bridge': true,
+      'browser-bridge': true,
+      'social-bridge': true,
     },
     obsidian: {
       vaultPath: '',
@@ -132,6 +189,19 @@ function createDefaultPluginsData(): MindPluginsStateData {
       libraryDir: '',
       cliPath: '',
       exePath: '',
+    },
+    browser: {
+      preferredBrowser: 'chrome',
+      cliPath: '',
+      cdpPort: 9222,
+      cdpOnline: false,
+      installedNames: [],
+    },
+    social: {
+      wechatExe: '',
+      qqExe: '',
+      cliPath: '',
+      requireReviewBeforeSend: true,
     },
   }
 }
@@ -159,6 +229,14 @@ function loadPluginsData(): MindPluginsStateData {
         ...defaults.neoread,
         ...(parsed.neoread ?? {}),
       },
+      browser: {
+        ...defaults.browser,
+        ...(parsed.browser ?? {}),
+      },
+      social: {
+        ...defaults.social,
+        ...(parsed.social ?? {}),
+      },
     }
   } catch {
     return defaults
@@ -178,9 +256,13 @@ interface PluginsStore extends MindPluginsStateData {
   setObsidianConfig: (patch: Partial<ObsidianPluginConfig>) => void
   setZoteroConfig: (patch: Partial<ZoteroPluginConfig>) => void
   setNeoReadConfig: (patch: Partial<NeoReadPluginConfig>) => void
+  setBrowserConfig: (patch: Partial<BrowserPluginConfig>) => void
+  setSocialConfig: (patch: Partial<SocialPluginConfig>) => void
   autoDetectObsidian: () => Promise<{ ok: boolean; message: string }>
   autoDetectZotero: () => Promise<{ ok: boolean; message: string }>
   autoDetectNeoRead: () => Promise<{ ok: boolean; message: string }>
+  autoDetectBrowser: () => Promise<{ ok: boolean; message: string }>
+  autoDetectSocial: () => Promise<{ ok: boolean; message: string }>
 }
 
 const initialData = loadPluginsData()
@@ -196,6 +278,8 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       obsidian: cur.obsidian,
       zotero: cur.zotero,
       neoread: cur.neoread,
+      browser: cur.browser,
+      social: cur.social,
     }
     savePluginsData(updated)
     set({ enabled: updated.enabled })
@@ -204,22 +288,71 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
   setObsidianConfig: (patch) => {
     const cur = get()
     const nextObsidian = { ...cur.obsidian, ...patch }
-    savePluginsData({ enabled: cur.enabled, obsidian: nextObsidian, zotero: cur.zotero, neoread: cur.neoread })
+    savePluginsData({
+      enabled: cur.enabled,
+      obsidian: nextObsidian,
+      zotero: cur.zotero,
+      neoread: cur.neoread,
+      browser: cur.browser,
+      social: cur.social,
+    })
     set({ obsidian: nextObsidian })
   },
 
   setZoteroConfig: (patch) => {
     const cur = get()
     const nextZotero = { ...cur.zotero, ...patch }
-    savePluginsData({ enabled: cur.enabled, obsidian: cur.obsidian, zotero: nextZotero, neoread: cur.neoread })
+    savePluginsData({
+      enabled: cur.enabled,
+      obsidian: cur.obsidian,
+      zotero: nextZotero,
+      neoread: cur.neoread,
+      browser: cur.browser,
+      social: cur.social,
+    })
     set({ zotero: nextZotero })
   },
 
   setNeoReadConfig: (patch) => {
     const cur = get()
     const nextNeoRead = { ...cur.neoread, ...patch }
-    savePluginsData({ enabled: cur.enabled, obsidian: cur.obsidian, zotero: cur.zotero, neoread: nextNeoRead })
+    savePluginsData({
+      enabled: cur.enabled,
+      obsidian: cur.obsidian,
+      zotero: cur.zotero,
+      neoread: nextNeoRead,
+      browser: cur.browser,
+      social: cur.social,
+    })
     set({ neoread: nextNeoRead })
+  },
+
+  setBrowserConfig: (patch) => {
+    const cur = get()
+    const nextBrowser = { ...cur.browser, ...patch }
+    savePluginsData({
+      enabled: cur.enabled,
+      obsidian: cur.obsidian,
+      zotero: cur.zotero,
+      neoread: cur.neoread,
+      browser: nextBrowser,
+      social: cur.social,
+    })
+    set({ browser: nextBrowser })
+  },
+
+  setSocialConfig: (patch) => {
+    const cur = get()
+    const nextSocial = { ...cur.social, ...patch }
+    savePluginsData({
+      enabled: cur.enabled,
+      obsidian: cur.obsidian,
+      zotero: cur.zotero,
+      neoread: cur.neoread,
+      browser: cur.browser,
+      social: nextSocial,
+    })
+    set({ social: nextSocial })
   },
 
   autoDetectObsidian: async () => {
@@ -293,6 +426,53 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
     }
     return { ok: true, message: `已连接 NeoRead 阅读库（${nextLibraryDir}）` }
   },
+
+  autoDetectBrowser: async () => {
+    if (!isDesktopHost() || !window.mindDesktop?.browser) {
+      return { ok: false, message: '仅桌面端 Mind.exe 支持检测本地浏览器与 CLI' }
+    }
+    const cur = get().browser
+    const res = await window.mindDesktop.browser.detect({ cliPath: cur.cliPath, cdpPort: cur.cdpPort })
+    const nextCli = res.cliPath || cur.cliPath.trim() || ''
+    const names = res.installed.map((b) => b.name)
+    get().setBrowserConfig({
+      cliPath: nextCli,
+      cdpOnline: res.cdpOnline,
+      installedNames: names,
+    })
+    if (res.installed.length === 0) {
+      return { ok: false, message: '未自动检测到 Chrome / Edge / Brave / Firefox 浏览器' }
+    }
+    return {
+      ok: true,
+      message: `已检测到浏览器：${names.join('、')}${res.cdpOnline ? `（CDP 在线，${res.cdpTabCount} 个标签页）` : ''}`,
+    }
+  },
+
+  autoDetectSocial: async () => {
+    if (!isDesktopHost() || !window.mindDesktop?.social) {
+      return { ok: false, message: '仅桌面端 Mind.exe 支持检测本地微信与 QQ 客户端' }
+    }
+    const cur = get().social
+    const res = await window.mindDesktop.social.detect({
+      wechatExe: cur.wechatExe,
+      qqExe: cur.qqExe,
+      cliPath: cur.cliPath,
+    })
+    const nextWeChat = cur.wechatExe.trim() || res.wechatExe || ''
+    const nextQQ = cur.qqExe.trim() || res.qqExe || ''
+    const nextCli = res.cliPath || cur.cliPath.trim() || ''
+    get().setSocialConfig({
+      wechatExe: nextWeChat,
+      qqExe: nextQQ,
+      cliPath: nextCli,
+    })
+    const found = [nextWeChat ? '微信' : null, nextQQ ? 'QQ' : null].filter(Boolean)
+    if (found.length === 0) {
+      return { ok: false, message: '未自动找到微信或 QQ 客户端路径，请手动填写 .exe 路径' }
+    }
+    return { ok: true, message: `已检测到社交客户端：${found.join('、')}` }
+  },
 }))
 
 /** 当 Obsidian 插件开启时，构造注入给 Agent 的知识库连接上下文 */
@@ -348,6 +528,42 @@ export function buildNeoReadAgentContext(): string {
     libraryDir ? `- NeoRead 库目录（含 neoread.sqlite 与 papers/books PDF）：${libraryDir}` : '',
     cliPath ? `- NeoRead CLI 命令（可直接通过终端调用，安全只读查询）："${cliPath}"` : '',
     `- 常用子命令：status | list [--folder 名] [--tag 标签] [--status reading] | search <关键词> | get <docId> | passages <docId> [--query <关键词>] [--limit 30] | translations <docId> [--limit 30] | notes [--doc <docId>] | chats [--doc <docId>] | open [docId]（均支持 --json 输出）`,
+  ].filter(Boolean)
+  return lines.join('\n')
+}
+
+/** 当浏览器插件开启时，构造注入给 Agent 的 Browser CLI 上下文 */
+export function buildBrowserAgentContext(): string {
+  const state = usePluginsStore.getState()
+  if (!state.enabled['browser-bridge']) return ''
+  const { preferredBrowser, cliPath, cdpPort } = state.browser
+  if (!cliPath.trim()) return ''
+
+  const lines = [
+    `[Mind 插件：默认浏览器连接 CLI 已启用]`,
+    `- 首选浏览器：${preferredBrowser}（支持 chrome / edge / brave / firefox / auto）`,
+    `- Browser CLI 命令（可直接通过终端调用，已自动走系统代理）："${cliPath}"`,
+    `- 常用子命令：status | search <关键词> [--engine bing|google|baidu|duckduckgo|scholar] [--limit 8] [--open] | fetch <url> [--max-chars 12000] | open <url> [--browser ${preferredBrowser}] | bookmarks [--query <关键词>] | history [--query <关键词>] | tabs [--port ${cdpPort}] | active-tab [--port ${cdpPort}] | eval <js> [--port ${cdpPort}] | launch-debug [--browser ${preferredBrowser}] [--port ${cdpPort}]`,
+  ]
+  return lines.join('\n')
+}
+
+/** 当微信与 QQ 插件开启时，构造注入给 Agent 的 Social CLI 上下文与审核安全规范 */
+export function buildSocialAgentContext(): string {
+  const state = usePluginsStore.getState()
+  if (!state.enabled['social-bridge']) return ''
+  const { wechatExe, qqExe, cliPath, requireReviewBeforeSend } = state.social
+  if (!cliPath.trim()) return ''
+
+  const lines = [
+    `[Mind 插件：微信与 QQ 联动 CLI 已启用]`,
+    wechatExe ? `- 微信客户端路径：${wechatExe}` : '',
+    qqExe ? `- QQ 客户端路径：${qqExe}` : '',
+    `- Social CLI 命令（可直接通过终端调用）："${cliPath}"`,
+    `- 常用子命令：status | open --app wechat|qq [--to <联系人>] | draft-create --app wechat|qq --to <联系人> [--text <正文>] [--file <文件路径>] | draft-list | draft-send <draftId> [--confirm] | draft-delete <draftId> | prepare --app wechat|qq --to <联系人> [--text <正文>] [--file <文件路径>] | send --app wechat|qq --to <联系人> [--text <正文>] [--file <文件路径>] --confirm`,
+    requireReviewBeforeSend
+      ? `- 【强制审核规则】当前已开启「发送前人工审核」：在向任何微信/QQ 联系人或群聊发送消息或文件之前，必须先用 draft-create 创建草稿（或直接在对话里完整列出【软件、接收人、消息正文、附件路径】）请用户明确审核确认！未经用户明确回复“确认发送/发吧”之前，严禁调用带 --confirm 的发送命令（如需预填可只用 prepare 粘贴到输入框不按回车）。`
+      : `- 提示：执行发送前仍建议简要告知用户接收人与发送内容。`,
   ].filter(Boolean)
   return lines.join('\n')
 }
