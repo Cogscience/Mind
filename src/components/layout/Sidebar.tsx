@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useClock } from '../../hooks/useClock'
+import { useAIStore } from '../../lib/ai'
 import { formatClock, formatDateCN, todayISO } from '../../lib/date'
 import { cn } from '../../lib/utils'
 import { useWorkspaceStore } from '../../store/workspace'
@@ -34,6 +35,7 @@ export function Sidebar() {
   const undo = useWorkspaceStore((s) => s.undo)
   const lastActionLabel = useWorkspaceStore((s) => s.lastActionLabel)
   const undoCount = useWorkspaceStore((s) => s.undoStack.length)
+  const aiRunning = useAIStore((s) => Object.values(s.runningSessionIds).some(Boolean))
 
   return (
     <aside className="sticky top-0 hidden h-screen w-[216px] shrink-0 px-2.5 py-4 lg:block">
@@ -59,6 +61,12 @@ export function Sidebar() {
             >
               <Icon size={16} strokeWidth={2} className="absolute left-4 shrink-0" />
               <span className="text-center">{label}</span>
+              {to === '/ai' && aiRunning ? (
+                <span
+                  title="AI 正在后台执行任务…"
+                  className="absolute right-3.5 h-2 w-2 animate-pulse rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
+                />
+              ) : null}
             </NavLink>
           ))}
         </nav>

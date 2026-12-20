@@ -37,10 +37,9 @@ import {
   getActiveAgentProfile,
   getAgentVendorMeta,
   isAIConfigured,
-  streamAPIChat,
-  streamAgentChat,
+  runBackgroundAIMessage,
+  stopBackgroundAIMessage,
   useAIStore,
-  type AIMessage,
   type AIProvider,
   type APIBalanceResult,
   type APIVendorId,
@@ -266,17 +265,13 @@ export function AIPage() {
   const createSession = useAIStore((s) => s.createSession)
   const selectSession = useAIStore((s) => s.selectSession)
   const deleteSession = useAIStore((s) => s.deleteSession)
-  const updateSession = useAIStore((s) => s.updateSession)
-  const appendMessage = useAIStore((s) => s.appendMessage)
-  const updateMessage = useAIStore((s) => s.updateMessage)
+  const runningSessionIds = useAIStore((s) => s.runningSessionIds)
 
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
-  const [streaming, setStreaming] = useState(false)
   const [listening, setListening] = useState(false)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [showConfigModal, setShowConfigModal] = useState(false)
-  const abortRef = useRef<(() => void) | null>(null)
   const recognitionRef = useRef<{ stop: () => void } | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -325,6 +320,7 @@ export function AIPage() {
   )
   const activeSessionId = activeSessionIds[config.provider]
   const activeSession = visibleSessions.find((s) => s.id === activeSessionId) ?? null
+  const streaming = Boolean(activeSession && runningSessionIds[activeSession.id])
 
   const refreshAgyUsage = useCallback(async () => {
     if (!desktop || !window.mindDesktop?.ai?.getAgyUsage) return
@@ -454,12 +450,22 @@ export function AIPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [activeSession?.messages.length, activeSession?.messages[activeSession.messages.length - 1]?.content])
 
+  // 仅停止语音输入；绝不中断后台正在运行的 Agent / AI 任务，切换页面继续在后台默默执行
   useEffect(() => {
+    const onFinished = () => {
+      if (!quotaPluginEnabled) return
+      if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
+        void refreshAgyUsage()
+      } else if (config.provider === 'api') {
+        void refreshAPIBalance()
+      }
+    }
+    window.addEventListener('mind:ai:task-finished', onFinished)
     return () => {
-      abortRef.current?.()
+      window.removeEventListener('mind:ai:task-finished', onFinished)
       recognitionRef.current?.stop()
     }
-  }, [])
+  }, [quotaPluginEnabled, config.provider, config.agentVendor, refreshAgyUsage, refreshAPIBalance])
 
   // 根据当前选中的模型自动匹配 Antigravity 的 Gemini / Claude 额度组
   const matchedQuota = useMemo(() => {
@@ -558,9 +564,9 @@ export function AIPage() {
   }
 
   const handleStop = () => {
-    abortRef.current?.()
-    abortRef.current = null
-    setStreaming(false)
+    if (activeSession) {
+      stopBackgroundAIMessage(activeSession.id)
+    }
   }
 
   const handleVoiceInput = async () => {
@@ -676,130 +682,18 @@ export function AIPage() {
 
     const session = activeSession ?? createSession(config.provider)
     const historySnapshot = session.messages.slice()
-    const now = new Date().toISOString()
-
-    const userMsg: AIMessage = {
-      id: uid('msg'),
-      role: 'user',
-      content: displayContent,
-      createdAt: now,
-    }
-    const assistantMsgId = uid('msg')
-    const currentModel = config.provider === 'agent' ? activeAgentProfile.model : activeProfile.model
-    const assistantMsg: AIMessage = {
-      id: assistantMsgId,
-      role: 'assistant',
-      content: '',
-      createdAt: now,
-      provider: config.provider,
-      agentVendor: config.provider === 'agent' ? config.agentVendor : undefined,
-      vendor: config.provider === 'api' ? config.apiVendor : undefined,
-      model: currentModel,
-      statusText:
-        config.provider === 'agent' ? `正在启动 ${activeAgentMeta.shortLabel}…` : `正在连接 ${activeVendor.shortLabel}…`,
-    }
-
-    appendMessage(session.id, userMsg)
-    appendMessage(session.id, assistantMsg)
     if (!overrideText) {
       setInput('')
       setAttachments([])
     }
-    setStreaming(true)
 
-    const finishStream = () => {
-      abortRef.current = null
-      setStreaming(false)
-      updateMessage(session.id, assistantMsgId, (m) => ({
-        ...m,
-        statusText: undefined,
-      }))
-      if (quotaPluginEnabled) {
-        if (config.provider === 'agent' && config.agentVendor === 'antigravity') {
-          void refreshAgyUsage()
-        } else if (config.provider === 'api') {
-          void refreshAPIBalance()
-        }
-      }
-    }
-
-    if (config.provider === 'agent') {
-      const resumeId = session.agentVendor === config.agentVendor ? session.agyConversationId : undefined
-      const handle = await streamAgentChat(
-        config,
-        promptForModel,
-        resumeId,
-        {
-          onConversationId: (convId) => {
-            updateSession(session.id, (s) =>
-              s.agyConversationId === convId && s.agentVendor === config.agentVendor
-                ? s
-                : { ...s, agyConversationId: convId, agentVendor: config.agentVendor },
-            )
-          },
-          onPluginSignature: (sig) => {
-            updateSession(session.id, (s) =>
-              s.injectedPluginSignature === sig ? s : { ...s, injectedPluginSignature: sig },
-            )
-          },
-          onStatus: (statusText) => {
-            updateMessage(session.id, assistantMsgId, (m) => ({ ...m, statusText }))
-          },
-          onDelta: (delta) => {
-            updateMessage(session.id, assistantMsgId, (m) => ({
-              ...m,
-              content: m.content + delta,
-              statusText: undefined,
-            }))
-          },
-          onError: (errMsg) => {
-            updateMessage(session.id, assistantMsgId, (m) => ({
-              ...m,
-              error: errMsg,
-              statusText: undefined,
-            }))
-          },
-          onDone: finishStream,
-        },
-        session.injectedPluginSignature,
-      )
-
-      if (handle) {
-        abortRef.current = handle.abort
-      } else {
-        finishStream()
-      }
-    } else {
-      const controller = new AbortController()
-      abortRef.current = () => controller.abort()
-
-      await streamAPIChat(
-        config,
-        historySnapshot,
-        promptForModel,
-        {
-          onStatus: (statusText) => {
-            updateMessage(session.id, assistantMsgId, (m) => ({ ...m, statusText }))
-          },
-          onDelta: (delta) => {
-            updateMessage(session.id, assistantMsgId, (m) => ({
-              ...m,
-              content: m.content + delta,
-              statusText: undefined,
-            }))
-          },
-          onError: (errMsg) => {
-            updateMessage(session.id, assistantMsgId, (m) => ({
-              ...m,
-              error: errMsg,
-              statusText: undefined,
-            }))
-          },
-          onDone: finishStream,
-        },
-        controller.signal,
-      )
-    }
+    // 交由全局后台执行器运行：切到其他页面或最小化都不会中断，完成后自动桌面通知
+    void runBackgroundAIMessage({
+      sessionId: session.id,
+      displayContent,
+      promptForModel,
+      historySnapshot,
+    })
   }
 
   return (

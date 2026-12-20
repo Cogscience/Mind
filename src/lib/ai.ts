@@ -1,6 +1,12 @@
 import { create } from 'zustand'
 import { diffDays, todayISO, weekDays } from './date'
-import { isDesktopHost, type AgyModelOption, type AgyStreamEvent, type DesktopAgentVendor } from './desktopBridge'
+import {
+  isDesktopHost,
+  sendSystemNotification,
+  type AgyModelOption,
+  type AgyStreamEvent,
+  type DesktopAgentVendor,
+} from './desktopBridge'
 import {
   buildBrowserAgentContext,
   buildNeoReadAgentContext,
@@ -12,6 +18,7 @@ import {
   usePluginsStore,
 } from './plugins'
 import { uid } from './utils'
+import { toast } from '../store/ui'
 import { useWorkspaceStore } from '../store/workspace'
 
 /**
@@ -478,6 +485,7 @@ interface AIStoreState {
   config: AIConfig
   sessions: AISession[]
   activeSessionIds: Record<AIProvider, string | null>
+  runningSessionIds: Record<string, boolean>
   setConfig: (patch: Partial<AIConfig>) => void
   setAgentProfile: (vendor: AgentVendorId, patch: Partial<AgentVendorProfile>) => void
   setAPIProfile: (vendor: APIVendorId, patch: Partial<APIVendorProfile>) => void
@@ -488,6 +496,7 @@ interface AIStoreState {
   updateSession: (id: string, updater: (session: AISession) => AISession) => void
   appendMessage: (sessionId: string, msg: AIMessage) => void
   updateMessage: (sessionId: string, messageId: string, updater: (msg: AIMessage) => AIMessage) => void
+  setSessionRunning: (sessionId: string, running: boolean) => void
 }
 
 const initialConfig = loadAIConfig()
@@ -500,6 +509,7 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
     agent: initialSessions.find((s) => s.provider === 'agent')?.id ?? null,
     api: initialSessions.find((s) => s.provider === 'api')?.id ?? null,
   },
+  runningSessionIds: {},
 
   setConfig: (patch) => {
     const next = { ...get().config, ...patch }
@@ -623,6 +633,17 @@ export const useAIStore = create<AIStoreState>((set, get) => ({
     })
     saveAISessions(next)
     set({ sessions: next })
+  },
+
+  setSessionRunning: (sessionId, running) => {
+    const cur = get().runningSessionIds
+    if (running) {
+      set({ runningSessionIds: { ...cur, [sessionId]: true } })
+    } else {
+      const next = { ...cur }
+      delete next[sessionId]
+      set({ runningSessionIds: next })
+    }
   },
 }))
 
@@ -1364,5 +1385,189 @@ export async function streamAgentChat(
         callbacks.onDone?.()
       }
     },
+  }
+}
+
+// ---------------- 全局后台 AI 任务执行管理器（切换页面不中断 + 完成桌面通知） ----------------
+const activeSessionAborts = new Map<string, () => void>()
+
+export function stopBackgroundAIMessage(sessionId: string): void {
+  const abortFn = activeSessionAborts.get(sessionId)
+  if (abortFn) {
+    activeSessionAborts.delete(sessionId)
+    abortFn()
+  }
+  useAIStore.getState().setSessionRunning(sessionId, false)
+}
+
+export async function runBackgroundAIMessage(params: {
+  sessionId: string
+  displayContent: string
+  promptForModel: string
+  historySnapshot: AIMessage[]
+}): Promise<void> {
+  const { sessionId, displayContent, promptForModel, historySnapshot } = params
+  const store = useAIStore.getState()
+  if (store.runningSessionIds[sessionId]) return
+
+  const config = store.config
+  const session = store.sessions.find((s) => s.id === sessionId)
+  if (!session) return
+
+  const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
+  const activeAgentProfile = getActiveAgentProfile(config)
+  const activeVendor = getAPIVendorMeta(config.apiVendor)
+  const activeProfile = getActiveAPIProfile(config)
+
+  const now = new Date().toISOString()
+  const userMsg: AIMessage = {
+    id: uid('msg'),
+    role: 'user',
+    content: displayContent,
+    createdAt: now,
+  }
+  const assistantMsgId = uid('msg')
+  const currentModel = config.provider === 'agent' ? activeAgentProfile.model : activeProfile.model
+  const assistantMsg: AIMessage = {
+    id: assistantMsgId,
+    role: 'assistant',
+    content: '',
+    createdAt: now,
+    provider: config.provider,
+    agentVendor: config.provider === 'agent' ? config.agentVendor : undefined,
+    vendor: config.provider === 'api' ? config.apiVendor : undefined,
+    model: currentModel,
+    statusText:
+      config.provider === 'agent' ? `正在连接 ${activeAgentMeta.shortLabel}…` : `正在连接 ${activeVendor.shortLabel}…`,
+  }
+
+  store.appendMessage(sessionId, userMsg)
+  store.appendMessage(sessionId, assistantMsg)
+  store.setSessionRunning(sessionId, true)
+
+  let latestReply = ''
+  let latestError = ''
+  let abortedByUser = false
+  let finishedOnce = false
+
+  const finishTask = () => {
+    if (finishedOnce) return
+    finishedOnce = true
+    activeSessionAborts.delete(sessionId)
+    const st = useAIStore.getState()
+    st.setSessionRunning(sessionId, false)
+    st.updateMessage(sessionId, assistantMsgId, (m) => ({
+      ...m,
+      statusText: undefined,
+    }))
+
+    // 触发额度刷新事件（AIPage 挂载时会自动监听）
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('mind:ai:task-finished'))
+    }
+
+    // 任务完成后自动发送系统级桌面通知（与每小时喝水提醒同款机制）
+    if (!abortedByUser) {
+      const label = config.provider === 'agent' ? 'Mind Agent 任务已完成' : 'Mind AI 回复已完成'
+      if (latestError) {
+        sendSystemNotification('Mind Agent 执行出错', latestError.slice(0, 100))
+        toast('AI 任务执行出错，请回 AI 页面查看', 'danger')
+      } else {
+        const cleanSummary = latestReply.replace(/[#*`>\n\r]+/g, ' ').trim().slice(0, 90)
+        sendSystemNotification(label, cleanSummary || '任务已处理完毕，点击 Mind 查看详情')
+        // 如果用户当前不在 AI 页面，弹出应用内完成提醒
+        if (typeof window !== 'undefined' && window.location.hash !== '#/ai' && window.location.pathname !== '/ai') {
+          toast(label, 'success')
+        }
+      }
+    }
+  }
+
+  if (config.provider === 'agent') {
+    const resumeId = session.agentVendor === config.agentVendor ? session.agyConversationId : undefined
+    const handle = await streamAgentChat(
+      config,
+      promptForModel,
+      resumeId,
+      {
+        onConversationId: (convId) => {
+          useAIStore.getState().updateSession(sessionId, (s) =>
+            s.agyConversationId === convId && s.agentVendor === config.agentVendor
+              ? s
+              : { ...s, agyConversationId: convId, agentVendor: config.agentVendor },
+          )
+        },
+        onPluginSignature: (sig) => {
+          useAIStore.getState().updateSession(sessionId, (s) =>
+            s.injectedPluginSignature === sig ? s : { ...s, injectedPluginSignature: sig },
+          )
+        },
+        onStatus: (statusText) => {
+          useAIStore.getState().updateMessage(sessionId, assistantMsgId, (m) => ({ ...m, statusText }))
+        },
+        onDelta: (delta) => {
+          latestReply += delta
+          useAIStore.getState().updateMessage(sessionId, assistantMsgId, (m) => ({
+            ...m,
+            content: m.content + delta,
+            statusText: undefined,
+          }))
+        },
+        onError: (errMsg) => {
+          latestError = errMsg
+          useAIStore.getState().updateMessage(sessionId, assistantMsgId, (m) => ({
+            ...m,
+            error: errMsg,
+            statusText: undefined,
+          }))
+        },
+        onDone: finishTask,
+      },
+      session.injectedPluginSignature,
+    )
+
+    if (handle) {
+      activeSessionAborts.set(sessionId, () => {
+        abortedByUser = true
+        handle.abort()
+      })
+    } else {
+      finishTask()
+    }
+  } else {
+    const controller = new AbortController()
+    activeSessionAborts.set(sessionId, () => {
+      abortedByUser = true
+      controller.abort()
+    })
+
+    await streamAPIChat(
+      config,
+      historySnapshot,
+      promptForModel,
+      {
+        onStatus: (statusText) => {
+          useAIStore.getState().updateMessage(sessionId, assistantMsgId, (m) => ({ ...m, statusText }))
+        },
+        onDelta: (delta) => {
+          latestReply += delta
+          useAIStore.getState().updateMessage(sessionId, assistantMsgId, (m) => ({
+            ...m,
+            content: m.content + delta,
+            statusText: undefined,
+          }))
+        },
+        onError: (errMsg) => {
+          latestError = errMsg
+          useAIStore.getState().updateMessage(sessionId, assistantMsgId, (m) => ({
+            ...m,
+            error: errMsg,
+            statusText: undefined,
+          }))
+        },
+        onDone: finishTask,
+      },
+      controller.signal,
+    )
   }
 }

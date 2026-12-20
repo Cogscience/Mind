@@ -160,8 +160,10 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public class MindWin32Input {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
   public const uint KEYEVENTF_KEYUP = 0x0002;
@@ -176,18 +178,22 @@ public class MindWin32Input {
     ShowWindow(hWnd, 9); // SW_RESTORE
     SetForegroundWindow(hWnd);
   }
+  public static void MinimizeWindow(IntPtr hWnd) {
+    if (hWnd == IntPtr.Zero) return;
+    ShowWindow(hWnd, 6); // SW_MINIMIZE
+  }
   public static void PressCtrlKey(byte vk) {
     keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
-    System.Threading.Thread.Sleep(30);
+    System.Threading.Thread.Sleep(25);
     keybd_event(vk, 0, 0, UIntPtr.Zero);
-    System.Threading.Thread.Sleep(40);
-    keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
     System.Threading.Thread.Sleep(30);
+    keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(25);
     keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
   }
   public static void PressEnter() {
     keybd_event(VK_RETURN, 0, 0, UIntPtr.Zero);
-    System.Threading.Thread.Sleep(40);
+    System.Threading.Thread.Sleep(30);
     keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
   }
 }
@@ -199,59 +205,81 @@ $textFile = '${textFileEsc}'
 $filePath = '${fileEsc}'
 $confirmSend = ${doConfirm}
 
-# 1. 唤醒或启动微信 / QQ 主窗口，并用 Win32 强制置顶聚焦
-Start-Process -FilePath $exe
-Start-Sleep -Milliseconds 900
+# 记录发送前用户正在操作的窗口，发完后立刻还给用户
+$prevHwnd = [MindWin32Input]::GetForegroundWindow()
+
+# 1. 快速定位或唤醒微信 / QQ 主窗口
 $targetProc = Get-Process -Name ${procNames} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+$wasHiddenOrMinimized = $true
 if ($targetProc) {
+  $wasHiddenOrMinimized = [MindWin32Input]::IsIconic($targetProc.MainWindowHandle)
   [MindWin32Input]::FocusWindow($targetProc.MainWindowHandle)
-  Start-Sleep -Milliseconds 350
+  Start-Sleep -Milliseconds 180
+} else {
+  Start-Process -FilePath $exe
+  Start-Sleep -Milliseconds 750
+  $targetProc = Get-Process -Name ${procNames} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  if ($targetProc) {
+    [MindWin32Input]::FocusWindow($targetProc.MainWindowHandle)
+    Start-Sleep -Milliseconds 220
+  }
 }
+
+$targetHwnd = if ($targetProc) { $targetProc.MainWindowHandle } else { [IntPtr]::Zero }
 
 if ($contactFile -ne '' -and (Test-Path $contactFile)) {
   $contact = [System.IO.File]::ReadAllText($contactFile, [System.Text.Encoding]::UTF8).Trim()
   if ($contact -ne '') {
-    # 2. Ctrl+F 搜索联系人 -> 粘贴名称 -> 回车打开聊天框
+    # 2. 强制保焦点：Ctrl+F 搜索联系人 -> 粘贴 -> 回车打开聊天框
+    if ($targetHwnd -ne [IntPtr]::Zero) { [MindWin32Input]::FocusWindow($targetHwnd) }
     [System.Windows.Forms.Clipboard]::SetText($contact)
-    Start-Sleep -Milliseconds 120
+    Start-Sleep -Milliseconds 80
     [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_F)
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 220
     [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_A)
-    Start-Sleep -Milliseconds 120
+    Start-Sleep -Milliseconds 60
     [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_V)
-    Start-Sleep -Milliseconds 900
+    Start-Sleep -Milliseconds 550
     [MindWin32Input]::PressEnter()
-    Start-Sleep -Milliseconds 650
+    Start-Sleep -Milliseconds 320
   }
 }
 
 if ($filePath -ne '' -and (Test-Path $filePath)) {
-  # 3a. 写入剪贴板 FileDropList 并粘贴文件到聊天输入框
+  if ($targetHwnd -ne [IntPtr]::Zero) { [MindWin32Input]::FocusWindow($targetHwnd) }
   $col = New-Object System.Collections.Specialized.StringCollection
   [void]$col.Add($filePath)
   [System.Windows.Forms.Clipboard]::SetFileDropList($col)
-  Start-Sleep -Milliseconds 180
+  Start-Sleep -Milliseconds 100
   [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_V)
-  Start-Sleep -Milliseconds 500
+  Start-Sleep -Milliseconds 300
   if ($confirmSend) {
     [MindWin32Input]::PressEnter()
-    Start-Sleep -Milliseconds 350
+    Start-Sleep -Milliseconds 220
   }
 }
 
 if ($textFile -ne '' -and (Test-Path $textFile)) {
   $msgText = [System.IO.File]::ReadAllText($textFile, [System.Text.Encoding]::UTF8)
   if ($msgText -ne '') {
-    # 3b. 写入 UTF-8 文本到剪贴板并粘贴到聊天输入框
+    if ($targetHwnd -ne [IntPtr]::Zero) { [MindWin32Input]::FocusWindow($targetHwnd) }
     [System.Windows.Forms.Clipboard]::SetText($msgText)
-    Start-Sleep -Milliseconds 180
+    Start-Sleep -Milliseconds 100
     [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_V)
-    Start-Sleep -Milliseconds 400
+    Start-Sleep -Milliseconds 220
     if ($confirmSend) {
       [MindWin32Input]::PressEnter()
-      Start-Sleep -Milliseconds 250
+      Start-Sleep -Milliseconds 150
     }
   }
+}
+
+# 4. 正式发送完毕后，自动将微信/QQ 退回后台并恢复用户原本的窗口焦点，不打扰当前工作
+if ($confirmSend -and $prevHwnd -ne [IntPtr]::Zero -and $prevHwnd -ne $targetHwnd) {
+  if ($wasHiddenOrMinimized -and $targetHwnd -ne [IntPtr]::Zero) {
+    [MindWin32Input]::MinimizeWindow($targetHwnd)
+  }
+  [MindWin32Input]::SetForegroundWindow($prevHwnd)
 }
 
 Write-Output 'OK'
