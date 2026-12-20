@@ -55,10 +55,10 @@ export function Sidebar() {
               key={to}
               to={to}
               end={to === '/'}
-              className={({ isActive }) => cn('nav-link justify-center', isActive && 'nav-link-active')}
+              className={({ isActive }) => cn('nav-link relative justify-center px-9', isActive && 'nav-link-active')}
             >
-              <Icon size={16} strokeWidth={2} />
-              <span>{label}</span>
+              <Icon size={16} strokeWidth={2} className="absolute left-4 shrink-0" />
+              <span className="text-center">{label}</span>
             </NavLink>
           ))}
         </nav>
