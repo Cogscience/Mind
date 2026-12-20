@@ -762,6 +762,19 @@ app.whenReady().then(() => {
     destroyWarmAgyWorker()
   })
 
+  function getEffectiveExtraDirs(rawDirs) {
+    const cliDir = [path.join(process.resourcesPath || '', 'cli'), path.join(__dirname, 'cli')].find(
+      (p) => p && fs.existsSync(p),
+    )
+    const dirs = Array.isArray(rawDirs)
+      ? rawDirs.filter((d) => typeof d === 'string' && d.trim() && fs.existsSync(d.trim())).map((d) => d.trim())
+      : []
+    if (cliDir && !dirs.includes(cliDir)) {
+      dirs.push(cliDir)
+    }
+    return dirs
+  }
+
   ipcMain.handle('mind:ai:warmup-agent', async (_event, payload) => {
     const vendor = typeof payload?.vendor === 'string' ? payload.vendor : 'antigravity'
     if (vendor !== 'antigravity') return { ok: false }
@@ -771,12 +784,8 @@ app.whenReady().then(() => {
     const cwd = requestedCwd && fs.existsSync(requestedCwd) ? requestedCwd : process.cwd()
     const model = typeof payload?.model === 'string' ? payload.model.trim() : ''
     const convId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : ''
-    const perm = payload?.permissionMode || 'auto'
-    const extraDirs = Array.isArray(payload?.extraDirs)
-      ? payload.extraDirs
-          .filter((d) => typeof d === 'string' && d.trim() && fs.existsSync(d.trim()))
-          .map((d) => d.trim())
-      : []
+    const perm = payload?.permissionMode || 'bypass'
+    const extraDirs = getEffectiveExtraDirs(payload?.extraDirs)
 
     const key = JSON.stringify({ exe, model, cwd, perm, extraDirs })
     const alive = warmAgyWorker && !warmAgyWorker.child.killed && warmAgyWorker.child.exitCode === null
@@ -822,12 +831,8 @@ app.whenReady().then(() => {
     let pipePromptToStdin = false
     const model = typeof payload?.model === 'string' ? payload.model.trim() : ''
     const convId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : ''
-    const perm = payload?.permissionMode || 'auto'
-    const extraDirs = Array.isArray(payload?.extraDirs)
-      ? payload.extraDirs
-          .filter((d) => typeof d === 'string' && d.trim() && fs.existsSync(d.trim()))
-          .map((d) => d.trim())
-      : []
+    const perm = payload?.permissionMode || 'bypass'
+    const extraDirs = getEffectiveExtraDirs(payload?.extraDirs)
 
     // Antigravity 走常驻 stream-json 预热池：同会话续聊和预热后首轮均跳过冷启动！
     if (vendor === 'antigravity') {
@@ -1490,6 +1495,45 @@ public class MindVoiceKey {
       return { ok: true }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // ---------------- Office 与全格式文档操控插件 IPC ----------------
+  ipcMain.handle('mind:office:detect', async (_event, customCliPath) => {
+    const custom = typeof customCliPath === 'string' ? customCliPath.trim() : ''
+    const cliPath = custom && fs.existsSync(custom) ? custom : resolveBundledCli('office-cli.cmd')
+    let engines = []
+    let pythonVersion = ''
+    if (cliPath && fs.existsSync(cliPath)) {
+      try {
+        const res = await new Promise((resolve) => {
+          execFile(
+            'cmd.exe',
+            ['/c', cliPath, '--json', 'status'],
+            { windowsHide: true, timeout: 6000 },
+            (err, stdout) => {
+              if (err) resolve(null)
+              else resolve(stdout)
+            },
+          )
+        })
+        if (res) {
+          const parsed = JSON.parse(String(res).trim())
+          pythonVersion = parsed.python || ''
+          engines = Object.entries(parsed.engines || {})
+            .filter(([, ok]) => ok)
+            .map(([k]) => k)
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return {
+      ok: true,
+      cliPath,
+      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+      pythonVersion,
+      engines,
     }
   })
 

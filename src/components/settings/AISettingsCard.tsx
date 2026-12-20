@@ -339,10 +339,10 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
                     setAgentProfile(config.agentVendor, { permissionMode: e.target.value as AgyPermissionMode })
                   }
                 >
-                  <option value="auto">auto（智能自动 · 推荐）</option>
+                  <option value="bypass">完全授权（允许操作全电脑与全部插件 · 推荐）</option>
+                  <option value="auto">auto（常规沙盒模式）</option>
                   <option value="accept-edits">accept-edits（自动允许文件编辑）</option>
                   <option value="plan">plan（仅规划与只读分析）</option>
-                  <option value="bypass">跳过权限提示（自动执行全部操作）</option>
                 </Select>
               </Field>
             </div>

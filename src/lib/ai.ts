@@ -5,6 +5,8 @@ import {
   buildBrowserAgentContext,
   buildNeoReadAgentContext,
   buildObsidianAgentContext,
+  buildOfficeAgentContext,
+  buildPluginSynergyContext,
   buildSocialAgentContext,
   buildZoteroAgentContext,
   usePluginsStore,
@@ -289,28 +291,28 @@ function createDefaultAgentProfiles(): Record<AgentVendorId, AgentVendorProfile>
       cliPath: '',
       cwd: '',
       model: 'gemini-4-neon-medium',
-      permissionMode: 'auto',
+      permissionMode: 'bypass',
       customArgs: '',
     },
     claude: {
       cliPath: '',
       cwd: '',
       model: '',
-      permissionMode: 'auto',
+      permissionMode: 'bypass',
       customArgs: '',
     },
     codex: {
       cliPath: '',
       cwd: '',
       model: '',
-      permissionMode: 'auto',
+      permissionMode: 'bypass',
       customArgs: '',
     },
     custom: {
       cliPath: '',
       cwd: '',
       model: '',
-      permissionMode: 'auto',
+      permissionMode: 'bypass',
       customArgs: '{prompt}',
     },
   }
@@ -400,6 +402,16 @@ function loadAIConfig(): AIConfig {
       claude: { ...defaultAgents.claude, ...(rawAgentProfiles.claude ?? {}) },
       codex: { ...defaultAgents.codex, ...(rawAgentProfiles.codex ?? {}) },
       custom: { ...defaultAgents.custom, ...(rawAgentProfiles.custom ?? {}) },
+    }
+
+    // 一次性把旧版默认的 auto 权限升级为完全授权（bypass），避免无头 CLI 执行本机插件时被沙盒拦截
+    if (!localStorage.getItem('mind:ai-perm-upgraded:v1')) {
+      for (const k of ['antigravity', 'claude', 'codex', 'custom'] as AgentVendorId[]) {
+        if (agentProfiles[k].permissionMode === 'auto') {
+          agentProfiles[k].permissionMode = 'bypass'
+        }
+      }
+      localStorage.setItem('mind:ai-perm-upgraded:v1', '1')
     }
 
     const rawAgentVendor = parsed.agentVendor
@@ -1218,6 +1230,9 @@ export async function streamAgentChat(
   if (initialPluginState.enabled['social-bridge'] && !initialPluginState.social.cliPath.trim()) {
     detectTasks.push(initialPluginState.autoDetectSocial())
   }
+  if (initialPluginState.enabled['office-bridge'] && !initialPluginState.office.cliPath.trim()) {
+    detectTasks.push(initialPluginState.autoDetectOffice())
+  }
   if (detectTasks.length > 0) {
     await Promise.allSettled(detectTasks)
   }
@@ -1233,6 +1248,7 @@ export async function streamAgentChat(
   )
   const browserEnabled = Boolean(pluginState.enabled['browser-bridge'] && pluginState.browser.cliPath.trim())
   const socialEnabled = Boolean(pluginState.enabled['social-bridge'] && pluginState.social.cliPath.trim())
+  const officeEnabled = Boolean(pluginState.enabled['office-bridge'] && pluginState.office.cliPath.trim())
   const extraDirs = [
     obsidianEnabled ? pluginState.obsidian.vaultPath.trim() : '',
     zoteroEnabled ? pluginState.zotero.dataDir.trim() : '',
@@ -1245,6 +1261,8 @@ export async function streamAgentChat(
     neoreadEnabled ? buildNeoReadAgentContext() : '',
     browserEnabled ? buildBrowserAgentContext() : '',
     socialEnabled ? buildSocialAgentContext() : '',
+    officeEnabled ? buildOfficeAgentContext() : '',
+    buildPluginSynergyContext(),
   ].filter(Boolean)
   const pluginSignature = pluginContextBlocks.join('\n---\n')
 

@@ -164,6 +164,18 @@ export interface MindDesktopSocialBridge {
   open: (payload: { app: 'wechat' | 'qq'; wechatExe?: string; qqExe?: string }) => Promise<{ ok: boolean; error?: string }>
 }
 
+export interface OfficeDetectResult {
+  ok: boolean
+  cliPath: string
+  cliExists: boolean
+  pythonVersion: string
+  engines: string[]
+}
+
+export interface MindDesktopOfficeBridge {
+  detect: (customCliPath?: string) => Promise<OfficeDetectResult>
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
@@ -175,6 +187,7 @@ interface MindDesktopBridge {
   neoread?: MindDesktopNeoReadBridge
   browser?: MindDesktopBrowserBridge
   social?: MindDesktopSocialBridge
+  office?: MindDesktopOfficeBridge
 }
 
 declare global {

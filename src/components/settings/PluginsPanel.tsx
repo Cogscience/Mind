@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
   FolderOpen,
   Gauge,
@@ -65,17 +66,20 @@ export function PluginsPanel() {
   const neoread = usePluginsStore((s) => s.neoread)
   const browser = usePluginsStore((s) => s.browser)
   const social = usePluginsStore((s) => s.social)
+  const office = usePluginsStore((s) => s.office)
   const togglePlugin = usePluginsStore((s) => s.togglePlugin)
   const setObsidianConfig = usePluginsStore((s) => s.setObsidianConfig)
   const setZoteroConfig = usePluginsStore((s) => s.setZoteroConfig)
   const setNeoReadConfig = usePluginsStore((s) => s.setNeoReadConfig)
   const setBrowserConfig = usePluginsStore((s) => s.setBrowserConfig)
   const setSocialConfig = usePluginsStore((s) => s.setSocialConfig)
+  const setOfficeConfig = usePluginsStore((s) => s.setOfficeConfig)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
   const autoDetectZotero = usePluginsStore((s) => s.autoDetectZotero)
   const autoDetectNeoRead = usePluginsStore((s) => s.autoDetectNeoRead)
   const autoDetectBrowser = usePluginsStore((s) => s.autoDetectBrowser)
   const autoDetectSocial = usePluginsStore((s) => s.autoDetectSocial)
+  const autoDetectOffice = usePluginsStore((s) => s.autoDetectOffice)
 
   // 默认全部折叠，仅在用户点击时展开详细介绍与配置
   const [selectedId, setSelectedId] = useState<MindPluginId | null>(null)
@@ -90,6 +94,7 @@ export function PluginsPanel() {
     if (!neoread.libraryDir || !neoread.cliPath) void autoDetectNeoRead()
     if (!browser.cliPath) void autoDetectBrowser()
     if (!social.cliPath) void autoDetectSocial()
+    if (!office.cliPath) void autoDetectOffice()
   }, [
     desktop,
     obsidian.vaultPath,
@@ -99,11 +104,13 @@ export function PluginsPanel() {
     neoread.cliPath,
     browser.cliPath,
     social.cliPath,
+    office.cliPath,
     autoDetectObsidian,
     autoDetectZotero,
     autoDetectNeoRead,
     autoDetectBrowser,
     autoDetectSocial,
+    autoDetectOffice,
   ])
 
   const handleDetectObsidian = async () => {
@@ -213,13 +220,21 @@ export function PluginsPanel() {
     if (!res.ok) toast(res.error || `无法打开${app === 'qq' ? 'QQ' : '微信'}`, 'danger')
   }
 
+  const handleDetectOffice = async () => {
+    setDetectingId('office-bridge')
+    const res = await autoDetectOffice()
+    setDetectingId(null)
+    toast(res.message, res.ok ? 'success' : 'warning')
+  }
+
   const getIcon = (id: MindPluginId) => {
     if (id === 'quota-monitor') return Gauge
     if (id === 'obsidian-bridge') return BookOpen
     if (id === 'zotero-bridge') return Library
     if (id === 'neoread-bridge') return FileText
     if (id === 'browser-bridge') return Globe
-    return MessageCircle
+    if (id === 'social-bridge') return MessageCircle
+    return FileSpreadsheet
   }
 
   const getStatusBadge = (id: MindPluginId) => {
@@ -231,6 +246,9 @@ export function PluginsPanel() {
     }
     if (id === 'social-bridge' && (social.wechatExe || social.qqExe)) {
       return [social.wechatExe ? '微信' : null, social.qqExe ? 'QQ' : null].filter(Boolean).join(' / ')
+    }
+    if (id === 'office-bridge' && office.cliPath) {
+      return office.engines.length > 0 ? 'Word / Excel / PPT' : '已就绪'
     }
     return ''
   }
@@ -763,6 +781,63 @@ export function PluginsPanel() {
                         </Button>
                       </div>
                     </div>
+                  </div>
+                ) : null}
+
+                {/* Office 与全格式文档操控插件专属配置区 */}
+                {plugin.id === 'office-bridge' ? (
+                  <div className="mt-3.5 space-y-3 rounded-xl border border-navy-100 bg-white/70 p-3.5 dark:border-ink-800 dark:bg-ink-900/50">
+                    {!desktop ? (
+                      <p className="text-[12px] text-amber-600 dark:text-amber-300">
+                        当前为浏览器/手机端，仅桌面端 Mind.exe 可直接调用本地 Office CLI 读写文档。
+                      </p>
+                    ) : null}
+
+                    <Field label="Office CLI 路径（Mind 内置）">
+                      <div className="flex gap-2">
+                        <TextInput
+                          value={office.cliPath}
+                          onChange={(e) => setOfficeConfig({ cliPath: e.target.value })}
+                          placeholder="自动定位 office-cli.cmd"
+                          className="min-w-0 flex-1"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="shrink-0 whitespace-nowrap"
+                          onClick={handleDetectOffice}
+                          disabled={detectingId === 'office-bridge' || !desktop}
+                        >
+                          {detectingId === 'office-bridge' ? (
+                            <RefreshCw size={13} className="animate-spin" />
+                          ) : (
+                            <CheckCircle2 size={13} />
+                          )}
+                          自动检测
+                        </Button>
+                      </div>
+                    </Field>
+
+                    {office.engines.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-navy-400 dark:text-ink-400">
+                          已就绪引擎（Python {office.pythonVersion || ''}）：
+                        </span>
+                        {office.engines.map((eng) => (
+                          <span
+                            key={eng}
+                            className="rounded-md border border-navy-100 bg-navy-50/70 px-1.5 py-0.5 font-mono text-[11px] text-navy-600 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300"
+                          >
+                            {eng}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <p className="flex items-center gap-1.5 text-[11px] text-navy-400 dark:text-ink-400">
+                      <Terminal size={12} />
+                      开启后，Agent 可直接新建、读取与编辑 Word / Excel / PPT / PDF / TXT 等各类本地文件。
+                    </p>
                   </div>
                 ) : null}
               </div>

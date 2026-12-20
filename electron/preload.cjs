@@ -42,4 +42,7 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     detect: (payload) => ipcRenderer.invoke('mind:social:detect', payload),
     open: (payload) => ipcRenderer.invoke('mind:social:open', payload),
   },
+  office: {
+    detect: (customCliPath) => ipcRenderer.invoke('mind:office:detect', customCliPath),
+  },
 })

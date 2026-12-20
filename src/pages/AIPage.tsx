@@ -297,16 +297,19 @@ export function AIPage() {
   const neoreadPluginEnabled = usePluginsStore((s) => s.enabled['neoread-bridge'])
   const browserPluginEnabled = usePluginsStore((s) => s.enabled['browser-bridge'])
   const socialPluginEnabled = usePluginsStore((s) => s.enabled['social-bridge'])
+  const officePluginEnabled = usePluginsStore((s) => s.enabled['office-bridge'])
   const obsidianConfig = usePluginsStore((s) => s.obsidian)
   const zoteroConfig = usePluginsStore((s) => s.zotero)
   const neoreadConfig = usePluginsStore((s) => s.neoread)
   const browserConfig = usePluginsStore((s) => s.browser)
   const socialConfig = usePluginsStore((s) => s.social)
+  const officeConfig = usePluginsStore((s) => s.office)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
   const autoDetectZotero = usePluginsStore((s) => s.autoDetectZotero)
   const autoDetectNeoRead = usePluginsStore((s) => s.autoDetectNeoRead)
   const autoDetectBrowser = usePluginsStore((s) => s.autoDetectBrowser)
   const autoDetectSocial = usePluginsStore((s) => s.autoDetectSocial)
+  const autoDetectOffice = usePluginsStore((s) => s.autoDetectOffice)
   const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
   const activeAgentProfile = getActiveAgentProfile(config)
   const agentModelOptions =
@@ -361,6 +364,9 @@ export function AIPage() {
     if (socialPluginEnabled && !socialConfig.cliPath) {
       void autoDetectSocial()
     }
+    if (officePluginEnabled && !officeConfig.cliPath) {
+      void autoDetectOffice()
+    }
   }, [
     desktop,
     obsidianPluginEnabled,
@@ -375,11 +381,14 @@ export function AIPage() {
     browserConfig.cliPath,
     socialPluginEnabled,
     socialConfig.cliPath,
+    officePluginEnabled,
+    officeConfig.cliPath,
     autoDetectObsidian,
     autoDetectZotero,
     autoDetectNeoRead,
     autoDetectBrowser,
     autoDetectSocial,
+    autoDetectOffice,
   ])
 
   // 打开 AI 页面或切换会话/模型时，后台静默预热本地 Antigravity 常驻进程（大幅加快首轮和后续响应）

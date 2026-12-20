@@ -8,6 +8,7 @@ export type MindPluginId =
   | 'neoread-bridge'
   | 'browser-bridge'
   | 'social-bridge'
+  | 'office-bridge'
 
 export interface ObsidianPluginConfig {
   vaultPath: string
@@ -44,6 +45,12 @@ export interface SocialPluginConfig {
   requireReviewBeforeSend: boolean
 }
 
+export interface OfficePluginConfig {
+  cliPath: string
+  pythonVersion: string
+  engines: string[]
+}
+
 export interface MindPluginsStateData {
   enabled: Record<MindPluginId, boolean>
   obsidian: ObsidianPluginConfig
@@ -51,6 +58,7 @@ export interface MindPluginsStateData {
   neoread: NeoReadPluginConfig
   browser: BrowserPluginConfig
   social: SocialPluginConfig
+  office: OfficePluginConfig
 }
 
 export interface MindPluginMeta {
@@ -159,6 +167,22 @@ export const MIND_PLUGINS: MindPluginMeta[] = [
     where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
     desktopOnly: true,
   },
+  {
+    id: 'office-bridge',
+    name: 'Office 与全格式文档',
+    tagline: '新建、读取与编辑 Word / Excel / PPT / PDF / TXT 等各类本地文档',
+    version: '1.0.0',
+    description:
+      '为 Mind 内置 Agent 提供专属 Office 文档操控 CLI（office-cli.cmd），原生支持 Word (.docx)、Excel (.xlsx)、PowerPoint (.pptx)、PDF (.pdf) 以及 TXT / Markdown / JSON / CSV 的新建、读取、追加、查找替换与一键打开，让 Agent 可以直接生成科研汇报 PPT、实验数据 Excel 表、周报 Word 文档并读取下载的论文 PDF。',
+    features: [
+      'Word (.docx)：支持直接由 Markdown 生成带标题、列表、表格的规范文档，支持读取、追加与批量替换',
+      'Excel (.xlsx)：支持从 JSON/CSV 一键创建带样式表头与自适应列宽的表格，支持读取、追加行与修改单元格',
+      'PowerPoint (.pptx)：支持从 JSON 或 Markdown 分页大纲直接生成 16:9 演示文稿，支持读取每页内容',
+      'PDF 与全格式文本：基于 PyMuPDF 高速提取论文 PDF 全文，并支持读写 TXT / MD / CSV / JSON 与调用系统默认程序打开',
+    ],
+    where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
+    desktopOnly: true,
+  },
 ]
 
 const PLUGINS_STORAGE_KEY = 'mind:plugins:v1'
@@ -172,6 +196,7 @@ function createDefaultPluginsData(): MindPluginsStateData {
       'neoread-bridge': true,
       'browser-bridge': true,
       'social-bridge': true,
+      'office-bridge': true,
     },
     obsidian: {
       vaultPath: '',
@@ -202,6 +227,11 @@ function createDefaultPluginsData(): MindPluginsStateData {
       qqExe: '',
       cliPath: '',
       requireReviewBeforeSend: true,
+    },
+    office: {
+      cliPath: '',
+      pythonVersion: '',
+      engines: [],
     },
   }
 }
@@ -237,6 +267,10 @@ function loadPluginsData(): MindPluginsStateData {
         ...defaults.social,
         ...(parsed.social ?? {}),
       },
+      office: {
+        ...defaults.office,
+        ...(parsed.office ?? {}),
+      },
     }
   } catch {
     return defaults
@@ -258,11 +292,13 @@ interface PluginsStore extends MindPluginsStateData {
   setNeoReadConfig: (patch: Partial<NeoReadPluginConfig>) => void
   setBrowserConfig: (patch: Partial<BrowserPluginConfig>) => void
   setSocialConfig: (patch: Partial<SocialPluginConfig>) => void
+  setOfficeConfig: (patch: Partial<OfficePluginConfig>) => void
   autoDetectObsidian: () => Promise<{ ok: boolean; message: string }>
   autoDetectZotero: () => Promise<{ ok: boolean; message: string }>
   autoDetectNeoRead: () => Promise<{ ok: boolean; message: string }>
   autoDetectBrowser: () => Promise<{ ok: boolean; message: string }>
   autoDetectSocial: () => Promise<{ ok: boolean; message: string }>
+  autoDetectOffice: () => Promise<{ ok: boolean; message: string }>
 }
 
 const initialData = loadPluginsData()
@@ -280,6 +316,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       neoread: cur.neoread,
       browser: cur.browser,
       social: cur.social,
+      office: cur.office,
     }
     savePluginsData(updated)
     set({ enabled: updated.enabled })
@@ -295,6 +332,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       neoread: cur.neoread,
       browser: cur.browser,
       social: cur.social,
+      office: cur.office,
     })
     set({ obsidian: nextObsidian })
   },
@@ -309,6 +347,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       neoread: cur.neoread,
       browser: cur.browser,
       social: cur.social,
+      office: cur.office,
     })
     set({ zotero: nextZotero })
   },
@@ -323,6 +362,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       neoread: nextNeoRead,
       browser: cur.browser,
       social: cur.social,
+      office: cur.office,
     })
     set({ neoread: nextNeoRead })
   },
@@ -337,6 +377,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       neoread: cur.neoread,
       browser: nextBrowser,
       social: cur.social,
+      office: cur.office,
     })
     set({ browser: nextBrowser })
   },
@@ -351,8 +392,24 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       neoread: cur.neoread,
       browser: cur.browser,
       social: nextSocial,
+      office: cur.office,
     })
     set({ social: nextSocial })
+  },
+
+  setOfficeConfig: (patch) => {
+    const cur = get()
+    const nextOffice = { ...cur.office, ...patch }
+    savePluginsData({
+      enabled: cur.enabled,
+      obsidian: cur.obsidian,
+      zotero: cur.zotero,
+      neoread: cur.neoread,
+      browser: cur.browser,
+      social: cur.social,
+      office: nextOffice,
+    })
+    set({ office: nextOffice })
   },
 
   autoDetectObsidian: async () => {
@@ -473,6 +530,27 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
     }
     return { ok: true, message: `已检测到社交客户端：${found.join('、')}` }
   },
+
+  autoDetectOffice: async () => {
+    if (!isDesktopHost() || !window.mindDesktop?.office) {
+      return { ok: false, message: '仅桌面端 Mind.exe 支持检测本地 Office 与文档 CLI' }
+    }
+    const cur = get().office
+    const res = await window.mindDesktop.office.detect(cur.cliPath)
+    const nextCli = res.cliPath || cur.cliPath.trim() || ''
+    get().setOfficeConfig({
+      cliPath: nextCli,
+      pythonVersion: res.pythonVersion,
+      engines: res.engines,
+    })
+    if (!nextCli) {
+      return { ok: false, message: '未检测到内置 Office CLI（office-cli.cmd）' }
+    }
+    return {
+      ok: true,
+      message: `Office CLI 已就绪（Python ${res.pythonVersion || '未知'}，引擎：${res.engines.join(' / ') || '基础文本'}）`,
+    }
+  },
 }))
 
 /** 当 Obsidian 插件开启时，构造注入给 Agent 的知识库连接上下文 */
@@ -511,7 +589,7 @@ export function buildZoteroAgentContext(): string {
     cliPath
       ? `- Zotero CLI 命令（可直接通过终端调用，无论 Zotero 是否打开均可安全只读查询）："${cliPath}"`
       : '',
-    `- 常用子命令：status | collections | tags | recent [--limit 15] | search <关键词> [--collection 名] [--tag 标签] | get <itemKey> | notes [--item <key>] [--query <关键词>] | annotations [--item <key>] [--query <关键词>] | bibtex <itemKey> | open <itemKey> [--pdf]（均支持 --json 输出）`,
+    `- 常用子命令：status | collections | tags | recent [--limit 15] | search <关键词> [--collection 名] [--tag 标签] | get <itemKey> | notes [--item <key>] [--query <关键词>] | annotations [--item <key>] [--query <关键词>] | bibtex <itemKey> | import-item --title <标题> [--authors <作者>] [--year <年份>] [--doi <DOI>] [--journal <期刊>] [--collection <标签/合集>] [--pdf <本地PDF路径>] | open <itemKey> [--pdf]（均支持 --json 输出）`,
   ].filter(Boolean)
   return lines.join('\n')
 }
@@ -543,7 +621,7 @@ export function buildBrowserAgentContext(): string {
     `[Mind 插件：默认浏览器连接 CLI 已启用]`,
     `- 首选浏览器：${preferredBrowser}（支持 chrome / edge / brave / firefox / auto）`,
     `- Browser CLI 命令（可直接通过终端调用，已自动走系统代理）："${cliPath}"`,
-    `- 常用子命令：status | search <关键词> [--engine bing|google|baidu|duckduckgo|scholar] [--limit 8] [--open] | fetch <url> [--max-chars 12000] | open <url> [--browser ${preferredBrowser}] | bookmarks [--query <关键词>] | history [--query <关键词>] | tabs [--port ${cdpPort}] | active-tab [--port ${cdpPort}] | eval <js> [--port ${cdpPort}] | launch-debug [--browser ${preferredBrowser}] [--port ${cdpPort}]`,
+    `- 常用子命令：status | search <关键词> [--engine bing|google|baidu|duckduckgo|scholar] [--limit 8] [--open] | scholar <学术关键词> [--limit 8] [--oa-only] [--open] | download <url> --out <本地路径> | fetch <url> [--max-chars 12000] | open <url> [--browser ${preferredBrowser}] | bookmarks [--query <关键词>] | history [--query <关键词>] | tabs [--port ${cdpPort}] | active-tab [--port ${cdpPort}] | eval <js> [--port ${cdpPort}] | launch-debug [--browser ${preferredBrowser}] [--port ${cdpPort}]`,
   ]
   return lines.join('\n')
 }
@@ -567,4 +645,47 @@ export function buildSocialAgentContext(): string {
       : `- 提示：执行发送前仍建议简要告知用户接收人与发送内容。`,
   ].filter(Boolean)
   return lines.join('\n')
+}
+
+/** 当 Office 插件开启时，构造注入给 Agent 的 Office CLI 上下文 */
+export function buildOfficeAgentContext(): string {
+  const state = usePluginsStore.getState()
+  if (!state.enabled['office-bridge']) return ''
+  const { cliPath, engines } = state.office
+  if (!cliPath.trim()) return ''
+
+  const lines = [
+    `[Mind 插件：Office 与全格式文档 CLI 已启用]`,
+    `- Office CLI 命令（可直接通过终端调用）："${cliPath}"`,
+    engines.length > 0 ? `- 已就绪引擎：${engines.join('、')}` : '',
+    `- Word (.docx)：word-read <路径> | word-create <路径> [--title 标题] --content-file <UTF-8.md> | word-append <路径> --content-file <UTF-8.md> | word-replace <路径> --find <旧> --replace <新>`,
+    `- Excel (.xlsx)：excel-read <路径> [--sheet 名] | excel-create <路径> --data-file <UTF-8.json或.csv> | excel-append <路径> --row '[...]' | excel-set-cell <路径> --cell A1 --value 值`,
+    `- PowerPoint (.pptx)：ppt-read <路径> | ppt-create <路径> --slides-file <UTF-8.json或---分页.md>`,
+    `- PDF 与全格式文本：pdf-read <路径> [--pages 1-10] | text-read / text-write / text-append | open <路径>（用本机 Word/Excel/PPT 打开）`,
+  ].filter(Boolean)
+  return lines.join('\n')
+}
+
+/** 跨插件综合协同编排协议：教导 Agent 灵活串联多软件完成复杂端到端科研与工作任务 */
+export function buildPluginSynergyContext(): string {
+  const state = usePluginsStore.getState()
+  const activeNames = [
+    state.enabled['obsidian-bridge'] ? 'Obsidian 知识库' : null,
+    state.enabled['zotero-bridge'] ? 'Zotero 文献库' : null,
+    state.enabled['neoread-bridge'] ? 'NeoRead 精读库' : null,
+    state.enabled['browser-bridge'] ? '浏览器/学术检索与下载' : null,
+    state.enabled['office-bridge'] ? 'Office(Word/Excel/PPT/PDF)' : null,
+    state.enabled['social-bridge'] ? '微信/QQ 社交联动' : null,
+  ].filter(Boolean)
+
+  if (activeNames.length < 2) return ''
+
+  return [
+    `[Mind 跨插件多软件协同编排准则]`,
+    `你已被用户完全授权操控本机电脑及以下已启用的全部插件：${activeNames.join('、')}。`,
+    `当用户的目标涉及多个环节时，请主动串联多个插件一站式完成，而不是只停留在口头建议：`,
+    `1. 科研排障与文献闭环：先结合 Mind 项目/子项目卡点 → 用 browser-cli scholar 检索学术论文与开放 PDF → 用 browser-cli download 下载 PDF → 用 zotero-cli import-item 导入 Zotero（若 Zotero 已开）→ 用 office-cli pdf-read（或 neoread-cli）快速精读核心方法与公式 → 在 Obsidian 仓库中自动生成【表格化文献综述总表】+【每篇论文的独立精读 .md 笔记】并互相双链。`,
+    `2. 汇报与成果交付闭环：从 Mind 进展 + Obsidian 笔记 + Zotero/NeoRead 数据汇总内容 → 用 office-cli 直接生成 Word 报告 / Excel 统计表 / PPT 组会幻灯片 → 若用户需要发给导师或同学，先用 social-cli draft-create 生成待审核草稿（含附件路径）请用户确认，确认后立即发出。`,
+    `3. 效率优先：能并行或一条脚本完成的步骤尽量合并执行，减少无谓来回，直接交付落地结果与文件路径。`,
+  ].join('\n')
 }

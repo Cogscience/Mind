@@ -334,6 +334,8 @@ function printHelp() {
   annotations [--item <key>] [--query <关键词>] [--limit 30]
                                            查看或检索 PDF 高亮与批注
   bibtex <itemKey>                         导出文献的 BibTeX 引用
+  import-item --title <标题> [--authors <作者>] [--year <年份>] [--doi <DOI>] [--url <链接>] [--journal <期刊>] [--abstract <摘要>] [--collection <合集名>] [--pdf <本地PDF路径>]
+                                           将新文献导入正在运行的 Zotero（通过本地 Connector API，并可附带 PDF 与标签/合集提示）
   open <itemKey> [--pdf]                   在 Zotero 中定位该文献（加 --pdf 直接打开 PDF）
 
 全局选项：
@@ -698,6 +700,68 @@ async function main() {
       process.exit(1)
     }
     console.log(bib)
+    return
+  }
+
+  if (command === 'import-item') {
+    const title = typeof flags.title === 'string' ? flags.title.trim() : ''
+    if (!title) {
+      console.error('请通过 --title 提供文献标题')
+      process.exit(1)
+    }
+    const apiOnline = await pingLocalApi()
+    if (!apiOnline) {
+      console.error('导入文献需要本地 Zotero 客户端处于运行状态（127.0.0.1:23119 离线）。请先启动 Zotero 后重试。')
+      process.exit(1)
+    }
+    const authors =
+      typeof flags.authors === 'string' && flags.authors.trim()
+        ? flags.authors
+            .split(/[,;，；]/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((name) => {
+              const parts = name.split(/\s+/)
+              if (parts.length >= 2) {
+                return { creatorType: 'author', firstName: parts.slice(0, -1).join(' '), lastName: parts[parts.length - 1] }
+              }
+              return { creatorType: 'author', name }
+            })
+        : []
+    const item = {
+      itemType: 'journalArticle',
+      title,
+      creators: authors,
+      date: typeof flags.year === 'string' ? flags.year.trim() : '',
+      DOI: typeof flags.doi === 'string' ? flags.doi.trim() : '',
+      url: typeof flags.url === 'string' ? flags.url.trim() : '',
+      publicationTitle: typeof flags.journal === 'string' ? flags.journal.trim() : '',
+      abstractNote: typeof flags.abstract === 'string' ? flags.abstract.trim() : '',
+      tags:
+        typeof flags.collection === 'string' && flags.collection.trim()
+          ? [{ tag: flags.collection.trim() }]
+          : [],
+      attachments:
+        typeof flags.pdf === 'string' && flags.pdf.trim() && fs.existsSync(flags.pdf.trim())
+          ? [{ title: path.basename(flags.pdf.trim()), path: path.resolve(flags.pdf.trim()), mimeType: 'application/pdf' }]
+          : [],
+    }
+    const sessionID = `mind-${Date.now()}`
+    const res = await fetch('http://127.0.0.1:23119/connector/saveItems', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionID,
+        uri: item.url || `https://doi.org/${item.DOI || encodeURIComponent(title)}`,
+        items: [item],
+      }),
+    })
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '')
+      console.error(`Zotero Connector 导入失败（HTTP ${res.status}）：${txt.slice(0, 200)}`)
+      process.exit(1)
+    }
+    console.log(`已将文献《${title}》发送到 Zotero 入库（保存至当前选中合集${flags.collection ? `，并附带标签「${flags.collection}」` : ''}）。`)
     return
   }
 

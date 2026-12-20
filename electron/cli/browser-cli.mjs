@@ -445,6 +445,38 @@ function getOpenBrowserWindowTitles() {
   }
 }
 
+function reconstructOpenAlexAbstract(invIdx) {
+  if (!invIdx || typeof invIdx !== 'object') return ''
+  const pairs = []
+  for (const [word, positions] of Object.entries(invIdx)) {
+    if (!Array.isArray(positions)) continue
+    for (const pos of positions) pairs.push([pos, word])
+  }
+  pairs.sort((a, b) => a[0] - b[0])
+  return pairs.map((p) => p[1]).join(' ')
+}
+
+function downloadFileWithCurl(url, outPath, timeoutSec = 60) {
+  const resolved = path.resolve(outPath)
+  fs.mkdirSync(path.dirname(resolved), { recursive: true })
+  const proxy = detectSystemProxy()
+  const args = [
+    '-sSL',
+    '--fail',
+    '--max-time',
+    String(timeoutSec),
+    '-A',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+    '-o',
+    resolved,
+  ]
+  if (proxy) args.push('-x', proxy)
+  args.push(url)
+  execFileSync('curl.exe', args, { windowsHide: true, stdio: 'pipe' })
+  const stat = fs.statSync(resolved)
+  return { path: resolved, size: stat.size }
+}
+
 function printHelp() {
   console.log(`Mind Browser CLI — 连接本机默认浏览器（Chrome / Edge / Brave / Firefox）与互联网
 
@@ -455,6 +487,9 @@ function printHelp() {
   status                                    查看本机已安装浏览器、代理与 CDP 调试连接状态
   search <关键词> [--engine bing|google|baidu|duckduckgo|scholar] [--limit 8] [--open]
                                             联网检索信息并返回标题、链接与摘要（加 --open 同时在浏览器打开）
+  scholar <学术关键词> [--limit 8] [--oa-only] [--open]
+                                            检索学术论文（OpenAlex 学术库，返回标题/作者/年份/被引/DOI/摘要/开放PDF直链）
+  download <url> --out <本地路径>           高速下载 PDF 论文或网页文件到本地（自动走系统代理）
   fetch <url> [--max-chars 12000]           抓取网页正文内容与标题（自动走系统代理）
   open <url> [--browser chrome|edge|auto]   用本机指定/默认浏览器打开网页
   bookmarks [--query <关键词>] [--limit 30]  检索本机 Chrome / Edge 书签
@@ -556,6 +591,78 @@ async function main() {
         console.log(`   URL: ${r.url}`)
         if (r.snippet) console.log(`   摘要: ${r.snippet}`)
       })
+    }
+    return
+  }
+
+  if (command === 'scholar') {
+    const query = args.join(' ').trim()
+    if (!query) {
+      console.error('请提供学术搜索关键词，例如：browser-cli scholar "sleep staging EEG deep learning"')
+      process.exit(1)
+    }
+    if (flags.open) {
+      const gsUrl = `https://scholar.google.com/scholar?q=${encodeURIComponent(query)}`
+      const used = openUrlInBrowser(gsUrl, typeof flags.browser === 'string' ? flags.browser : '')
+      console.log(`已在 ${used} 打开 Google Scholar：${gsUrl}`)
+    }
+    const filter = flags['oa-only'] ? '&filter=is_oa:true' : ''
+    const apiUrl = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per-page=${limit}&sort=relevance_score:desc${filter}`
+    const raw = httpGetText(apiUrl, 20)
+    const data = JSON.parse(raw)
+    const works = (data.results || []).map((w) => {
+      const authors = (w.authorships || []).slice(0, 5).map((a) => a.author?.display_name).filter(Boolean)
+      const pdfUrl =
+        w.best_oa_location?.pdf_url ||
+        w.open_access?.oa_url ||
+        (w.locations || []).find((l) => l.pdf_url)?.pdf_url ||
+        ''
+      return {
+        title: w.display_name || '(无标题)',
+        year: w.publication_year || '',
+        authors,
+        venue: w.primary_location?.source?.display_name || '',
+        citedBy: w.cited_by_count ?? 0,
+        doi: (w.doi || '').replace(/^https?:\/\/doi\.org\//i, ''),
+        pdfUrl,
+        landingUrl: w.primary_location?.landing_page_url || w.doi || '',
+        abstract: reconstructOpenAlexAbstract(w.abstract_inverted_index).slice(0, 600),
+      }
+    })
+    if (asJson) {
+      console.log(JSON.stringify({ query, works }, null, 2))
+    } else if (!works.length) {
+      console.log('未检索到相关学术文献。')
+    } else {
+      console.log(`学术检索「${query}」（共 ${works.length} 篇）：\n`)
+      works.forEach((w, i) => {
+        console.log(`${i + 1}. ${w.title} (${w.year || 'n.d.'}) [被引 ${w.citedBy}]`)
+        console.log(`   作者: ${w.authors.join(', ') || '未知'} · 期刊: ${w.venue || '未知'}`)
+        if (w.doi) console.log(`   DOI: ${w.doi}`)
+        if (w.pdfUrl) console.log(`   PDF直链: ${w.pdfUrl}`)
+        else if (w.landingUrl) console.log(`   链接: ${w.landingUrl}`)
+        if (w.abstract) console.log(`   摘要: ${w.abstract.slice(0, 260)}...`)
+      })
+    }
+    return
+  }
+
+  if (command === 'download') {
+    const url = args[0]
+    const outPath = typeof flags.out === 'string' ? flags.out.trim() : ''
+    if (!url || !/^https?:\/\//i.test(url)) {
+      console.error('请提供要下载的 http/https 链接')
+      process.exit(1)
+    }
+    if (!outPath) {
+      console.error('请通过 --out 指定保存路径，例如：browser-cli download <url> --out E:\\papers\\paper.pdf')
+      process.exit(1)
+    }
+    const res = downloadFileWithCurl(url, outPath)
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2))
+    } else {
+      console.log(`已下载文件：${res.path}（${(res.size / 1024).toFixed(1)} KB）`)
     }
     return
   }
