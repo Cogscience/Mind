@@ -99,6 +99,7 @@ export interface APIVendorProfile {
   apiKey: string
   model: string
   baseUrl: string
+  cachedModels?: Array<{ id: string; label: string }>
 }
 
 export interface APIVendorMeta {
@@ -120,14 +121,20 @@ export const API_VENDORS: APIVendorMeta[] = [
     shortLabel: 'Gemini',
     protocol: 'gemini',
     defaultBaseUrl: 'https://generativelanguage.googleapis.com',
-    defaultModel: 'gemini-2.5-flash',
+    defaultModel: 'gemini-3.8-flash',
     keyPlaceholder: 'AIzaSy...',
-    keyHint: '可在 Google AI Studio（aistudio.google.com）获取 API Key',
+    keyHint: '可在 Google AI Studio（aistudio.google.com）获取 API Key，点击「拉取模型」可同步全部可用模型',
     models: [
-      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（快速均衡）' },
-      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro（深度推理）' },
-      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite（轻量极速）' },
-      { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon（最新旗舰推理）' },
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon（最新均衡旗舰）' },
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen（最新极速）' },
+      { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash（主力推荐）' },
+      { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite（轻量极速）' },
+      { id: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro Preview' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+      { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite' },
     ],
   },
   {
@@ -136,14 +143,22 @@ export const API_VENDORS: APIVendorMeta[] = [
     shortLabel: 'ChatGPT',
     protocol: 'openai',
     defaultBaseUrl: 'https://api.openai.com/v1',
-    defaultModel: 'gpt-4o',
+    defaultModel: 'gpt-5',
     keyPlaceholder: 'sk-...',
-    keyHint: '可在 platform.openai.com 获取 API Key，或填写兼容中转 Base URL',
+    keyHint: '可在 platform.openai.com 获取 API Key，或填写兼容中转 Base URL；点击「拉取模型」可同步全部模型',
     models: [
-      { id: 'gpt-4o', label: 'GPT-4o（全能主力）' },
-      { id: 'gpt-4o-mini', label: 'GPT-4o mini（快速高性价比）' },
-      { id: 'gpt-4.1', label: 'GPT-4.1' },
-      { id: 'o3-mini', label: 'o3-mini（深度推理）' },
+      { id: 'gpt-5', label: 'GPT-5（最新旗舰主力）' },
+      { id: 'gpt-5-pro', label: 'GPT-5 Pro（深度高算力）' },
+      { id: 'gpt-5-mini', label: 'GPT-5 mini（快速高性价比）' },
+      { id: 'gpt-5-nano', label: 'GPT-5 nano（极速轻量）' },
+      { id: 'o3', label: 'o3（深度推理旗舰）' },
+      { id: 'o3-pro', label: 'o3-pro（高算力推理）' },
+      { id: 'o4-mini', label: 'o4-mini（多模态快速推理）' },
+      { id: 'o3-mini', label: 'o3-mini（轻量推理）' },
+      { id: 'gpt-4.1', label: 'GPT-4.1（长上下文）' },
+      { id: 'gpt-4.1-mini', label: 'GPT-4.1 mini' },
+      { id: 'gpt-4o', label: 'GPT-4o' },
+      { id: 'gpt-4o-mini', label: 'GPT-4o mini' },
     ],
   },
   {
@@ -152,12 +167,15 @@ export const API_VENDORS: APIVendorMeta[] = [
     shortLabel: 'DeepSeek',
     protocol: 'openai',
     defaultBaseUrl: 'https://api.deepseek.com/v1',
-    defaultModel: 'deepseek-chat',
+    defaultModel: 'deepseek-v4-pro',
     keyPlaceholder: 'sk-...',
-    keyHint: '可在 platform.deepseek.com 获取 API Key，国内直连无需代理',
+    keyHint: '可在 platform.deepseek.com 获取 API Key，国内直连无需代理；点击「拉取模型」可实时同步官方最新模型',
     models: [
-      { id: 'deepseek-chat', label: 'DeepSeek-V3（deepseek-chat）' },
-      { id: 'deepseek-reasoner', label: 'DeepSeek-R1（deepseek-reasoner 深度思考）' },
+      { id: 'deepseek-v4-pro', label: 'DeepSeek-V4-Pro（最新旗舰深度推理）' },
+      { id: 'deepseek-flash', label: 'DeepSeek-V4.1-Flash（最新极速高性价比）' },
+      { id: 'deepseek-v4-flash', label: 'DeepSeek-V4-Flash（V4 快速版）' },
+      { id: 'deepseek-reasoner', label: 'DeepSeek-Reasoner（R1 / 推理模式）' },
+      { id: 'deepseek-chat', label: 'DeepSeek-Chat（V3 / 对话模式）' },
     ],
   },
   {
@@ -166,10 +184,16 @@ export const API_VENDORS: APIVendorMeta[] = [
     shortLabel: '自定义 API',
     protocol: 'openai',
     defaultBaseUrl: 'https://openrouter.ai/api/v1',
-    defaultModel: 'anthropic/claude-sonnet-4',
+    defaultModel: 'anthropic/claude-sonnet-4.5',
     keyPlaceholder: 'sk-...',
-    keyHint: '支持 OpenRouter、硅基流动、Kimi、通义千问、Claude 中转站等任意 OpenAI 兼容接口',
-    models: [],
+    keyHint: '支持 OpenRouter、硅基流动、Kimi、通义千问、Claude 中转站等任意 OpenAI 兼容接口；点击「拉取模型」自动列出全部模型',
+    models: [
+      { id: 'anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5 (OpenRouter)' },
+      { id: 'anthropic/claude-opus-4.5', label: 'Claude Opus 4.5 (OpenRouter)' },
+      { id: 'deepseek/deepseek-v4-pro', label: 'DeepSeek V4 Pro (OpenRouter)' },
+      { id: 'qwen/qwen3-235b-a22b', label: 'Qwen3 235B (OpenRouter)' },
+      { id: 'moonshot-v1-128k', label: 'Kimi moonshot-v1-128k' },
+    ],
   },
 ]
 
@@ -235,22 +259,22 @@ function createDefaultAPIProfiles(): Record<APIVendorId, APIVendorProfile> {
   return {
     gemini: {
       apiKey: '',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       baseUrl: 'https://generativelanguage.googleapis.com',
     },
     openai: {
       apiKey: '',
-      model: 'gpt-4o',
+      model: 'gpt-5',
       baseUrl: 'https://api.openai.com/v1',
     },
     deepseek: {
       apiKey: '',
-      model: 'deepseek-chat',
+      model: 'deepseek-v4-pro',
       baseUrl: 'https://api.deepseek.com/v1',
     },
     custom: {
       apiKey: '',
-      model: 'anthropic/claude-sonnet-4',
+      model: 'anthropic/claude-sonnet-4.5',
       baseUrl: 'https://openrouter.ai/api/v1',
     },
   }
@@ -655,6 +679,31 @@ export function getActiveAPIProfile(config: AIConfig): APIVendorProfile {
   return config.apiProfiles[config.apiVendor] ?? config.apiProfiles.deepseek
 }
 
+/** 合并该厂商实时拉取到的模型与内置预设模型（去重，实时接口返回的排在前面） */
+export function getAPIVendorModelOptions(
+  config: AIConfig,
+  vendorId: APIVendorId = config.apiVendor,
+): Array<{ id: string; label: string }> {
+  const vendor = getAPIVendorMeta(vendorId)
+  const profile = config.apiProfiles[vendorId]
+  const presetMap = new Map(vendor.models.map((m) => [m.id, m.label]))
+  const merged: Array<{ id: string; label: string }> = []
+  const seen = new Set<string>()
+
+  const cached = Array.isArray(profile?.cachedModels) ? profile.cachedModels : []
+  for (const m of cached) {
+    if (!m.id || seen.has(m.id)) continue
+    seen.add(m.id)
+    merged.push({ id: m.id, label: presetMap.get(m.id) || m.label || m.id })
+  }
+  for (const m of vendor.models) {
+    if (seen.has(m.id)) continue
+    seen.add(m.id)
+    merged.push(m)
+  }
+  return merged
+}
+
 export function isAIConfigured(config: AIConfig): boolean {
   if (config.provider === 'agent') {
     if (!isDesktopHost() || !window.mindDesktop?.ai) return false
@@ -804,6 +853,75 @@ export async function fetchAPIBalance(config: AIConfig): Promise<APIBalanceResul
       supported: true,
       balanceText: '查询失败',
       detail: err instanceof Error ? err.message : String(err),
+    }
+  }
+}
+
+/** 从当前所选 API 厂商实时拉取全部可用模型列表（支持 DeepSeek / OpenAI / Gemini / 任意 OpenAI 兼容接口） */
+export async function fetchAPIVendorModels(
+  config: AIConfig,
+): Promise<{ ok: boolean; models: Array<{ id: string; label: string }>; message: string }> {
+  const vendor = getAPIVendorMeta(config.apiVendor)
+  const profile = getActiveAPIProfile(config)
+  const apiKey = profile.apiKey.trim()
+  if (!apiKey) {
+    return { ok: false, models: [], message: `请先填写 ${vendor.label} 的 API Key 再拉取模型` }
+  }
+  const baseUrl = (profile.baseUrl.trim() || vendor.defaultBaseUrl).replace(/\/+$/, '')
+  const presetMap = new Map(vendor.models.map((m) => [m.id, m.label]))
+
+  try {
+    if (vendor.protocol === 'gemini') {
+      const res = await fetch(`${baseUrl}/v1beta/models?pageSize=200&key=${encodeURIComponent(apiKey)}`)
+      if (!res.ok) {
+        const text = await res.text().catch(() => '')
+        return { ok: false, models: [], message: `拉取失败（HTTP ${res.status}）：${text.slice(0, 140)}` }
+      }
+      const data = (await res.json()) as {
+        models?: Array<{ name?: string; displayName?: string; supportedGenerationMethods?: string[] }>
+      }
+      const list = (data.models ?? [])
+        .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => {
+          const id = (m.name || '').replace(/^models\//, '')
+          const label = presetMap.get(id) || (m.displayName && m.displayName !== id ? `${m.displayName} (${id})` : id)
+          return { id, label }
+        })
+        .filter((m) => m.id)
+      return { ok: true, models: list, message: `已从 ${vendor.shortLabel} 同步 ${list.length} 个可用模型` }
+    }
+
+    const res = await fetch(`${baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => '')
+      return { ok: false, models: [], message: `拉取失败（HTTP ${res.status}）：${text.slice(0, 140)}` }
+    }
+    const data = (await res.json()) as { data?: Array<{ id?: string; name?: string }> }
+    const rawIds = (data.data ?? []).map((m) => ({
+      id: (m.id || '').trim(),
+      name: (m.name || '').trim(),
+    }))
+    const filtered = rawIds
+      .filter((m) => {
+        if (!m.id) return false
+        // 过滤 OpenAI 非对话类模型（embedding / whisper / tts / dall-e / moderation）
+        if (vendor.id === 'openai') {
+          return !/^(text-embedding|whisper|tts-|dall-e|omni-moderation|babbage|davinci)/i.test(m.id)
+        }
+        return true
+      })
+      .map((m) => ({
+        id: m.id,
+        label: presetMap.get(m.id) || (m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id),
+      }))
+    return { ok: true, models: filtered, message: `已从 ${vendor.shortLabel} 同步 ${filtered.length} 个可用模型` }
+  } catch (err) {
+    return {
+      ok: false,
+      models: [],
+      message: `拉取模型失败：${err instanceof Error ? err.message : String(err)}`,
     }
   }
 }

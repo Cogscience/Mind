@@ -32,6 +32,7 @@ import {
   API_VENDORS,
   fetchAPIBalance,
   getAPIVendorMeta,
+  getAPIVendorModelOptions,
   getActiveAPIProfile,
   getActiveAgentProfile,
   getAgentVendorMeta,
@@ -306,6 +307,7 @@ export function AIPage() {
     config.agentVendor === 'antigravity' ? config.agyCachedModels : activeAgentMeta.models
   const activeVendor = getAPIVendorMeta(config.apiVendor)
   const activeProfile = getActiveAPIProfile(config)
+  const apiModelOptions = getAPIVendorModelOptions(config, activeVendor.id)
 
   // Agent 与 AI对话 的聊天记录完全独立分开
   const visibleSessions = useMemo(
@@ -894,18 +896,18 @@ export function AIPage() {
                       </option>
                     ))}
                   </select>
-                  {activeVendor.models.length > 0 ? (
+                  {apiModelOptions.length > 0 ? (
                     <select
                       value={activeProfile.model}
                       onChange={(e) => setAPIProfile(activeVendor.id, { model: e.target.value })}
-                      className="h-8 rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
+                      className="h-8 max-w-[260px] rounded-xl border border-navy-100 bg-white/80 px-2.5 text-[12px] font-medium text-navy-700 outline-none dark:border-ink-800 dark:bg-ink-900/70 dark:text-ink-200"
                     >
-                      {activeVendor.models.map((m) => (
+                      {apiModelOptions.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.id}
+                          {m.label}
                         </option>
                       ))}
-                      {!activeVendor.models.some((m) => m.id === activeProfile.model) && activeProfile.model ? (
+                      {!apiModelOptions.some((m) => m.id === activeProfile.model) && activeProfile.model ? (
                         <option value={activeProfile.model}>{activeProfile.model}</option>
                       ) : null}
                     </select>

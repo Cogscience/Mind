@@ -15,7 +15,9 @@ import { useState } from 'react'
 import {
   AGENT_VENDORS,
   API_VENDORS,
+  fetchAPIVendorModels,
   getAPIVendorMeta,
+  getAPIVendorModelOptions,
   getActiveAPIProfile,
   getActiveAgentProfile,
   getAgentVendorMeta,
@@ -41,6 +43,7 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
   const [showKey, setShowKey] = useState(false)
   const [detecting, setDetecting] = useState(false)
   const [loadingModels, setLoadingModels] = useState(false)
+  const [loadingAPIModels, setLoadingAPIModels] = useState(false)
   const [testingAPI, setTestingAPI] = useState(false)
   const [agentStatus, setAgentStatus] = useState<{ vendor: string; ok: boolean; message: string } | null>(null)
 
@@ -53,6 +56,7 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
 
   const agentModelOptions =
     config.agentVendor === 'antigravity' ? config.agyCachedModels : activeAgentMeta.models
+  const apiModelOptions = getAPIVendorModelOptions(config, activeVendor.id)
 
   const handleDetectAgent = async () => {
     if (!window.mindDesktop?.ai) {
@@ -97,9 +101,27 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
+  const handleFetchAPIModels = async () => {
+    setLoadingAPIModels(true)
+    const res = await fetchAPIVendorModels(config)
+    setLoadingAPIModels(false)
+    if (!res.ok) {
+      toast(res.message, 'danger')
+      return
+    }
+    setAPIProfile(activeVendor.id, { cachedModels: res.models })
+    toast(res.message, 'success')
+  }
+
   const handleTestAPI = async () => {
     setTestingAPI(true)
     const res = await testAPIConnection(config)
+    if (res.ok) {
+      const mRes = await fetchAPIVendorModels(config)
+      if (mRes.ok && mRes.models.length > 0) {
+        setAPIProfile(activeVendor.id, { cachedModels: mRes.models })
+      }
+    }
     setTestingAPI(false)
     toast(res.message, res.ok ? 'success' : 'danger')
   }
@@ -398,33 +420,37 @@ export function AISettingsCard({ embedded = false }: { embedded?: boolean }) {
               </div>
             </Field>
 
-            {activeVendor.models.length > 0 ? (
-              <Field label="预设模型">
+            <Field label={`可选模型（共 ${apiModelOptions.length} 个）`}>
+              <div className="flex gap-2">
                 <Select
-                  value={activeVendor.models.some((m) => m.id === activeProfile.model) ? activeProfile.model : '__custom__'}
+                  value={apiModelOptions.some((m) => m.id === activeProfile.model) ? activeProfile.model : '__custom__'}
                   onChange={(e) => {
                     if (e.target.value !== '__custom__') {
                       setAPIProfile(activeVendor.id, { model: e.target.value })
                     }
                   }}
+                  className="min-w-0 flex-1"
                 >
-                  {activeVendor.models.map((m) => (
+                  {apiModelOptions.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label}
                     </option>
                   ))}
                   <option value="__custom__">自定义模型 ID…</option>
                 </Select>
-              </Field>
-            ) : (
-              <Field label="模型 ID（Model）">
-                <TextInput
-                  value={activeProfile.model}
-                  onChange={(e) => setAPIProfile(activeVendor.id, { model: e.target.value })}
-                  placeholder={activeVendor.defaultModel}
-                />
-              </Field>
-            )}
+                <Button
+                  type="button"
+                  size="sm"
+                  className="shrink-0 whitespace-nowrap"
+                  onClick={handleFetchAPIModels}
+                  disabled={loadingAPIModels || !activeProfile.apiKey.trim()}
+                  title={`从 ${activeVendor.label} 实时拉取全部可用最新模型`}
+                >
+                  <RefreshCw size={13} className={loadingAPIModels ? 'animate-spin' : ''} />
+                  拉取模型
+                </Button>
+              </div>
+            </Field>
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
