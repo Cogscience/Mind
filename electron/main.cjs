@@ -1650,6 +1650,86 @@ public class MindVoiceKey {
     return registerComputerHotkey(accelerator, autoVoice)
   })
 
+  // ---------------- 本机 Skill 扫描（同步 ~/.gemini/config/skills 与工作区自定义 Skill） ----------------
+  function parseSkillMarkdown(filePath, fallbackId) {
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8')
+      let name = fallbackId
+      let description = ''
+      let body = raw.trim()
+      const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
+      if (fm) {
+        const meta = fm[1]
+        body = (fm[2] || '').trim()
+        const nameMatch = meta.match(/^name:\s*["']?(.+?)["']?\s*$/m)
+        const descMatch = meta.match(/^description:\s*["']?(.+?)["']?\s*$/m)
+        if (nameMatch?.[1]) name = nameMatch[1].trim()
+        if (descMatch?.[1]) description = descMatch[1].trim()
+      }
+      if (!description) {
+        const firstLine = body
+          .split(/\r?\n/)
+          .map((l) => l.replace(/^#+\s*/, '').trim())
+          .find((l) => l.length > 0)
+        description = firstLine || '本机自定义 Skill 工作流'
+      }
+      return {
+        id: fallbackId,
+        name,
+        description,
+        instructions: body,
+        filePath,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  ipcMain.handle('mind:skills:scan-local', async () => {
+    const userProfile = process.env.USERPROFILE || process.env.HOME || ''
+    const dirs = [
+      path.join(userProfile, '.gemini', 'config', 'skills'),
+    ].filter((d) => d && fs.existsSync(d))
+
+    const found = []
+    const seen = new Set()
+    for (const rootDir of dirs) {
+      let entries = []
+      try {
+        entries = fs.readdirSync(rootDir, { withFileTypes: true })
+      } catch {
+        continue
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue
+        const skillMd = path.join(rootDir, entry.name, 'SKILL.md')
+        if (!fs.existsSync(skillMd)) continue
+        const parsed = parseSkillMarkdown(skillMd, entry.name)
+        if (parsed && !seen.has(parsed.id)) {
+          seen.add(parsed.id)
+          found.push(parsed)
+        }
+      }
+    }
+    return {
+      ok: true,
+      skillsDir: path.join(userProfile, '.gemini', 'config', 'skills'),
+      skills: found,
+    }
+  })
+
+  ipcMain.handle('mind:skills:open-dir', async () => {
+    const userProfile = process.env.USERPROFILE || process.env.HOME || ''
+    const dir = path.join(userProfile, '.gemini', 'config', 'skills')
+    try {
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
+      await shell.openPath(dir)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
   setupTray()
   createMainWindow(startInBackground)
 })

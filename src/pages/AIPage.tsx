@@ -47,6 +47,7 @@ import {
 } from '../lib/ai'
 import { isDesktopHost, type AgyUsageItem, type PickedAttachment } from '../lib/desktopBridge'
 import { usePluginsStore } from '../lib/plugins'
+import { expandSlashSkillPrompt, useSkillsStore, type MindSkill } from '../lib/skills'
 import { cn, uid } from '../lib/utils'
 import { toast } from '../store/ui'
 
@@ -272,6 +273,8 @@ export function AIPage() {
   const [listening, setListening] = useState(false)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [showConfigModal, setShowConfigModal] = useState(false)
+  const [slashIndex, setSlashIndex] = useState(0)
+  const [slashDismissed, setSlashDismissed] = useState(false)
   const recognitionRef = useRef<{ stop: () => void } | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -308,6 +311,55 @@ export function AIPage() {
   const autoDetectSocial = usePluginsStore((s) => s.autoDetectSocial)
   const autoDetectOffice = usePluginsStore((s) => s.autoDetectOffice)
   const autoDetectComputerUse = usePluginsStore((s) => s.autoDetectComputerUse)
+  const skillsEnabledMap = useSkillsStore((s) => s.enabled)
+  const customSkills = useSkillsStore((s) => s.customSkills)
+  const localSkills = useSkillsStore((s) => s.localSkills)
+  const skillsScannedOnce = useSkillsStore((s) => s.scannedOnce)
+  const getAllSkills = useSkillsStore((s) => s.getAllSkills)
+  const isSkillEnabled = useSkillsStore((s) => s.isSkillEnabled)
+  const scanLocalSkills = useSkillsStore((s) => s.scanLocalSkills)
+  void skillsEnabledMap
+  void customSkills
+  void localSkills
+
+  // 输入 / 时弹出的 Slash Skill 选择列表（仅展示已启用的 Skill）
+  const slashQuery = useMemo(() => {
+    if (slashDismissed) return null
+    const m = input.match(/^\/([^\s]*)$/)
+    return m ? m[1].toLowerCase() : null
+  }, [input, slashDismissed])
+
+  const filteredSlashSkills = useMemo(() => {
+    if (slashQuery === null) return []
+    const enabledList = getAllSkills().filter((sk) => isSkillEnabled(sk.id))
+    if (!slashQuery) return enabledList
+    return enabledList.filter(
+      (sk) =>
+        sk.id.toLowerCase().includes(slashQuery) ||
+        sk.name.toLowerCase().includes(slashQuery) ||
+        sk.tagline.toLowerCase().includes(slashQuery) ||
+        sk.category.toLowerCase().includes(slashQuery),
+    )
+  }, [slashQuery, getAllSkills, isSkillEnabled])
+
+  const showSlashMenu = slashQuery !== null && filteredSlashSkills.length > 0
+
+  useEffect(() => {
+    setSlashIndex(0)
+  }, [slashQuery])
+
+  const handleSelectSlashSkill = (skill: MindSkill) => {
+    setInput(`/${skill.id} `)
+    setSlashDismissed(false)
+    window.setTimeout(() => {
+      const el = textareaRef.current
+      if (el) {
+        el.focus()
+        const pos = `/${skill.id} `.length
+        el.setSelectionRange(pos, pos)
+      }
+    }, 0)
+  }
   const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
   const activeAgentProfile = getActiveAgentProfile(config)
   const agentModelOptions =
@@ -369,6 +421,9 @@ export function AIPage() {
     if (computerPluginEnabled && !computerConfig.cliPath) {
       void autoDetectComputerUse()
     }
+    if (!skillsScannedOnce) {
+      void scanLocalSkills()
+    }
   }, [
     desktop,
     obsidianPluginEnabled,
@@ -387,6 +442,7 @@ export function AIPage() {
     officeConfig.cliPath,
     computerPluginEnabled,
     computerConfig.cliPath,
+    skillsScannedOnce,
     autoDetectObsidian,
     autoDetectZotero,
     autoDetectNeoRead,
@@ -394,6 +450,7 @@ export function AIPage() {
     autoDetectSocial,
     autoDetectOffice,
     autoDetectComputerUse,
+    scanLocalSkills,
   ])
 
   // 打开 AI 页面或切换会话/模型时，后台静默预热本地 Antigravity 常驻进程（大幅加快首轮和后续响应）
@@ -695,8 +752,11 @@ export function AIPage() {
       .filter(Boolean)
       .join('\n\n')
 
+    // 若以 /skill-id 开头，自动展开对应已启用的 Skill 完整执行指令给模型，界面气泡仍保持简洁显示
+    const { prompt: expandedRawText } = expandSlashSkillPrompt(rawText)
+
     const modelPayloadParts: string[] = []
-    if (rawText) modelPayloadParts.push(rawText)
+    if (expandedRawText) modelPayloadParts.push(expandedRawText)
     if (currentAttachments.length > 0) {
       const attBlocks = currentAttachments.map((att) => {
         if (config.provider === 'agent' && att.path) {
@@ -1100,7 +1160,63 @@ export function AIPage() {
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 {/* 流光边框输入框（Antigravity 风格：顶部附件预览 + 文本输入 + 左下角 + 号添加按钮 + 右下角发送） */}
-                <div className="min-w-0 flex-1">
+                <div className="relative min-w-0 flex-1">
+                  {/* 输入 / 弹出的 Slash Skill 选择浮层（置于流光容器外层避免 overflow-hidden 裁切） */}
+                  {showSlashMenu ? (
+                    <div className="absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-2xl border border-navy-200/80 bg-white/95 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#1d1e25]/95">
+                      <div className="max-h-64 overflow-y-auto py-1.5">
+                        {filteredSlashSkills.map((skill, idx) => {
+                          const active = idx === slashIndex
+                          return (
+                            <button
+                              key={skill.id}
+                              type="button"
+                              onMouseEnter={() => setSlashIndex(idx)}
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                handleSelectSlashSkill(skill)
+                              }}
+                              className={cn(
+                                'flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors',
+                                active
+                                  ? 'bg-navy-100/90 dark:bg-white/10'
+                                  : 'hover:bg-navy-50 dark:hover:bg-white/[0.06]',
+                              )}
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <Sparkles
+                                  size={14}
+                                  style={active ? { color: 'var(--accent-strong)' } : undefined}
+                                  className={cn(
+                                    'shrink-0',
+                                    !active && 'text-navy-400 dark:text-ink-400',
+                                  )}
+                                />
+                                <span className="shrink-0 font-mono text-[13px] font-semibold text-navy-900 dark:text-ink-50">
+                                  {skill.id}
+                                </span>
+                                <span className="truncate text-[12px] text-navy-400 dark:text-ink-400">
+                                  {skill.tagline}
+                                </span>
+                              </div>
+                              <span className="shrink-0 text-[11px] text-navy-400 dark:text-ink-500">
+                                {skill.source === 'local'
+                                  ? '本机 Skill'
+                                  : skill.source === 'custom'
+                                    ? '自定义'
+                                    : skill.category}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="flex items-center justify-between border-t border-navy-100/80 px-3.5 py-1.5 text-[10.5px] text-navy-400 dark:border-white/10 dark:text-ink-500">
+                        <span>↑↓ 选择 · Enter / Tab 确认 · Esc 关闭</span>
+                        <span>设置 → Skill 可管理或新建</span>
+                      </div>
+                    </div>
+                  ) : null}
+
                   <div className="aurora-border-card rounded-2xl">
                     <div className="relative z-10 flex flex-col rounded-2xl bg-white/95 p-2.5 dark:bg-[#191a20]/95">
                       {/* 已添加的图片/文件预览 */}
@@ -1143,9 +1259,37 @@ export function AIPage() {
                           ref={textareaRef}
                           rows={2}
                           value={input}
-                          onChange={(e) => setInput(e.target.value)}
+                          onChange={(e) => {
+                            setInput(e.target.value)
+                            setSlashDismissed(false)
+                          }}
                           onPaste={(e) => void handlePaste(e)}
                           onKeyDown={(e) => {
+                            if (showSlashMenu) {
+                              if (e.key === 'ArrowDown') {
+                                e.preventDefault()
+                                setSlashIndex((prev) => (prev + 1) % filteredSlashSkills.length)
+                                return
+                              }
+                              if (e.key === 'ArrowUp') {
+                                e.preventDefault()
+                                setSlashIndex(
+                                  (prev) => (prev - 1 + filteredSlashSkills.length) % filteredSlashSkills.length,
+                                )
+                                return
+                              }
+                              if (e.key === 'Enter' || e.key === 'Tab') {
+                                e.preventDefault()
+                                const target = filteredSlashSkills[slashIndex] ?? filteredSlashSkills[0]
+                                if (target) handleSelectSlashSkill(target)
+                                return
+                              }
+                              if (e.key === 'Escape') {
+                                e.preventDefault()
+                                setSlashDismissed(true)
+                                return
+                              }
+                            }
                             if (e.key === 'Enter' && !e.shiftKey) {
                               e.preventDefault()
                               void handleSend()

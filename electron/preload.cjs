@@ -54,4 +54,8 @@ contextBridge.exposeInMainWorld('mindDesktop', {
       return () => ipcRenderer.removeListener('mind:computer:quick-summon', listener)
     },
   },
+  skills: {
+    scanLocal: () => ipcRenderer.invoke('mind:skills:scan-local'),
+    openDir: () => ipcRenderer.invoke('mind:skills:open-dir'),
+  },
 })

@@ -197,6 +197,19 @@ export interface MindDesktopComputerBridge {
   onQuickSummon: (handler: (payload: { autoVoice: boolean }) => void) => () => void
 }
 
+export interface LocalSkillFileItem {
+  id: string
+  name: string
+  description: string
+  instructions: string
+  filePath: string
+}
+
+export interface MindDesktopSkillsBridge {
+  scanLocal: () => Promise<{ ok: boolean; skillsDir: string; skills: LocalSkillFileItem[] }>
+  openDir: () => Promise<{ ok: boolean; error?: string }>
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
@@ -210,6 +223,7 @@ interface MindDesktopBridge {
   social?: MindDesktopSocialBridge
   office?: MindDesktopOfficeBridge
   computer?: MindDesktopComputerBridge
+  skills?: MindDesktopSkillsBridge
 }
 
 declare global {

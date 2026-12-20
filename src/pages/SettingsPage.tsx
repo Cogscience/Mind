@@ -9,6 +9,7 @@ import {
   Puzzle,
   RotateCcw,
   Save,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -27,6 +28,7 @@ import {
 } from '../lib/ai'
 import { isCloudSyncConfigured, useCloudSyncStore } from '../lib/cloudSync'
 import { MIND_PLUGINS, usePluginsStore } from '../lib/plugins'
+import { useSkillsStore } from '../lib/skills'
 import { formatTimeFromISO } from '../lib/date'
 import { ACCENT_THEMES, cn, formatBytes, safeParseJSON } from '../lib/utils'
 import { useWorkspaceStore } from '../store/workspace'
@@ -35,10 +37,11 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
 import { CloudSyncCard } from '../components/settings/CloudSyncCard'
 import { PluginsPanel } from '../components/settings/PluginsPanel'
+import { SkillsPanel } from '../components/settings/SkillsPanel'
 import { ConfirmDialog, Modal } from '../components/ui/Modal'
 import { Badge, Button, StatCard } from '../components/ui'
 
-type SettingsSection = 'theme' | 'sync' | 'ai' | 'data' | 'plugins'
+type SettingsSection = 'theme' | 'sync' | 'ai' | 'data' | 'plugins' | 'skills'
 
 export function SettingsPage() {
   const settings = useWorkspaceStore((s) => s.settings)
@@ -80,6 +83,25 @@ export function SettingsPage() {
   const obsidianConfig = usePluginsStore((s) => s.obsidian)
   const enabledPluginCount = MIND_PLUGINS.filter((p) => pluginEnabled[p.id]).length
 
+  const skillsEnabledMap = useSkillsStore((s) => s.enabled)
+  const customSkills = useSkillsStore((s) => s.customSkills)
+  const localSkills = useSkillsStore((s) => s.localSkills)
+  const skillsScannedOnce = useSkillsStore((s) => s.scannedOnce)
+  const getAllSkills = useSkillsStore((s) => s.getAllSkills)
+  const isSkillEnabled = useSkillsStore((s) => s.isSkillEnabled)
+  const scanLocalSkills = useSkillsStore((s) => s.scanLocalSkills)
+  void skillsEnabledMap
+  void customSkills
+  void localSkills
+  const allSkills = getAllSkills()
+  const enabledSkills = allSkills.filter((sk) => isSkillEnabled(sk.id))
+
+  useEffect(() => {
+    if (!skillsScannedOnce) {
+      void scanLocalSkills()
+    }
+  }, [skillsScannedOnce, scanLocalSkills])
+
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeSection, setActiveSection] = useState<SettingsSection | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -89,7 +111,14 @@ export function SettingsPage() {
 
   useEffect(() => {
     const param = searchParams.get('section')
-    if (param === 'theme' || param === 'sync' || param === 'ai' || param === 'data' || param === 'plugins') {
+    if (
+      param === 'theme' ||
+      param === 'sync' ||
+      param === 'ai' ||
+      param === 'data' ||
+      param === 'plugins' ||
+      param === 'skills'
+    ) {
       setActiveSection(param)
       setSearchParams({}, { replace: true })
     }
@@ -268,6 +297,23 @@ export function SettingsPage() {
           ]
             .filter(Boolean)
             .join(' · ') || '当前暂无启用中的插件'}
+        </span>
+      ),
+    },
+    {
+      id: 'skills',
+      title: 'Skill',
+      subtitle: '管理与新建你的专属 Skill 工作流，在 AI 输入框输入 / 即可随时唤起调用。',
+      icon: Sparkles,
+      iconBg: 'bg-cyan-500/15 text-cyan-600 dark:bg-cyan-500/20 dark:text-cyan-300',
+      statusText: `已启用 ${enabledSkills.length}/${allSkills.length}`,
+      statusTone: enabledSkills.length > 0 ? 'ok' : 'neutral',
+      meta: (
+        <span className="truncate text-[12px] text-navy-500 dark:text-ink-300">
+          {enabledSkills
+            .slice(0, 5)
+            .map((s) => `/${s.id}`)
+            .join(' · ') || '当前暂无启用中的 Skill'}
         </span>
       ),
     },
@@ -454,6 +500,17 @@ export function SettingsPage() {
         <PluginsPanel />
       </Modal>
 
+      {/* 弹窗 6：Skill */}
+      <Modal
+        open={activeSection === 'skills'}
+        title="Skill"
+        subtitle="点击任意 Skill 查看详细介绍与指令，使用右侧开关控制启用，或新建你自己的 Skill"
+        onClose={() => setActiveSection(null)}
+        width="max-w-3xl"
+      >
+        <SkillsPanel />
+      </Modal>
+
       <ConfirmDialog
         open={confirmReset}
         title="恢复示例数据"
@@ -467,17 +524,6 @@ export function SettingsPage() {
         }}
       />
 
-      {/* 弹窗 5：插件 */}
-      <Modal
-        open={activeSection === 'plugins'}
-        title="插件"
-        subtitle="点击任意插件查看详细功能介绍与配置，使用右侧开关随时启用或关闭"
-        onClose={() => setActiveSection(null)}
-        width="max-w-3xl"
-      >
-        <PluginsPanel />
-      </Modal>
-
       <ConfirmDialog
         open={confirmClear}
         title="清除本地数据"
@@ -490,17 +536,6 @@ export function SettingsPage() {
           setConfirmClearFinal(true)
         }}
       />
-
-      {/* 弹窗 5：插件 */}
-      <Modal
-        open={activeSection === 'plugins'}
-        title="插件"
-        subtitle="点击任意插件查看详细功能介绍与配置，使用右侧开关随时启用或关闭"
-        onClose={() => setActiveSection(null)}
-        width="max-w-3xl"
-      >
-        <PluginsPanel />
-      </Modal>
 
       <ConfirmDialog
         open={confirmClearFinal}
