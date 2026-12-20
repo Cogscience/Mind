@@ -59,6 +59,15 @@ export interface MindDesktopAIBridge {
   pickDirectory: (defaultPath?: string) => Promise<string | null>
   pickFiles: (defaultPath?: string) => Promise<PickedAttachment[]>
   triggerVoiceInput: () => Promise<{ ok: boolean; message?: string }>
+  warmupAgent: (payload: {
+    vendor: DesktopAgentVendor
+    cliPath?: string
+    model?: string
+    cwd?: string
+    extraDirs?: string[]
+    conversationId?: string
+    permissionMode?: 'auto' | 'accept-edits' | 'plan' | 'bypass'
+  }) => Promise<{ ok: boolean }>
   startAgent: (payload: AgentStartPayload) => Promise<{ ok: boolean; error?: string }>
   abortAgent: (requestId: string) => Promise<{ ok: boolean }>
   onAgentEvent: (handler: (event: AgyStreamEvent) => void) => () => void

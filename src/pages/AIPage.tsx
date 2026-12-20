@@ -382,6 +382,47 @@ export function AIPage() {
     autoDetectSocial,
   ])
 
+  // 打开 AI 页面或切换会话/模型时，后台静默预热本地 Antigravity 常驻进程（大幅加快首轮和后续响应）
+  useEffect(() => {
+    if (!desktop || config.provider !== 'agent' || config.agentVendor !== 'antigravity') return
+    if (!window.mindDesktop?.ai?.warmupAgent) return
+    const extraDirs = [
+      obsidianPluginEnabled ? obsidianConfig.vaultPath.trim() : '',
+      zoteroPluginEnabled ? zoteroConfig.dataDir.trim() : '',
+      neoreadPluginEnabled ? neoreadConfig.libraryDir.trim() : '',
+    ].filter(Boolean)
+    const resumeId =
+      activeSession?.agentVendor === 'antigravity' ? activeSession.agyConversationId : undefined
+    const timer = window.setTimeout(() => {
+      void window.mindDesktop?.ai?.warmupAgent({
+        vendor: 'antigravity',
+        cliPath: activeAgentProfile.cliPath,
+        model: activeAgentProfile.model,
+        cwd: activeAgentProfile.cwd,
+        extraDirs,
+        conversationId: resumeId,
+        permissionMode: activeAgentProfile.permissionMode,
+      })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [
+    desktop,
+    config.provider,
+    config.agentVendor,
+    activeAgentProfile.cliPath,
+    activeAgentProfile.model,
+    activeAgentProfile.cwd,
+    activeAgentProfile.permissionMode,
+    activeSession?.agyConversationId,
+    activeSession?.agentVendor,
+    obsidianPluginEnabled,
+    obsidianConfig.vaultPath,
+    zoteroPluginEnabled,
+    zoteroConfig.dataDir,
+    neoreadPluginEnabled,
+    neoreadConfig.libraryDir,
+  ])
+
   useEffect(() => {
     if (!quotaPluginEnabled) return
     if (config.provider === 'agent' && config.agentVendor === 'antigravity') {

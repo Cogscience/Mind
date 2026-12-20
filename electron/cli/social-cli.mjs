@@ -117,6 +117,21 @@ function escapePsSingle(str) {
   return String(str || '').replace(/'/g, "''")
 }
 
+function resolveMessageText(flags) {
+  if (typeof flags['text-file'] === 'string' && flags['text-file'].trim()) {
+    const p = path.resolve(flags['text-file'].trim())
+    if (!fs.existsSync(p)) {
+      throw new Error(`找不到消息正文文件：${p}`)
+    }
+    return fs.readFileSync(p, 'utf8')
+  }
+  if (typeof flags.text === 'string') {
+    // 兼容命令行传入的字面 \n 换行
+    return flags.text.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n')
+  }
+  return ''
+}
+
 function automateChat({ appInfo, contact, text, filePath, confirmSend }) {
   if (!appInfo.exePath || !fs.existsSync(appInfo.exePath)) {
     throw new Error(`未检测到 ${appInfo.label} 客户端程序，请先在 Mind 插件设置中配置 ${appInfo.label} 路径。`)
@@ -125,67 +140,140 @@ function automateChat({ appInfo, contact, text, filePath, confirmSend }) {
     throw new Error(`找不到要发送的本地文件：${filePath}`)
   }
 
+  // 用 UTF-8 临时文件把联系人与正文安全传给 PowerShell，彻底杜绝中文乱码、换行与引号转义问题
+  const stamp = `${process.pid}-${Date.now()}`
+  const contactFile = contact ? path.join(os.tmpdir(), `mind-social-contact-${stamp}.txt`) : ''
+  const textFile = text ? path.join(os.tmpdir(), `mind-social-text-${stamp}.txt`) : ''
+  if (contactFile) fs.writeFileSync(contactFile, contact, 'utf8')
+  if (textFile) fs.writeFileSync(textFile, text.replace(/\r?\n/g, '\r\n'), 'utf8')
+
   const exeEsc = escapePsSingle(appInfo.exePath)
-  const contactEsc = escapePsSingle(contact || '')
-  const textEsc = escapePsSingle(text || '')
+  const procNames = appInfo.app === 'qq' ? "'QQ'" : "'Weixin','WeChat'"
+  const contactFileEsc = escapePsSingle(contactFile)
+  const textFileEsc = escapePsSingle(textFile)
   const fileEsc = escapePsSingle(filePath ? path.resolve(filePath) : '')
   const doConfirm = confirmSend ? '$true' : '$false'
 
-  // 使用 STA 剪贴板 + Windows SendKeys，完美支持中文联系人、多行正文与文件粘贴
   const ps = `
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class MindWin32Input {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+  public const byte VK_CONTROL = 0x11;
+  public const byte VK_RETURN = 0x0D;
+  public const byte VK_A = 0x41;
+  public const byte VK_F = 0x46;
+  public const byte VK_V = 0x56;
+
+  public static void FocusWindow(IntPtr hWnd) {
+    if (hWnd == IntPtr.Zero) return;
+    ShowWindow(hWnd, 9); // SW_RESTORE
+    SetForegroundWindow(hWnd);
+  }
+  public static void PressCtrlKey(byte vk) {
+    keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(30);
+    keybd_event(vk, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(40);
+    keybd_event(vk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(30);
+    keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+  }
+  public static void PressEnter() {
+    keybd_event(VK_RETURN, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(40);
+    keybd_event(VK_RETURN, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+  }
+}
+"@
+
 $exe = '${exeEsc}'
-$contact = '${contactEsc}'
-$msgText = '${textEsc}'
+$contactFile = '${contactFileEsc}'
+$textFile = '${textFileEsc}'
 $filePath = '${fileEsc}'
 $confirmSend = ${doConfirm}
 
-# 1. 唤醒或启动微信 / QQ 主窗口（单实例客户端重复拉起会直接置顶主窗口）
+# 1. 唤醒或启动微信 / QQ 主窗口，并用 Win32 强制置顶聚焦
 Start-Process -FilePath $exe
 Start-Sleep -Milliseconds 900
-
-if ($contact -ne '') {
-  # 2. Ctrl+F 搜索联系人/群聊并打开会话
-  [System.Windows.Forms.Clipboard]::SetText($contact)
-  [System.Windows.Forms.SendKeys]::SendWait('^f')
+$targetProc = Get-Process -Name ${procNames} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+if ($targetProc) {
+  [MindWin32Input]::FocusWindow($targetProc.MainWindowHandle)
   Start-Sleep -Milliseconds 350
-  [System.Windows.Forms.SendKeys]::SendWait('^a')
-  Start-Sleep -Milliseconds 120
-  [System.Windows.Forms.SendKeys]::SendWait('^v')
-  Start-Sleep -Milliseconds 850
-  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-  Start-Sleep -Milliseconds 550
 }
 
-if ($filePath -ne '') {
+if ($contactFile -ne '' -and (Test-Path $contactFile)) {
+  $contact = [System.IO.File]::ReadAllText($contactFile, [System.Text.Encoding]::UTF8).Trim()
+  if ($contact -ne '') {
+    # 2. Ctrl+F 搜索联系人 -> 粘贴名称 -> 回车打开聊天框
+    [System.Windows.Forms.Clipboard]::SetText($contact)
+    Start-Sleep -Milliseconds 120
+    [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_F)
+    Start-Sleep -Milliseconds 400
+    [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_A)
+    Start-Sleep -Milliseconds 120
+    [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_V)
+    Start-Sleep -Milliseconds 900
+    [MindWin32Input]::PressEnter()
+    Start-Sleep -Milliseconds 650
+  }
+}
+
+if ($filePath -ne '' -and (Test-Path $filePath)) {
   # 3a. 写入剪贴板 FileDropList 并粘贴文件到聊天输入框
   $col = New-Object System.Collections.Specialized.StringCollection
   [void]$col.Add($filePath)
   [System.Windows.Forms.Clipboard]::SetFileDropList($col)
-  Start-Sleep -Milliseconds 150
-  [System.Windows.Forms.SendKeys]::SendWait('^v')
-  Start-Sleep -Milliseconds 450
+  Start-Sleep -Milliseconds 180
+  [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_V)
+  Start-Sleep -Milliseconds 500
   if ($confirmSend) {
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    [MindWin32Input]::PressEnter()
     Start-Sleep -Milliseconds 350
   }
 }
 
-if ($msgText -ne '') {
-  # 3b. 写入剪贴板文本并粘贴到聊天输入框
-  [System.Windows.Forms.Clipboard]::SetText($msgText)
-  Start-Sleep -Milliseconds 150
-  [System.Windows.Forms.SendKeys]::SendWait('^v')
-  Start-Sleep -Milliseconds 350
-  if ($confirmSend) {
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-    Start-Sleep -Milliseconds 250
+if ($textFile -ne '' -and (Test-Path $textFile)) {
+  $msgText = [System.IO.File]::ReadAllText($textFile, [System.Text.Encoding]::UTF8)
+  if ($msgText -ne '') {
+    # 3b. 写入 UTF-8 文本到剪贴板并粘贴到聊天输入框
+    [System.Windows.Forms.Clipboard]::SetText($msgText)
+    Start-Sleep -Milliseconds 180
+    [MindWin32Input]::PressCtrlKey([MindWin32Input]::VK_V)
+    Start-Sleep -Milliseconds 400
+    if ($confirmSend) {
+      [MindWin32Input]::PressEnter()
+      Start-Sleep -Milliseconds 250
+    }
   }
 }
 
 Write-Output 'OK'
 `
-  runPowerShellSTA(ps)
+  try {
+    runPowerShellSTA(ps)
+  } finally {
+    if (contactFile) {
+      try {
+        fs.rmSync(contactFile, { force: true })
+      } catch {
+        // ignore
+      }
+    }
+    if (textFile) {
+      try {
+        fs.rmSync(textFile, { force: true })
+      } catch {
+        // ignore
+      }
+    }
+  }
 }
 
 function formatBytes(bytes) {
@@ -250,7 +338,7 @@ async function main() {
   if (command === 'draft-create') {
     const app = normalizeApp(flags.app)
     const to = typeof flags.to === 'string' ? flags.to.trim() : ''
-    const text = typeof flags.text === 'string' ? flags.text : ''
+    const text = resolveMessageText(flags)
     const filePath = typeof flags.file === 'string' ? flags.file.trim() : ''
     if (!to) {
       console.error('请通过 --to 指定接收人或群聊名称')
@@ -381,7 +469,7 @@ async function main() {
     const app = normalizeApp(flags.app)
     const appInfo = app === 'qq' ? qq : wechat
     const to = typeof flags.to === 'string' ? flags.to.trim() : ''
-    const text = typeof flags.text === 'string' ? flags.text : ''
+    const text = resolveMessageText(flags)
     const filePath = typeof flags.file === 'string' ? flags.file.trim() : ''
     if (!to) {
       console.error('请通过 --to 指定接收人或群聊名称')

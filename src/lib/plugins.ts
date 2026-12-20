@@ -559,8 +559,9 @@ export function buildSocialAgentContext(): string {
     `[Mind 插件：微信与 QQ 联动 CLI 已启用]`,
     wechatExe ? `- 微信客户端路径：${wechatExe}` : '',
     qqExe ? `- QQ 客户端路径：${qqExe}` : '',
-    `- Social CLI 命令（可直接通过终端调用）："${cliPath}"`,
-    `- 常用子命令：status | open --app wechat|qq [--to <联系人>] | draft-create --app wechat|qq --to <联系人> [--text <正文>] [--file <文件路径>] | draft-list | draft-send <draftId> [--confirm] | draft-delete <draftId> | prepare --app wechat|qq --to <联系人> [--text <正文>] [--file <文件路径>] | send --app wechat|qq --to <联系人> [--text <正文>] [--file <文件路径>] --confirm`,
+    `- Social CLI 命令（可直接通过终端调用，已内置 Win32 置顶与剪贴板粘贴发送）："${cliPath}"`,
+    `- 常用子命令：status | open --app wechat|qq [--to <联系人>] | draft-create --app wechat|qq --to <联系人> [--text-file <UTF-8文本文件> | --text <正文>] [--file <附件路径>] | draft-list | draft-send <draftId> [--confirm] | draft-delete <draftId> | prepare --app wechat|qq --to <联系人> [--text-file <UTF-8文本文件>] [--file <附件路径>] | send --app wechat|qq --to <联系人> [--text-file <UTF-8文本文件>] [--file <附件路径>] --confirm`,
+    `- 【中文防乱码规范】发送多行中文消息时，优先先将正文写入临时 UTF-8 .txt 文件再通过 --text-file <路径> 传给 social-cli，确保中文与换行 100% 准确无乱码。`,
     requireReviewBeforeSend
       ? `- 【强制审核规则】当前已开启「发送前人工审核」：在向任何微信/QQ 联系人或群聊发送消息或文件之前，必须先用 draft-create 创建草稿（或直接在对话里完整列出【软件、接收人、消息正文、附件路径】）请用户明确审核确认！未经用户明确回复“确认发送/发吧”之前，严禁调用带 --confirm 的发送命令（如需预填可只用 prepare 粘贴到输入框不按回车）。`
       : `- 提示：执行发送前仍建议简要告知用户接收人与发送内容。`,

@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     pickDirectory: (defaultPath) => ipcRenderer.invoke('mind:ai:pick-directory', defaultPath),
     pickFiles: (defaultPath) => ipcRenderer.invoke('mind:ai:pick-files', defaultPath),
     triggerVoiceInput: () => ipcRenderer.invoke('mind:ai:trigger-voice-input'),
+    warmupAgent: (payload) => ipcRenderer.invoke('mind:ai:warmup-agent', payload),
     startAgent: (payload) => ipcRenderer.invoke('mind:ai:start-agent', payload),
     abortAgent: (requestId) => ipcRenderer.invoke('mind:ai:abort-agent', requestId),
     onAgentEvent: (handler) => {

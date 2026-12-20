@@ -572,6 +572,230 @@ app.whenReady().then(() => {
     })
   })
 
+  // ---------------- Antigravity 常驻预热进程池（免除每轮冷启动 4~6 秒延迟） ----------------
+  let warmAgyWorker = null
+
+  function destroyWarmAgyWorker() {
+    if (!warmAgyWorker) return
+    const w = warmAgyWorker
+    warmAgyWorker = null
+    if (w.idleTimer) clearTimeout(w.idleTimer)
+    try {
+      killProcessTree(w.child)
+    } catch {
+      // ignore
+    }
+  }
+
+  function resetWarmAgyIdleTimer(worker) {
+    if (worker.idleTimer) clearTimeout(worker.idleTimer)
+    worker.idleTimer = setTimeout(() => {
+      if (warmAgyWorker === worker && !worker.activeTurn) {
+        destroyWarmAgyWorker()
+      }
+    }, 15 * 60 * 1000)
+  }
+
+  function spawnWarmAgyWorker({ exe, model, cwd, perm, extraDirs, convId }) {
+    destroyWarmAgyWorker()
+    const key = JSON.stringify({ exe, model, cwd, perm, extraDirs })
+    const args = ['--input-format', 'stream-json', '--output-format', 'stream-json']
+    if (model) args.push('--model', model)
+    if (convId) args.push('--conversation', convId)
+    for (const dir of extraDirs) {
+      args.push('--add-dir', dir)
+    }
+    if (perm === 'bypass') args.push('--dangerously-skip-permissions')
+    else if (perm === 'auto' || perm === 'accept-edits' || perm === 'plan') args.push('--mode', perm)
+
+    const useShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe)
+    const child = spawn(exe, args, {
+      cwd,
+      env: { ...process.env },
+      windowsHide: true,
+      shell: useShell,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    const worker = {
+      key,
+      child,
+      conversationId: convId || '',
+      hasUsedTurn: Boolean(convId),
+      ready: false,
+      activeTurn: null,
+      stdoutBuf: '',
+      stderrBuf: '',
+      idleTimer: null,
+    }
+
+    const handleAgyLine = (line) => {
+      const trimmed = line.trim()
+      if (!trimmed || !trimmed.startsWith('{')) return
+      try {
+        const obj = JSON.parse(trimmed)
+        const cid =
+          obj.conversation_id ||
+          obj.init?.conversation_id ||
+          obj.step_update?.conversation_id ||
+          obj.result?.conversation_id ||
+          worker.conversationId
+        if (cid) worker.conversationId = cid
+
+        if (obj.event === 'init') {
+          worker.ready = true
+          if (worker.activeTurn) {
+            worker.activeTurn.sendEvent({
+              type: 'init',
+              conversationId: worker.conversationId,
+              model: obj.init?.model,
+            })
+          }
+          return
+        }
+
+        const turn = worker.activeTurn
+        if (!turn) return
+
+        if (obj.event === 'step_update' && obj.step_update) {
+          const su = obj.step_update
+          if (su.step_type === 'agent_response') {
+            const delta =
+              typeof su.text_delta === 'string' && su.text_delta.length > 0
+                ? su.text_delta
+                : typeof su.text === 'string' && su.text.length > 0
+                  ? su.text
+                  : ''
+            if (delta) {
+              turn.emittedDelta = true
+              turn.sendEvent({ type: 'delta', text: delta, conversationId: worker.conversationId })
+            }
+            return
+          }
+          if (su.step_type === 'thought' || su.thought_delta) {
+            turn.sendEvent({ type: 'status', text: '正在思考…', conversationId: worker.conversationId })
+            return
+          }
+          if (su.step_type && su.step_type !== 'user_input' && su.step_type !== 'agent_response') {
+            turn.sendEvent({
+              type: 'status',
+              text: `执行步骤：${su.tool_name || su.step_type}`,
+              conversationId: worker.conversationId,
+            })
+          }
+          return
+        }
+
+        if (obj.event === 'result' && obj.result) {
+          const respText = typeof obj.result.response === 'string' ? obj.result.response : ''
+          if (!turn.emittedDelta && respText) {
+            turn.emittedDelta = true
+            turn.sendEvent({ type: 'delta', text: respText, conversationId: worker.conversationId })
+          }
+          if (obj.result.error) {
+            turn.sendEvent({ type: 'error', error: obj.result.error, conversationId: worker.conversationId })
+          } else if (!turn.emittedDelta) {
+            // 防止工具执行后出现空白气泡
+            turn.emittedDelta = true
+            turn.sendEvent({ type: 'delta', text: '已完成执行。', conversationId: worker.conversationId })
+          }
+          turn.sendEvent({
+            type: 'result',
+            conversationId: worker.conversationId,
+            response: '',
+            status: obj.result.status || 'SUCCESS',
+            error: obj.result.error || undefined,
+          })
+          turn.sendEvent({ type: 'done', exitCode: 0, conversationId: worker.conversationId })
+          worker.activeTurn = null
+          worker.stderrBuf = ''
+          resetWarmAgyIdleTimer(worker)
+        }
+      } catch {
+        // ignore non-JSON lines
+      }
+    }
+
+    child.stdout.on('data', (chunk) => {
+      worker.stdoutBuf += chunk.toString('utf8')
+      let idx
+      while ((idx = worker.stdoutBuf.indexOf('\n')) !== -1) {
+        const line = worker.stdoutBuf.slice(0, idx)
+        worker.stdoutBuf = worker.stdoutBuf.slice(idx + 1)
+        handleAgyLine(line)
+      }
+    })
+
+    child.stderr.on('data', (chunk) => {
+      worker.stderrBuf += chunk.toString('utf8')
+    })
+
+    child.on('error', (err) => {
+      const turn = worker.activeTurn
+      if (warmAgyWorker === worker) warmAgyWorker = null
+      if (worker.idleTimer) clearTimeout(worker.idleTimer)
+      if (turn) {
+        turn.sendEvent({ type: 'error', error: `启动 Antigravity Agent 失败：${err.message}` })
+        turn.sendEvent({ type: 'done', exitCode: -1, conversationId: worker.conversationId })
+      }
+    })
+
+    child.on('close', (code) => {
+      if (worker.stdoutBuf.trim()) handleAgyLine(worker.stdoutBuf)
+      const turn = worker.activeTurn
+      if (warmAgyWorker === worker) warmAgyWorker = null
+      if (worker.idleTimer) clearTimeout(worker.idleTimer)
+      if (turn) {
+        if (code !== 0 && worker.stderrBuf.trim()) {
+          turn.sendEvent({ type: 'error', error: worker.stderrBuf.trim().slice(0, 500) })
+        }
+        turn.sendEvent({ type: 'done', exitCode: code ?? 0, conversationId: worker.conversationId })
+      }
+    })
+
+    warmAgyWorker = worker
+    resetWarmAgyIdleTimer(worker)
+    return worker
+  }
+
+  app.on('before-quit', () => {
+    destroyWarmAgyWorker()
+  })
+
+  ipcMain.handle('mind:ai:warmup-agent', async (_event, payload) => {
+    const vendor = typeof payload?.vendor === 'string' ? payload.vendor : 'antigravity'
+    if (vendor !== 'antigravity') return { ok: false }
+    const exe = resolveAgentExecutable('antigravity', payload?.cliPath)
+    if (!exe) return { ok: false }
+    const requestedCwd = typeof payload?.cwd === 'string' ? payload.cwd.trim() : ''
+    const cwd = requestedCwd && fs.existsSync(requestedCwd) ? requestedCwd : process.cwd()
+    const model = typeof payload?.model === 'string' ? payload.model.trim() : ''
+    const convId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : ''
+    const perm = payload?.permissionMode || 'auto'
+    const extraDirs = Array.isArray(payload?.extraDirs)
+      ? payload.extraDirs
+          .filter((d) => typeof d === 'string' && d.trim() && fs.existsSync(d.trim()))
+          .map((d) => d.trim())
+      : []
+
+    const key = JSON.stringify({ exe, model, cwd, perm, extraDirs })
+    const alive = warmAgyWorker && !warmAgyWorker.child.killed && warmAgyWorker.child.exitCode === null
+    if (alive && warmAgyWorker.key === key && !warmAgyWorker.activeTurn) {
+      if ((convId && warmAgyWorker.conversationId === convId) || (!convId && !warmAgyWorker.hasUsedTurn)) {
+        return { ok: true, reused: true }
+      }
+    }
+    if (alive && warmAgyWorker.activeTurn) {
+      return { ok: true, busy: true }
+    }
+    try {
+      spawnWarmAgyWorker({ exe, model, cwd, perm, extraDirs, convId })
+      return { ok: true, warmed: true }
+    } catch {
+      return { ok: false }
+    }
+  })
+
   ipcMain.handle('mind:ai:start-agent', async (event, payload) => {
     const requestId = String(payload?.requestId || '')
     const prompt = String(payload?.prompt || '')
@@ -605,17 +829,37 @@ app.whenReady().then(() => {
           .map((d) => d.trim())
       : []
 
+    // Antigravity 走常驻 stream-json 预热池：同会话续聊和预热后首轮均跳过冷启动！
     if (vendor === 'antigravity') {
-      args = ['--output-format', 'stream-json']
-      if (model) args.push('--model', model)
-      if (convId) args.push('--conversation', convId)
-      for (const dir of extraDirs) {
-        args.push('--add-dir', dir)
+      try {
+        const key = JSON.stringify({ exe, model, cwd, perm, extraDirs })
+        const alive = warmAgyWorker && !warmAgyWorker.child.killed && warmAgyWorker.child.exitCode === null
+        const canReuse =
+          alive &&
+          warmAgyWorker.key === key &&
+          !warmAgyWorker.activeTurn &&
+          ((convId && warmAgyWorker.conversationId === convId) || (!convId && !warmAgyWorker.hasUsedTurn))
+
+        const worker = canReuse
+          ? warmAgyWorker
+          : spawnWarmAgyWorker({ exe, model, cwd, perm, extraDirs, convId })
+
+        worker.hasUsedTurn = true
+        worker.activeTurn = { requestId, sendEvent, emittedDelta: false }
+        if (worker.ready) {
+          sendEvent({ type: 'status', text: '已就绪，正在思考…', conversationId: worker.conversationId })
+        }
+        worker.child.stdin.write(
+          JSON.stringify({ event: 'user', message: { text: prompt, content: prompt } }) + '\n',
+          'utf8',
+        )
+        return { ok: true }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) }
       }
-      if (perm === 'bypass') args.push('--dangerously-skip-permissions')
-      else if (perm === 'auto' || perm === 'accept-edits' || perm === 'plan') args.push('--mode', perm)
-      args.push('-p', prompt)
-    } else if (vendor === 'claude') {
+    }
+
+    if (vendor === 'claude') {
       args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
       if (model) args.push('--model', model)
       if (convId) args.push('--resume', convId)
@@ -844,10 +1088,15 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('mind:ai:abort-agent', async (_event, requestId) => {
-    const child = activeAgentProcesses.get(String(requestId || ''))
+    const rid = String(requestId || '')
+    if (warmAgyWorker && warmAgyWorker.activeTurn?.requestId === rid) {
+      destroyWarmAgyWorker()
+      return { ok: true }
+    }
+    const child = activeAgentProcesses.get(rid)
     if (child) {
       killProcessTree(child)
-      activeAgentProcesses.delete(String(requestId || ''))
+      activeAgentProcesses.delete(rid)
       return { ok: true }
     }
     return { ok: false }
