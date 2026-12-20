@@ -675,33 +675,44 @@ export function AIPage() {
 
     if (config.provider === 'agent') {
       const resumeId = session.agentVendor === config.agentVendor ? session.agyConversationId : undefined
-      const handle = await streamAgentChat(config, promptForModel, resumeId, {
-        onConversationId: (convId) => {
-          updateSession(session.id, (s) =>
-            s.agyConversationId === convId && s.agentVendor === config.agentVendor
-              ? s
-              : { ...s, agyConversationId: convId, agentVendor: config.agentVendor },
-          )
+      const handle = await streamAgentChat(
+        config,
+        promptForModel,
+        resumeId,
+        {
+          onConversationId: (convId) => {
+            updateSession(session.id, (s) =>
+              s.agyConversationId === convId && s.agentVendor === config.agentVendor
+                ? s
+                : { ...s, agyConversationId: convId, agentVendor: config.agentVendor },
+            )
+          },
+          onPluginSignature: (sig) => {
+            updateSession(session.id, (s) =>
+              s.injectedPluginSignature === sig ? s : { ...s, injectedPluginSignature: sig },
+            )
+          },
+          onStatus: (statusText) => {
+            updateMessage(session.id, assistantMsgId, (m) => ({ ...m, statusText }))
+          },
+          onDelta: (delta) => {
+            updateMessage(session.id, assistantMsgId, (m) => ({
+              ...m,
+              content: m.content + delta,
+              statusText: undefined,
+            }))
+          },
+          onError: (errMsg) => {
+            updateMessage(session.id, assistantMsgId, (m) => ({
+              ...m,
+              error: errMsg,
+              statusText: undefined,
+            }))
+          },
+          onDone: finishStream,
         },
-        onStatus: (statusText) => {
-          updateMessage(session.id, assistantMsgId, (m) => ({ ...m, statusText }))
-        },
-        onDelta: (delta) => {
-          updateMessage(session.id, assistantMsgId, (m) => ({
-            ...m,
-            content: m.content + delta,
-            statusText: undefined,
-          }))
-        },
-        onError: (errMsg) => {
-          updateMessage(session.id, assistantMsgId, (m) => ({
-            ...m,
-            error: errMsg,
-            statusText: undefined,
-          }))
-        },
-        onDone: finishStream,
-      })
+        session.injectedPluginSignature,
+      )
 
       if (handle) {
         abortRef.current = handle.abort

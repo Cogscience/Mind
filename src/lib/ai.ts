@@ -238,6 +238,7 @@ export interface AISession {
   provider: AIProvider
   agentVendor?: AgentVendorId
   agyConversationId?: string
+  injectedPluginSignature?: string
   messages: AIMessage[]
 }
 
@@ -1177,7 +1178,8 @@ export async function streamAgentChat(
   config: AIConfig,
   userText: string,
   existingConversationId: string | undefined,
-  callbacks: StreamCallbacks,
+  callbacks: StreamCallbacks & { onPluginSignature?: (sig: string) => void },
+  lastInjectedPluginSignature?: string,
 ): Promise<{ requestId: string; abort: () => void } | null> {
   const bridge = window.mindDesktop?.ai
   if (!bridge) {
@@ -1191,6 +1193,34 @@ export async function streamAgentChat(
   const requestId = uid('agentreq')
   let receivedDelta = false
   let finished = false
+
+  // 发送前确保已启用的桌面插件都已完成路径自动探测，避免首次对话未注入 CLI 路径
+  const initialPluginState = usePluginsStore.getState()
+  const detectTasks: Array<Promise<unknown>> = []
+  if (initialPluginState.enabled['obsidian-bridge'] && !initialPluginState.obsidian.vaultPath.trim()) {
+    detectTasks.push(initialPluginState.autoDetectObsidian())
+  }
+  if (
+    initialPluginState.enabled['zotero-bridge'] &&
+    (!initialPluginState.zotero.dataDir.trim() || !initialPluginState.zotero.cliPath.trim())
+  ) {
+    detectTasks.push(initialPluginState.autoDetectZotero())
+  }
+  if (
+    initialPluginState.enabled['neoread-bridge'] &&
+    (!initialPluginState.neoread.libraryDir.trim() || !initialPluginState.neoread.cliPath.trim())
+  ) {
+    detectTasks.push(initialPluginState.autoDetectNeoRead())
+  }
+  if (initialPluginState.enabled['browser-bridge'] && !initialPluginState.browser.cliPath.trim()) {
+    detectTasks.push(initialPluginState.autoDetectBrowser())
+  }
+  if (initialPluginState.enabled['social-bridge'] && !initialPluginState.social.cliPath.trim()) {
+    detectTasks.push(initialPluginState.autoDetectSocial())
+  }
+  if (detectTasks.length > 0) {
+    await Promise.allSettled(detectTasks)
+  }
 
   const pluginState = usePluginsStore.getState()
   const obsidianEnabled = Boolean(pluginState.enabled['obsidian-bridge'] && pluginState.obsidian.vaultPath.trim())
@@ -1209,6 +1239,15 @@ export async function streamAgentChat(
     neoreadEnabled ? pluginState.neoread.libraryDir.trim() : '',
   ].filter(Boolean)
 
+  const pluginContextBlocks = [
+    obsidianEnabled ? buildObsidianAgentContext() : '',
+    zoteroEnabled ? buildZoteroAgentContext() : '',
+    neoreadEnabled ? buildNeoReadAgentContext() : '',
+    browserEnabled ? buildBrowserAgentContext() : '',
+    socialEnabled ? buildSocialAgentContext() : '',
+  ].filter(Boolean)
+  const pluginSignature = pluginContextBlocks.join('\n---\n')
+
   let finalPrompt = userText
   if (!existingConversationId) {
     const prefixParts: string[] = []
@@ -1218,30 +1257,21 @@ export async function streamAgentChat(
     if (config.includeMindContext) {
       prefixParts.push(buildMindContextSnapshot())
     }
-    if (obsidianEnabled) {
-      const obsCtx = buildObsidianAgentContext()
-      if (obsCtx) prefixParts.push(obsCtx)
-    }
-    if (zoteroEnabled) {
-      const zCtx = buildZoteroAgentContext()
-      if (zCtx) prefixParts.push(zCtx)
-    }
-    if (neoreadEnabled) {
-      const nCtx = buildNeoReadAgentContext()
-      if (nCtx) prefixParts.push(nCtx)
-    }
-    if (browserEnabled) {
-      const bCtx = buildBrowserAgentContext()
-      if (bCtx) prefixParts.push(bCtx)
-    }
-    if (socialEnabled) {
-      const sCtx = buildSocialAgentContext()
-      if (sCtx) prefixParts.push(sCtx)
+    if (pluginContextBlocks.length > 0) {
+      prefixParts.push(...pluginContextBlocks)
     }
     if (prefixParts.length > 0) {
       finalPrompt = `${prefixParts.join('\n\n')}\n\n---\n用户消息：\n${userText}`
     }
+  } else if (pluginSignature !== (lastInjectedPluginSignature ?? '')) {
+    // 已有历史会话中：当用户新安装或开关了插件时，自动向 Agent 同步最新插件 CLI 能力
+    const updateBlock =
+      pluginContextBlocks.length > 0
+        ? `[Mind 插件已更新 — 以下为当前已启用并可直接调用的本地插件工具]\n\n${pluginContextBlocks.join('\n\n')}`
+        : `[Mind 插件已更新 — 当前暂无已启用的外部 CLI 插件]`
+    finalPrompt = `${updateBlock}\n\n---\n用户消息：\n${userText}`
   }
+  callbacks.onPluginSignature?.(pluginSignature)
 
   callbacks.onStatus?.(`正在连接本地 ${vendorMeta.shortLabel}…`)
 
