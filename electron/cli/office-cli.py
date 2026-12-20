@@ -26,7 +26,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 def read_text_arg(text: str | None, text_file: str | None) -> str:
     if text_file:
-        return Path(text_file).read_text(encoding="utf-8")
+        return Path(text_file).read_text(encoding="utf-8-sig")
     if text is not None:
         return text.replace("\\r\\n", "\n").replace("\\n", "\n")
     return ""
@@ -200,7 +200,7 @@ def cmd_excel_create(args):
             with src.open("r", encoding="utf-8-sig", newline="") as f:
                 rows = list(csv.reader(f))
         else:
-            data = json.loads(src.read_text(encoding="utf-8"))
+            data = json.loads(src.read_text(encoding="utf-8-sig"))
             if isinstance(data, list) and data and isinstance(data[0], dict):
                 headers = list(data[0].keys())
                 rows = [headers] + [[row.get(h, "") for h in headers] for row in data]
@@ -293,7 +293,7 @@ def cmd_ppt_create(args):
 
     slides_data = []
     if args.slides_file:
-        raw = Path(args.slides_file).read_text(encoding="utf-8")
+        raw = Path(args.slides_file).read_text(encoding="utf-8-sig")
         if args.slides_file.lower().endswith(".json"):
             slides_data = json.loads(raw)
         else:
@@ -366,7 +366,7 @@ def cmd_pdf_read(args):
 # ---------------- Text / Markdown / Generic ----------------
 def cmd_text_read(args):
     p = Path(args.path)
-    text = p.read_text(encoding="utf-8", errors="replace")
+    text = p.read_text(encoding="utf-8-sig", errors="replace")
     print(text[: args.max_chars])
 
 
