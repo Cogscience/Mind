@@ -45,4 +45,13 @@ contextBridge.exposeInMainWorld('mindDesktop', {
   office: {
     detect: (customCliPath) => ipcRenderer.invoke('mind:office:detect', customCliPath),
   },
+  computer: {
+    detect: (customCliPath) => ipcRenderer.invoke('mind:computer:detect', customCliPath),
+    setHotkey: (payload) => ipcRenderer.invoke('mind:computer:set-hotkey', payload),
+    onQuickSummon: (handler) => {
+      const listener = (_event, data) => handler(data)
+      ipcRenderer.on('mind:computer:quick-summon', listener)
+      return () => ipcRenderer.removeListener('mind:computer:quick-summon', listener)
+    },
+  },
 })

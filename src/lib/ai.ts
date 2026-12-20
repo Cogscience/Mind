@@ -9,6 +9,7 @@ import {
 } from './desktopBridge'
 import {
   buildBrowserAgentContext,
+  buildComputerUseAgentContext,
   buildNeoReadAgentContext,
   buildObsidianAgentContext,
   buildOfficeAgentContext,
@@ -1257,6 +1258,9 @@ export async function streamAgentChat(
   if (initialPluginState.enabled['office-bridge'] && !initialPluginState.office.cliPath.trim()) {
     detectTasks.push(initialPluginState.autoDetectOffice())
   }
+  if (initialPluginState.enabled['computer-use'] && !initialPluginState.computer.cliPath.trim()) {
+    detectTasks.push(initialPluginState.autoDetectComputerUse())
+  }
   if (detectTasks.length > 0) {
     await Promise.allSettled(detectTasks)
   }
@@ -1273,6 +1277,7 @@ export async function streamAgentChat(
   const browserEnabled = Boolean(pluginState.enabled['browser-bridge'] && pluginState.browser.cliPath.trim())
   const socialEnabled = Boolean(pluginState.enabled['social-bridge'] && pluginState.social.cliPath.trim())
   const officeEnabled = Boolean(pluginState.enabled['office-bridge'] && pluginState.office.cliPath.trim())
+  const computerEnabled = Boolean(pluginState.enabled['computer-use'] && pluginState.computer.cliPath.trim())
   const extraDirs = [
     obsidianEnabled ? pluginState.obsidian.vaultPath.trim() : '',
     zoteroEnabled ? pluginState.zotero.dataDir.trim() : '',
@@ -1286,6 +1291,7 @@ export async function streamAgentChat(
     browserEnabled ? buildBrowserAgentContext() : '',
     socialEnabled ? buildSocialAgentContext() : '',
     officeEnabled ? buildOfficeAgentContext() : '',
+    computerEnabled ? buildComputerUseAgentContext() : '',
     buildPluginSynergyContext(),
   ].filter(Boolean)
   const pluginSignature = pluginContextBlocks.join('\n---\n')

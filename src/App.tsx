@@ -1,8 +1,9 @@
 import { useCallback, useEffect } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useNavigate } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import { STORAGE_KEY } from './data/adapter'
 import { isDesktopHost, syncDesktopTheme } from './lib/desktopBridge'
+import { usePluginsStore } from './lib/plugins'
 import { AIPage } from './pages/AIPage'
 import { Dashboard } from './pages/Dashboard'
 import { NotesPage } from './pages/NotesPage'
@@ -13,9 +14,32 @@ import { TasksPage } from './pages/TasksPage'
 import { useWorkspaceStore } from './store/workspace'
 
 export default function App() {
+  const navigate = useNavigate()
   const theme = useWorkspaceStore((s) => s.settings.theme)
   const accent = useWorkspaceStore((s) => s.settings.accent)
   const undo = useWorkspaceStore((s) => s.undo)
+  const computerEnabled = usePluginsStore((s) => s.enabled['computer-use'])
+  const computerHotkey = usePluginsStore((s) => s.computer.quickHotkey)
+  const computerAutoVoice = usePluginsStore((s) => s.computer.autoVoiceOnSummon)
+
+  // 同步 Computer Use 全局语音唤起快捷键，并监听系统快捷键唤起 Mind AI
+  useEffect(() => {
+    if (!isDesktopHost() || !window.mindDesktop?.computer) return
+    void window.mindDesktop.computer.setHotkey({
+      hotkey: computerEnabled ? computerHotkey : '',
+      autoVoice: computerAutoVoice,
+    })
+  }, [computerEnabled, computerHotkey, computerAutoVoice])
+
+  useEffect(() => {
+    if (!isDesktopHost() || !window.mindDesktop?.computer?.onQuickSummon) return
+    return window.mindDesktop.computer.onQuickSummon(({ autoVoice }) => {
+      navigate('/ai')
+      window.setTimeout(() => {
+        window.dispatchEvent(new CustomEvent('mind:quick-voice-summon', { detail: { autoVoice } }))
+      }, 160)
+    })
+  }, [navigate])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')

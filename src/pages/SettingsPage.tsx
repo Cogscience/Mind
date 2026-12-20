@@ -264,6 +264,7 @@ export function SettingsPage() {
             pluginEnabled['browser-bridge'] ? '浏览器' : null,
             pluginEnabled['social-bridge'] ? '微信/QQ' : null,
             pluginEnabled['office-bridge'] ? 'Office' : null,
+            pluginEnabled['computer-use'] ? 'Computer Use' : null,
           ]
             .filter(Boolean)
             .join(' · ') || '当前暂无启用中的插件'}

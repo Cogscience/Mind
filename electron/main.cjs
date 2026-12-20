@@ -9,6 +9,7 @@ const {
   Notification,
   Tray,
   dialog,
+  globalShortcut,
   ipcMain,
   nativeImage,
   nativeTheme,
@@ -392,6 +393,14 @@ app.on('second-instance', () => {
   showMainWindow()
 })
 
+app.on('will-quit', () => {
+  try {
+    globalShortcut.unregisterAll()
+  } catch {
+    // ignore
+  }
+})
+
 app.on('before-quit', () => {
   allowExit = true
   for (const child of activeAgentProcesses.values()) {
@@ -758,7 +767,15 @@ app.whenReady().then(() => {
     return worker
   }
 
-  app.on('before-quit', () => {
+  app.on('will-quit', () => {
+  try {
+    globalShortcut.unregisterAll()
+  } catch {
+    // ignore
+  }
+})
+
+app.on('before-quit', () => {
     destroyWarmAgyWorker()
   })
 
@@ -1543,6 +1560,94 @@ public class MindVoiceKey {
       pythonVersion,
       engines,
     }
+  })
+
+  // ---------------- Computer Use 桌面鼠标键盘操控插件 IPC ----------------
+  let registeredComputerHotkey = ''
+
+  function registerComputerHotkey(accelerator, autoVoice) {
+    if (registeredComputerHotkey) {
+      try {
+        globalShortcut.unregister(registeredComputerHotkey)
+      } catch {
+        // ignore
+      }
+      registeredComputerHotkey = ''
+    }
+    const acc = typeof accelerator === 'string' ? accelerator.trim() : ''
+    if (!acc) return { ok: true, registered: false, hotkey: '' }
+    try {
+      const ok = globalShortcut.register(acc, () => {
+        showMainWindow()
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('mind:computer:quick-summon', {
+            autoVoice: Boolean(autoVoice),
+          })
+        }
+      })
+      if (ok) {
+        registeredComputerHotkey = acc
+        return { ok: true, registered: true, hotkey: acc }
+      }
+      return { ok: false, registered: false, hotkey: '', error: `快捷键 ${acc} 已被其他软件占用` }
+    } catch (err) {
+      return {
+        ok: false,
+        registered: false,
+        hotkey: '',
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  }
+
+  ipcMain.handle('mind:computer:detect', async (_event, customCliPath) => {
+    const custom = typeof customCliPath === 'string' ? customCliPath.trim() : ''
+    const cliPath = custom && fs.existsSync(custom) ? custom : resolveBundledCli('computer-cli.cmd')
+    let pythonVersion = ''
+    let screenWidth = 0
+    let screenHeight = 0
+    let engines = []
+    if (cliPath && fs.existsSync(cliPath)) {
+      try {
+        const res = await new Promise((resolve) => {
+          execFile(
+            'cmd.exe',
+            ['/c', cliPath, '--json', 'status'],
+            { windowsHide: true, timeout: 6000 },
+            (err, stdout) => {
+              if (err) resolve(null)
+              else resolve(stdout)
+            },
+          )
+        })
+        if (res) {
+          const parsed = JSON.parse(String(res).trim())
+          pythonVersion = parsed.python || ''
+          screenWidth = Number(parsed.screen?.width) || 0
+          screenHeight = Number(parsed.screen?.height) || 0
+          engines = Object.entries(parsed.engines || {})
+            .filter(([, ok]) => ok)
+            .map(([k]) => k)
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return {
+      ok: true,
+      cliPath,
+      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+      pythonVersion,
+      screenWidth,
+      screenHeight,
+      engines,
+    }
+  })
+
+  ipcMain.handle('mind:computer:set-hotkey', async (_event, payload) => {
+    const accelerator = typeof payload?.hotkey === 'string' ? payload.hotkey : ''
+    const autoVoice = Boolean(payload?.autoVoice)
+    return registerComputerHotkey(accelerator, autoVoice)
   })
 
   setupTray()

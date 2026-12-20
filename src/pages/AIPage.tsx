@@ -293,18 +293,21 @@ export function AIPage() {
   const browserPluginEnabled = usePluginsStore((s) => s.enabled['browser-bridge'])
   const socialPluginEnabled = usePluginsStore((s) => s.enabled['social-bridge'])
   const officePluginEnabled = usePluginsStore((s) => s.enabled['office-bridge'])
+  const computerPluginEnabled = usePluginsStore((s) => s.enabled['computer-use'])
   const obsidianConfig = usePluginsStore((s) => s.obsidian)
   const zoteroConfig = usePluginsStore((s) => s.zotero)
   const neoreadConfig = usePluginsStore((s) => s.neoread)
   const browserConfig = usePluginsStore((s) => s.browser)
   const socialConfig = usePluginsStore((s) => s.social)
   const officeConfig = usePluginsStore((s) => s.office)
+  const computerConfig = usePluginsStore((s) => s.computer)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
   const autoDetectZotero = usePluginsStore((s) => s.autoDetectZotero)
   const autoDetectNeoRead = usePluginsStore((s) => s.autoDetectNeoRead)
   const autoDetectBrowser = usePluginsStore((s) => s.autoDetectBrowser)
   const autoDetectSocial = usePluginsStore((s) => s.autoDetectSocial)
   const autoDetectOffice = usePluginsStore((s) => s.autoDetectOffice)
+  const autoDetectComputerUse = usePluginsStore((s) => s.autoDetectComputerUse)
   const activeAgentMeta = getAgentVendorMeta(config.agentVendor)
   const activeAgentProfile = getActiveAgentProfile(config)
   const agentModelOptions =
@@ -363,6 +366,9 @@ export function AIPage() {
     if (officePluginEnabled && !officeConfig.cliPath) {
       void autoDetectOffice()
     }
+    if (computerPluginEnabled && !computerConfig.cliPath) {
+      void autoDetectComputerUse()
+    }
   }, [
     desktop,
     obsidianPluginEnabled,
@@ -379,12 +385,15 @@ export function AIPage() {
     socialConfig.cliPath,
     officePluginEnabled,
     officeConfig.cliPath,
+    computerPluginEnabled,
+    computerConfig.cliPath,
     autoDetectObsidian,
     autoDetectZotero,
     autoDetectNeoRead,
     autoDetectBrowser,
     autoDetectSocial,
     autoDetectOffice,
+    autoDetectComputerUse,
   ])
 
   // 打开 AI 页面或切换会话/模型时，后台静默预热本地 Antigravity 常驻进程（大幅加快首轮和后续响应）
@@ -562,6 +571,28 @@ export function AIPage() {
       setAttachments((prev) => [...prev, ...added])
     }
   }
+
+  // 监听 Computer Use 全局快捷键唤起：自动切到 Agent 模式、聚焦输入框并开启语音输入
+  useEffect(() => {
+    const onSummon = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ autoVoice?: boolean }>).detail
+      if (config.provider !== 'agent') {
+        setConfig({ provider: 'agent' })
+      }
+      window.setTimeout(() => {
+        textareaRef.current?.focus()
+        if (detail?.autoVoice && desktop && window.mindDesktop?.ai?.triggerVoiceInput) {
+          setListening(true)
+          void window.mindDesktop.ai.triggerVoiceInput().then((res) => {
+            window.setTimeout(() => setListening(false), 1200)
+            if (!res.ok && res.message) toast(res.message, 'warning')
+          })
+        }
+      }, 120)
+    }
+    window.addEventListener('mind:quick-voice-summon', onSummon)
+    return () => window.removeEventListener('mind:quick-voice-summon', onSummon)
+  }, [config.provider, setConfig, desktop])
 
   const handleStop = () => {
     if (activeSession) {

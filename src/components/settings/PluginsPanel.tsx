@@ -11,6 +11,7 @@ import {
   Globe,
   Library,
   MessageCircle,
+  Monitor,
   RefreshCw,
   ShieldCheck,
   Terminal,
@@ -67,6 +68,7 @@ export function PluginsPanel() {
   const browser = usePluginsStore((s) => s.browser)
   const social = usePluginsStore((s) => s.social)
   const office = usePluginsStore((s) => s.office)
+  const computer = usePluginsStore((s) => s.computer)
   const togglePlugin = usePluginsStore((s) => s.togglePlugin)
   const setObsidianConfig = usePluginsStore((s) => s.setObsidianConfig)
   const setZoteroConfig = usePluginsStore((s) => s.setZoteroConfig)
@@ -74,12 +76,14 @@ export function PluginsPanel() {
   const setBrowserConfig = usePluginsStore((s) => s.setBrowserConfig)
   const setSocialConfig = usePluginsStore((s) => s.setSocialConfig)
   const setOfficeConfig = usePluginsStore((s) => s.setOfficeConfig)
+  const setComputerConfig = usePluginsStore((s) => s.setComputerConfig)
   const autoDetectObsidian = usePluginsStore((s) => s.autoDetectObsidian)
   const autoDetectZotero = usePluginsStore((s) => s.autoDetectZotero)
   const autoDetectNeoRead = usePluginsStore((s) => s.autoDetectNeoRead)
   const autoDetectBrowser = usePluginsStore((s) => s.autoDetectBrowser)
   const autoDetectSocial = usePluginsStore((s) => s.autoDetectSocial)
   const autoDetectOffice = usePluginsStore((s) => s.autoDetectOffice)
+  const autoDetectComputerUse = usePluginsStore((s) => s.autoDetectComputerUse)
 
   // 默认全部折叠，仅在用户点击时展开详细介绍与配置
   const [selectedId, setSelectedId] = useState<MindPluginId | null>(null)
@@ -95,6 +99,7 @@ export function PluginsPanel() {
     if (!browser.cliPath) void autoDetectBrowser()
     if (!social.cliPath) void autoDetectSocial()
     if (!office.cliPath) void autoDetectOffice()
+    if (!computer.cliPath) void autoDetectComputerUse()
   }, [
     desktop,
     obsidian.vaultPath,
@@ -105,12 +110,14 @@ export function PluginsPanel() {
     browser.cliPath,
     social.cliPath,
     office.cliPath,
+    computer.cliPath,
     autoDetectObsidian,
     autoDetectZotero,
     autoDetectNeoRead,
     autoDetectBrowser,
     autoDetectSocial,
     autoDetectOffice,
+    autoDetectComputerUse,
   ])
 
   const handleDetectObsidian = async () => {
@@ -227,6 +234,13 @@ export function PluginsPanel() {
     toast(res.message, res.ok ? 'success' : 'warning')
   }
 
+  const handleDetectComputerUse = async () => {
+    setDetectingId('computer-use')
+    const res = await autoDetectComputerUse()
+    setDetectingId(null)
+    toast(res.message, res.ok ? 'success' : 'warning')
+  }
+
   const getIcon = (id: MindPluginId) => {
     if (id === 'quota-monitor') return Gauge
     if (id === 'obsidian-bridge') return BookOpen
@@ -234,7 +248,8 @@ export function PluginsPanel() {
     if (id === 'neoread-bridge') return FileText
     if (id === 'browser-bridge') return Globe
     if (id === 'social-bridge') return MessageCircle
-    return FileSpreadsheet
+    if (id === 'office-bridge') return FileSpreadsheet
+    return Monitor
   }
 
   const getStatusBadge = (id: MindPluginId) => {
@@ -249,6 +264,11 @@ export function PluginsPanel() {
     }
     if (id === 'office-bridge' && office.cliPath) {
       return office.engines.length > 0 ? 'Word / Excel / PPT' : '已就绪'
+    }
+    if (id === 'computer-use' && computer.cliPath) {
+      return computer.screenWidth && computer.screenHeight
+        ? `${computer.screenWidth}×${computer.screenHeight}`
+        : '已就绪'
     }
     return ''
   }
@@ -838,6 +858,81 @@ export function PluginsPanel() {
                       <Terminal size={12} />
                       开启后，Agent 可直接新建、读取与编辑 Word / Excel / PPT / PDF / TXT 等各类本地文件。
                     </p>
+                  </div>
+                ) : null}
+
+                {/* Computer Use 桌面操控插件专属配置区 */}
+                {plugin.id === 'computer-use' ? (
+                  <div className="mt-3.5 space-y-3 rounded-xl border border-navy-100 bg-white/70 p-3.5 dark:border-ink-800 dark:bg-ink-900/50">
+                    {!desktop ? (
+                      <p className="text-[12px] text-amber-600 dark:text-amber-300">
+                        当前为浏览器/手机端，仅桌面端 Mind.exe 可操控本机屏幕、鼠标与键盘。
+                      </p>
+                    ) : null}
+
+                    <Field label="Computer Use CLI 路径（Mind 内置）">
+                      <div className="flex gap-2">
+                        <TextInput
+                          value={computer.cliPath}
+                          onChange={(e) => setComputerConfig({ cliPath: e.target.value })}
+                          placeholder="自动定位 computer-cli.cmd"
+                          className="min-w-0 flex-1"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="shrink-0 whitespace-nowrap"
+                          onClick={handleDetectComputerUse}
+                          disabled={detectingId === 'computer-use' || !desktop}
+                        >
+                          {detectingId === 'computer-use' ? (
+                            <RefreshCw size={13} className="animate-spin" />
+                          ) : (
+                            <CheckCircle2 size={13} />
+                          )}
+                          自动检测
+                        </Button>
+                      </div>
+                    </Field>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label="全局语音唤起快捷键（类 Skydive）">
+                        <Select
+                          value={computer.quickHotkey}
+                          onChange={(e) => setComputerConfig({ quickHotkey: e.target.value })}
+                        >
+                          <option value="Alt+Shift+Space">Alt + Shift + Space（推荐）</option>
+                          <option value="Ctrl+Alt+Space">Ctrl + Alt + Space</option>
+                          <option value="Alt+Shift+M">Alt + Shift + M</option>
+                          <option value="">关闭全局快捷键</option>
+                        </Select>
+                      </Field>
+
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-navy-100/80 bg-navy-50/50 px-3 py-2 dark:border-ink-800 dark:bg-ink-900/60">
+                        <div>
+                          <p className="text-[12px] font-semibold text-navy-800 dark:text-ink-100">
+                            唤起时自动开启语音
+                          </p>
+                          <p className="text-[11px] text-navy-400 dark:text-ink-400">
+                            按下快捷键直接弹出 Win+H 语音听写
+                          </p>
+                        </div>
+                        <PluginSwitch
+                          checked={computer.autoVoiceOnSummon}
+                          label="唤起时自动开启语音"
+                          onChange={() =>
+                            setComputerConfig({ autoVoiceOnSummon: !computer.autoVoiceOnSummon })
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 rounded-xl border border-navy-100/80 bg-navy-50/50 px-3 py-2 text-[11.5px] text-navy-500 dark:border-ink-800 dark:bg-ink-900/60 dark:text-ink-300">
+                      <ShieldCheck size={15} style={{ color: 'var(--accent-strong)' }} className="shrink-0" />
+                      <span>
+                        紧急急停保护已开启：Agent 操控键鼠过程中，随时将鼠标猛移到屏幕左上角 (0, 0) 即可立即中止。
+                      </span>
+                    </div>
                   </div>
                 ) : null}
               </div>

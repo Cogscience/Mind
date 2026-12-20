@@ -176,6 +176,27 @@ export interface MindDesktopOfficeBridge {
   detect: (customCliPath?: string) => Promise<OfficeDetectResult>
 }
 
+export interface ComputerUseDetectResult {
+  ok: boolean
+  cliPath: string
+  cliExists: boolean
+  pythonVersion: string
+  screenWidth: number
+  screenHeight: number
+  engines: string[]
+}
+
+export interface MindDesktopComputerBridge {
+  detect: (customCliPath?: string) => Promise<ComputerUseDetectResult>
+  setHotkey: (payload: { hotkey: string; autoVoice: boolean }) => Promise<{
+    ok: boolean
+    registered: boolean
+    hotkey: string
+    error?: string
+  }>
+  onQuickSummon: (handler: (payload: { autoVoice: boolean }) => void) => () => void
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
@@ -188,6 +209,7 @@ interface MindDesktopBridge {
   browser?: MindDesktopBrowserBridge
   social?: MindDesktopSocialBridge
   office?: MindDesktopOfficeBridge
+  computer?: MindDesktopComputerBridge
 }
 
 declare global {

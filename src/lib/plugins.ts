@@ -9,6 +9,7 @@ export type MindPluginId =
   | 'browser-bridge'
   | 'social-bridge'
   | 'office-bridge'
+  | 'computer-use'
 
 export interface ObsidianPluginConfig {
   vaultPath: string
@@ -51,6 +52,16 @@ export interface OfficePluginConfig {
   engines: string[]
 }
 
+export interface ComputerUsePluginConfig {
+  cliPath: string
+  pythonVersion: string
+  screenWidth: number
+  screenHeight: number
+  engines: string[]
+  quickHotkey: string
+  autoVoiceOnSummon: boolean
+}
+
 export interface MindPluginsStateData {
   enabled: Record<MindPluginId, boolean>
   obsidian: ObsidianPluginConfig
@@ -59,6 +70,7 @@ export interface MindPluginsStateData {
   browser: BrowserPluginConfig
   social: SocialPluginConfig
   office: OfficePluginConfig
+  computer: ComputerUsePluginConfig
 }
 
 export interface MindPluginMeta {
@@ -183,6 +195,22 @@ export const MIND_PLUGINS: MindPluginMeta[] = [
     where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
     desktopOnly: true,
   },
+  {
+    id: 'computer-use',
+    name: 'Computer Use 桌面操控',
+    tagline: '语音/文字指令操控鼠标、键盘与屏幕视觉感知（类 Skydive 桌面接管）',
+    version: '1.0.0',
+    description:
+      '为 Mind 内置 Agent 提供 Windows 原生 Computer Use 能力（computer-cli.cmd）：支持高清截屏 + 物理坐标网格视觉定位、窗口列表与前台切换、鼠标移动/点击/双击/拖拽/滚轮，以及中文安全的键盘输入与系统快捷键；同时支持全局语音唤起快捷键（默认 Alt+Shift+Space），随时用语音下达桌面操控指令。',
+    features: [
+      '屏幕视觉感知：高清截屏并可选叠加物理像素坐标网格，支持 Per-Monitor DPI 1:1 对齐，Agent 一眼看准按钮坐标',
+      '全功能键鼠操控：支持平滑移动、左/右/中键单击与双击、拖拽、滚轮滚动、Unicode/剪贴板双模式中文输入及组合快捷键',
+      '类 Skydive 语音唤起：任意界面按下全局快捷键（默认 Alt+Shift+Space）即刻唤起 Mind AI 并自动开启语音输入',
+      '紧急安全急停（Fail-Safe）：任意时刻把鼠标猛甩到屏幕左上角 (0, 0) 即可立即中止正在进行的键鼠操作',
+    ],
+    where: 'AI 页面（Agent 模式）+ 全局快捷键语音唤起',
+    desktopOnly: true,
+  },
 ]
 
 const PLUGINS_STORAGE_KEY = 'mind:plugins:v1'
@@ -197,6 +225,7 @@ function createDefaultPluginsData(): MindPluginsStateData {
       'browser-bridge': true,
       'social-bridge': true,
       'office-bridge': true,
+      'computer-use': true,
     },
     obsidian: {
       vaultPath: '',
@@ -232,6 +261,15 @@ function createDefaultPluginsData(): MindPluginsStateData {
       cliPath: '',
       pythonVersion: '',
       engines: [],
+    },
+    computer: {
+      cliPath: '',
+      pythonVersion: '',
+      screenWidth: 0,
+      screenHeight: 0,
+      engines: [],
+      quickHotkey: 'Alt+Shift+Space',
+      autoVoiceOnSummon: true,
     },
   }
 }
@@ -271,6 +309,10 @@ function loadPluginsData(): MindPluginsStateData {
         ...defaults.office,
         ...(parsed.office ?? {}),
       },
+      computer: {
+        ...defaults.computer,
+        ...(parsed.computer ?? {}),
+      },
     }
   } catch {
     return defaults
@@ -293,12 +335,14 @@ interface PluginsStore extends MindPluginsStateData {
   setBrowserConfig: (patch: Partial<BrowserPluginConfig>) => void
   setSocialConfig: (patch: Partial<SocialPluginConfig>) => void
   setOfficeConfig: (patch: Partial<OfficePluginConfig>) => void
+  setComputerConfig: (patch: Partial<ComputerUsePluginConfig>) => void
   autoDetectObsidian: () => Promise<{ ok: boolean; message: string }>
   autoDetectZotero: () => Promise<{ ok: boolean; message: string }>
   autoDetectNeoRead: () => Promise<{ ok: boolean; message: string }>
   autoDetectBrowser: () => Promise<{ ok: boolean; message: string }>
   autoDetectSocial: () => Promise<{ ok: boolean; message: string }>
   autoDetectOffice: () => Promise<{ ok: boolean; message: string }>
+  autoDetectComputerUse: () => Promise<{ ok: boolean; message: string }>
 }
 
 const initialData = loadPluginsData()
@@ -317,6 +361,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       browser: cur.browser,
       social: cur.social,
       office: cur.office,
+      computer: cur.computer,
     }
     savePluginsData(updated)
     set({ enabled: updated.enabled })
@@ -333,6 +378,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       browser: cur.browser,
       social: cur.social,
       office: cur.office,
+      computer: cur.computer,
     })
     set({ obsidian: nextObsidian })
   },
@@ -348,6 +394,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       browser: cur.browser,
       social: cur.social,
       office: cur.office,
+      computer: cur.computer,
     })
     set({ zotero: nextZotero })
   },
@@ -363,6 +410,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       browser: cur.browser,
       social: cur.social,
       office: cur.office,
+      computer: cur.computer,
     })
     set({ neoread: nextNeoRead })
   },
@@ -378,6 +426,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       browser: nextBrowser,
       social: cur.social,
       office: cur.office,
+      computer: cur.computer,
     })
     set({ browser: nextBrowser })
   },
@@ -393,6 +442,7 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       browser: cur.browser,
       social: nextSocial,
       office: cur.office,
+      computer: cur.computer,
     })
     set({ social: nextSocial })
   },
@@ -408,8 +458,25 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       browser: cur.browser,
       social: cur.social,
       office: nextOffice,
+      computer: cur.computer,
     })
     set({ office: nextOffice })
+  },
+
+  setComputerConfig: (patch) => {
+    const cur = get()
+    const nextComputer = { ...cur.computer, ...patch }
+    savePluginsData({
+      enabled: cur.enabled,
+      obsidian: cur.obsidian,
+      zotero: cur.zotero,
+      neoread: cur.neoread,
+      browser: cur.browser,
+      social: cur.social,
+      office: cur.office,
+      computer: nextComputer,
+    })
+    set({ computer: nextComputer })
   },
 
   autoDetectObsidian: async () => {
@@ -551,6 +618,30 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
       message: `Office CLI 已就绪（Python ${res.pythonVersion || '未知'}，引擎：${res.engines.join(' / ') || '基础文本'}）`,
     }
   },
+
+  autoDetectComputerUse: async () => {
+    if (!isDesktopHost() || !window.mindDesktop?.computer) {
+      return { ok: false, message: '仅桌面端 Mind.exe 支持检测 Computer Use 桌面操控 CLI' }
+    }
+    const cur = get().computer
+    const res = await window.mindDesktop.computer.detect(cur.cliPath)
+    const nextCli = res.cliPath || cur.cliPath.trim() || ''
+    get().setComputerConfig({
+      cliPath: nextCli,
+      pythonVersion: res.pythonVersion,
+      screenWidth: res.screenWidth,
+      screenHeight: res.screenHeight,
+      engines: res.engines,
+    })
+    if (!nextCli) {
+      return { ok: false, message: '未检测到内置 Computer Use CLI（computer-cli.cmd）' }
+    }
+    const resLabel = res.screenWidth && res.screenHeight ? `${res.screenWidth}×${res.screenHeight}` : '未知分辨率'
+    return {
+      ok: true,
+      message: `Computer Use CLI 已就绪（屏幕 ${resLabel}，Python ${res.pythonVersion || '未知'}）`,
+    }
+  },
 }))
 
 /** 当 Obsidian 插件开启时，构造注入给 Agent 的知识库连接上下文 */
@@ -666,6 +757,27 @@ export function buildOfficeAgentContext(): string {
   return lines.join('\n')
 }
 
+/** 当 Computer Use 插件开启时，构造注入给 Agent 的桌面键鼠与视觉闭环操控上下文 */
+export function buildComputerUseAgentContext(): string {
+  const state = usePluginsStore.getState()
+  if (!state.enabled['computer-use']) return ''
+  const { cliPath, screenWidth, screenHeight } = state.computer
+  if (!cliPath.trim()) return ''
+
+  const resHint = screenWidth && screenHeight ? `${screenWidth}×${screenHeight} 物理像素（Per-Monitor DPI 1:1 对齐）` : 'Per-Monitor DPI 1:1 对齐'
+  const lines = [
+    `[Mind 插件：Computer Use 桌面鼠标键盘与屏幕视觉操控 CLI 已启用]`,
+    `- Computer Use CLI 命令（可直接通过终端调用，已内置左上角 (0,0) 安全急停）："${cliPath}"`,
+    `- 当前屏幕分辨率：${resHint}`,
+    `- 屏幕感知子命令：status | screen-info | windows [--filter 关键词] | focus-window <标题或进程> | screenshot [--grid] [--grid-step 200] [--scale 0.75] [--window 标题] [--out 路径]`,
+    `- 鼠标操控子命令：move <x> <y> [--duration 0.12] | click [x] [y] [--button left|right|middle] [--double] | drag <x1> <y1> <x2> <y2> | scroll <格数(正上负下)> [--x x --y y]`,
+    `- 键盘操控子命令：type (--text <文本> | --text-file <UTF-8文件>) [--mode auto|clipboard|unicode] [--enter] | press <enter|esc|tab|backspace|up|down|left|right|win|f1..f12> | hotkey <ctrl+c|alt+tab|win+d|...> | wait <毫秒>`,
+    `- 【视觉闭环操控标准流程（类 Skydive）】：当用户要求你操作任意桌面软件界面（点击按钮、填表、切窗口、操作第三方软件）时，先执行 \`screenshot --grid\` 截屏，再用你的看图/读文件工具读取返回的截图路径（位于 %LOCALAPPDATA%\\Mind\\computer-use\\，已自动挂载），对照图中黄色物理坐标网格确定精确 (x, y) 像素坐标，再执行 click / type / hotkey / scroll，关键步骤后可再次 screenshot 验证结果。`,
+    `- 【优先高效原则】：若任务已有专用 CLI 插件（如 Obsidian/Zotero/NeoRead/Browser/Office/Social），优先使用专用 CLI 更快更稳；遇到没有专用 CLI 的任意 Windows 桌面软件或需要直接点按界面元素时，使用 Computer Use CLI 接管键鼠完成。`,
+  ]
+  return lines.join('\n')
+}
+
 /** 跨插件综合协同编排协议：教导 Agent 灵活串联多软件完成复杂端到端科研与工作任务 */
 export function buildPluginSynergyContext(): string {
   const state = usePluginsStore.getState()
@@ -676,6 +788,7 @@ export function buildPluginSynergyContext(): string {
     state.enabled['browser-bridge'] ? '浏览器/学术检索与下载' : null,
     state.enabled['office-bridge'] ? 'Office(Word/Excel/PPT/PDF)' : null,
     state.enabled['social-bridge'] ? '微信/QQ 社交联动' : null,
+    state.enabled['computer-use'] ? 'Computer Use(屏幕视觉+鼠标键盘操控)' : null,
   ].filter(Boolean)
 
   if (activeNames.length < 2) return ''
