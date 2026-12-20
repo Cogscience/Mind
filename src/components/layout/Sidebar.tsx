@@ -1,12 +1,10 @@
 import {
   BookMarked,
   CalendarRange,
-  Cloud,
   LayoutDashboard,
   ListChecks,
-  NotebookPen,
   Moon,
-  RefreshCw,
+  NotebookPen,
   RotateCcw,
   Settings2,
   Sparkles,
@@ -15,19 +13,17 @@ import {
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useClock } from '../../hooks/useClock'
-import { isCloudSyncConfigured, pullFromCloud, useCloudSyncStore } from '../../lib/cloudSync'
 import { formatClock, formatDateCN, todayISO } from '../../lib/date'
-import { useWorkspaceStore } from '../../store/workspace'
-import { toast } from '../../store/ui'
 import { cn } from '../../lib/utils'
+import { useWorkspaceStore } from '../../store/workspace'
 
 const NAV = [
   { to: '/', label: '首页', icon: LayoutDashboard },
   { to: '/ai', label: 'AI', icon: Sparkles },
-  { to: '/study-plan', label: '学习计划', icon: CalendarRange },
-  { to: '/tasks', label: '项目管理', icon: ListChecks },
+  { to: '/study-plan', label: '计划', icon: CalendarRange },
+  { to: '/tasks', label: '项目', icon: ListChecks },
   { to: '/notes', label: '笔记本', icon: NotebookPen },
-  { to: '/resources', label: '网站资源', icon: BookMarked },
+  { to: '/resources', label: '资源', icon: BookMarked },
   { to: '/settings', label: '设置', icon: Settings2 },
 ]
 
@@ -38,77 +34,63 @@ export function Sidebar() {
   const undo = useWorkspaceStore((s) => s.undo)
   const lastActionLabel = useWorkspaceStore((s) => s.lastActionLabel)
   const undoCount = useWorkspaceStore((s) => s.undoStack.length)
-  const syncConfig = useCloudSyncStore((s) => s.config)
-  const syncStatus = useCloudSyncStore((s) => s.status)
-  const cloudConfigured = isCloudSyncConfigured(syncConfig)
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-[286px] shrink-0 px-3 py-4 lg:block">
-      <div className="sidebar-shell flex h-full flex-col gap-4 overflow-y-auto p-4">
-      <div className="px-1 pb-1 pt-2 text-center">
-        <h1 className="text-center text-[28px] font-black leading-tight tracking-tight">
-          <span className="brand-mark">Mind</span>
-        </h1>
-      </div>
-
-      <div className="sidebar-clock px-4 py-3 text-center">
-        <p className="text-[13.5px] font-bold text-navy-800 dark:text-ink-100">{formatDateCN(todayISO())}</p>
-        <p className="mt-0.5 font-mono text-[13px] text-navy-400 dark:text-ink-400">{formatClock(now)}</p>
-      </div>
-
-      <nav className="flex flex-col gap-1">
-        {NAV.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            className={({ isActive }) => cn('nav-link', isActive && 'nav-link-active')}
-          >
-            <Icon size={17} strokeWidth={2} />
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-
-      <div className="mt-auto flex flex-col gap-2">
-        {cloudConfigured ? (
-          <button
-            type="button"
-            onClick={async () => {
-              const res = await pullFromCloud(true)
-              toast(res.message, res.ok ? 'success' : 'danger')
-            }}
-            className="btn btn-soft btn-sm w-full justify-center"
-          >
-            {syncStatus === 'syncing' ? <RefreshCw size={14} className="animate-spin" /> : <Cloud size={14} />}
-            {syncStatus === 'syncing' ? '云端同步中…' : '云端拉取同步'}
-          </button>
-        ) : null}
-
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={undo}
-            disabled={undoCount === 0}
-            title={lastActionLabel ? `撤销：${lastActionLabel}（Ctrl+Z）` : '暂无可撤销操作'}
-            className="btn btn-soft btn-sm flex-1 disabled:opacity-40"
-          >
-            <Undo2 size={14} />
-            撤销
-          </button>
-          <button type="button" onClick={toggleTheme} className="btn btn-soft btn-sm flex-1">
-            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            {theme === 'dark' ? '浅色' : '深色'}
-          </button>
+    <aside className="sticky top-0 hidden h-screen w-[216px] shrink-0 px-2.5 py-4 lg:block">
+      <div className="sidebar-shell flex h-full flex-col gap-3.5 overflow-y-auto p-3.5">
+        <div className="px-1 pb-0.5 pt-1.5 text-center">
+          <h1 className="text-center text-[26px] font-black leading-tight tracking-tight">
+            <span className="brand-mark">Mind</span>
+          </h1>
         </div>
 
-        <p className="flex items-center gap-1.5 px-1 text-[11px] text-navy-300 dark:text-ink-500">
-          <RotateCcw size={11} />
-          最近操作：{lastActionLabel ?? '暂无'}
-        </p>
-      </div>
+        <div className="sidebar-clock px-3 py-2.5 text-center">
+          <p className="text-[12.5px] font-bold text-navy-800 dark:text-ink-100">{formatDateCN(todayISO())}</p>
+          <p className="mt-0.5 font-mono text-[12px] text-navy-400 dark:text-ink-400">{formatClock(now)}</p>
+        </div>
+
+        <nav className="flex flex-col gap-1">
+          {NAV.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              className={({ isActive }) => cn('nav-link justify-center', isActive && 'nav-link-active')}
+            >
+              <Icon size={16} strokeWidth={2} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="mt-auto flex flex-col gap-2">
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={undo}
+              disabled={undoCount === 0}
+              title={lastActionLabel ? `撤销：${lastActionLabel}（Ctrl+Z）` : '暂无可撤销操作'}
+              className="btn btn-soft btn-sm flex-1 justify-center px-2 disabled:opacity-40"
+            >
+              <Undo2 size={13} />
+              撤销
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn btn-soft btn-sm flex-1 justify-center px-2"
+            >
+              {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+              {theme === 'dark' ? '浅色' : '深色'}
+            </button>
+          </div>
+
+          <p className="flex items-center justify-center gap-1 px-1 text-center text-[11px] text-navy-300 dark:text-ink-500">
+            <RotateCcw size={11} className="shrink-0" />
+            <span className="truncate">最近操作：{lastActionLabel ?? '暂无'}</span>
+          </p>
+        </div>
       </div>
     </aside>
   )
 }
-
