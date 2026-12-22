@@ -400,6 +400,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
             name: f.name,
             kind: f.kind,
             filePath: f.path,
+            imageDataUrl: f.imageDataUrl,
             checked: true,
             addedAt: new Date().toISOString(),
             charCount: f.totalChars,
@@ -426,10 +427,29 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
     const added: ResearchSource[] = []
     for (const f of Array.from(files)) {
       try {
+        const lower = f.name.toLowerCase()
+        if (f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(lower)) {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result || ''))
+            reader.onerror = () => reject(new Error('读取图片失败'))
+            reader.readAsDataURL(f)
+          })
+          added.push({
+            id: uid('src'),
+            name: f.name,
+            kind: 'image',
+            imageDataUrl: dataUrl,
+            checked: true,
+            addedAt: new Date().toISOString(),
+            charCount: f.name.length,
+            pages: [{ page: 1, text: `[图片资料：${f.name}]` }],
+          })
+          continue
+        }
         const text = await f.text()
         const pages = splitTextToSourcePages(text, 2000)
         if (pages.length === 0) continue
-        const lower = f.name.toLowerCase()
         added.push({
           id: uid('src'),
           name: f.name,
@@ -463,12 +483,13 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
       const errors: string[] = []
       for (const u of urls) {
         const res = await window.mindDesktop.notebook.fetchUrl(u)
-        if (res.ok && res.file && res.file.pages.length > 0) {
+        if (res.ok && res.file && (res.file.pages.length > 0 || res.file.imageDataUrl)) {
           added.push({
             id: uid('src'),
             name: res.file.name,
             kind: res.file.kind,
             filePath: res.file.path,
+            imageDataUrl: res.file.imageDataUrl,
             checked: true,
             addedAt: new Date().toISOString(),
             charCount: res.file.totalChars,
@@ -515,7 +536,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
             const added: ResearchSource[] = []
             let failed = 0
             for (const f of res.files) {
-              if (f.error || f.pages.length === 0) {
+              if (f.error || (f.pages.length === 0 && !f.imageDataUrl)) {
                 failed += 1
                 continue
               }
@@ -524,6 +545,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
                 name: f.name,
                 kind: f.kind,
                 filePath: f.path,
+                imageDataUrl: f.imageDataUrl,
                 checked: true,
                 addedAt: new Date().toISOString(),
                 charCount: f.totalChars,
@@ -651,7 +673,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
 
     const nbId = ensureNotebook()
     const nb = useNotebookLMStore.getState().notebooks.find((n) => n.id === nbId)
-    const activeSources = (nb?.sources ?? []).filter((s) => s.checked && s.pages.length > 0)
+    const activeSources = (nb?.sources ?? []).filter((s) => s.checked && (s.pages.length > 0 || Boolean(s.imageDataUrl)))
     if (activeSources.length === 0) {
       toast('请先在左侧导入并勾选至少 1 份参考资料', 'warning')
       return
@@ -669,7 +691,10 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
 
     if (!overrideText) setInput('')
 
-    const { prompt: groundedPrompt, citations } = buildGroundedContext(activeSources, question)
+    const { prompt: groundedPrompt, citations, images } = buildGroundedContext(activeSources, question)
+    if (engine === 'api' && images.length > 0 && aiConfig.apiVendor === 'deepseek') {
+      toast('DeepSeek API 暂不支持直接看图，建议切到「用 Antigravity」或 Gemini / ChatGPT API', 'warning')
+    }
 
     const userMsg: NotebookMessage = {
       id: uid('nbm'),
@@ -736,6 +761,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
         onDone: () => finalize(),
       },
       controller.signal,
+      images,
     )
   }
 
@@ -788,7 +814,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
         ref={webFileInputRef}
         type="file"
         multiple
-        accept=".md,.txt,.canvas,.json,.csv"
+        accept=".md,.txt,.canvas,.json,.csv,image/*"
         className="hidden"
         onChange={(e) => {
           void handleWebFileImport(e.target.files)
@@ -833,7 +859,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
                 松开即可导入
               </p>
               <p className="mt-1 text-[11px] text-navy-600 dark:text-ink-300">
-                支持 PDF / Word / MD / TXT / 画布
+                支持 PDF / Word / 图片 / MD / TXT / 画布
                 <br />
                 或直接拖入浏览器网址链接
               </p>
@@ -1027,17 +1053,32 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
                   <button
                     type="button"
                     onClick={() => setPreviewSource(src)}
-                    className="min-w-0 flex-1 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     title="点击预览资料内容"
                   >
-                    <p className="truncate font-medium text-navy-800 dark:text-ink-100">{src.name}</p>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-navy-400 dark:text-ink-400">
-                      <span className="uppercase">{src.kind}</span>
-                      <span>·</span>
-                      <span>{src.pages.length} 页</span>
-                      <span>·</span>
-                      <span>{src.charCount > 1000 ? `${(src.charCount / 1000).toFixed(1)}k 字` : `${src.charCount} 字`}</span>
-                    </p>
+                    {src.kind === 'image' && src.imageDataUrl ? (
+                      <img
+                        src={src.imageDataUrl}
+                        alt={src.name}
+                        className="h-8 w-8 shrink-0 rounded-lg border border-white/15 object-cover"
+                      />
+                    ) : null}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-navy-800 dark:text-ink-100">{src.name}</p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-navy-400 dark:text-ink-400">
+                        <span className="uppercase">{src.kind === 'image' ? 'IMG' : src.kind}</span>
+                        {src.kind === 'image' ? (
+                          <span>· 图片资料</span>
+                        ) : (
+                          <>
+                            <span>·</span>
+                            <span>{src.pages.length} 页</span>
+                            <span>·</span>
+                            <span>{src.charCount > 1000 ? `${(src.charCount / 1000).toFixed(1)}k 字` : `${src.charCount} 字`}</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
                   </button>
                   <button
                     type="button"
@@ -1247,10 +1288,18 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
                                     <X size={13} />
                                   </button>
                                 </div>
-                                <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-navy-700 dark:text-ink-200">
-                                  {selectedCite.excerpt}
-                                  {selectedCite.excerpt.length >= 600 ? '…' : ''}
-                                </p>
+                                {selectedCite.imageDataUrl ? (
+                                  <img
+                                    src={selectedCite.imageDataUrl}
+                                    alt={selectedCite.sourceName}
+                                    className="mt-2 max-h-64 rounded-lg border border-white/15 object-contain"
+                                  />
+                                ) : (
+                                  <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-navy-700 dark:text-ink-200">
+                                    {selectedCite.excerpt}
+                                    {selectedCite.excerpt.length >= 600 ? '…' : ''}
+                                  </p>
+                                )}
                               </div>
                             ) : null}
 
@@ -1507,21 +1556,40 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
       {/* 弹窗 3：资料原文预览 */}
       <Modal
         open={Boolean(previewSource)}
-        title={previewSource ? `${previewSource.name}（共 ${previewSource.pages.length} 页）` : ''}
+        title={
+          previewSource
+            ? previewSource.kind === 'image'
+              ? `${previewSource.name}（图片资料）`
+              : `${previewSource.name}（共 ${previewSource.pages.length} 页）`
+            : ''
+        }
         onClose={() => setPreviewSource(null)}
         width="max-w-2xl"
       >
         {previewSource ? (
-          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1 text-[12.5px] leading-relaxed text-navy-700 dark:text-ink-200">
-            {previewSource.pages.map((p) => (
-              <div key={p.page} className="rounded-xl border border-navy-200/70 p-3 dark:border-ink-700/80">
-                <div className="mb-1.5 text-[11px] font-bold" style={{ color: 'var(--accent-strong)' }}>
-                  第 {p.page} 页
+          previewSource.kind === 'image' && previewSource.imageDataUrl ? (
+            <div className="flex flex-col items-center gap-2">
+              <img
+                src={previewSource.imageDataUrl}
+                alt={previewSource.name}
+                className="max-h-[65vh] rounded-xl border border-white/15 object-contain"
+              />
+              {previewSource.filePath ? (
+                <p className="break-all text-[11px] text-navy-400 dark:text-ink-400">{previewSource.filePath}</p>
+              ) : null}
+            </div>
+          ) : (
+            <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1 text-[12.5px] leading-relaxed text-navy-700 dark:text-ink-200">
+              {previewSource.pages.map((p) => (
+                <div key={p.page} className="rounded-xl border border-navy-200/70 p-3 dark:border-ink-700/80">
+                  <div className="mb-1.5 text-[11px] font-bold" style={{ color: 'var(--accent-strong)' }}>
+                    第 {p.page} 页
+                  </div>
+                  <p className="whitespace-pre-wrap">{p.text}</p>
                 </div>
-                <p className="whitespace-pre-wrap">{p.text}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )
         ) : null}
       </Modal>
     </>

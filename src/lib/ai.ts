@@ -1028,6 +1028,12 @@ export interface StreamCallbacks {
   onError: (message: string) => void
 }
 
+export interface StreamImageInput {
+  mimeType: string
+  base64: string
+  dataUrl: string
+}
+
 /** 统一 API 流式对话（支持 Google Gemini / ChatGPT / DeepSeek / 自定义 OpenAI 兼容接口） */
 export async function streamAPIChat(
   config: AIConfig,
@@ -1035,6 +1041,7 @@ export async function streamAPIChat(
   userText: string,
   callbacks: StreamCallbacks,
   signal: AbortSignal,
+  images?: StreamImageInput[],
 ): Promise<void> {
   const vendor = getAPIVendorMeta(config.apiVendor)
   const profile = getActiveAPIProfile(config)
@@ -1054,6 +1061,12 @@ export async function streamAPIChat(
 
   if (vendor.protocol === 'gemini') {
     const url = `${baseUrl}/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`
+    const userParts: Array<Record<string, unknown>> = [{ text: userText }]
+    if (images && images.length > 0) {
+      for (const img of images) {
+        userParts.push({ inlineData: { mimeType: img.mimeType, data: img.base64 } })
+      }
+    }
     const contents = [
       ...history
         .filter((m) => m.content.trim().length > 0)
@@ -1062,7 +1075,7 @@ export async function streamAPIChat(
           role: m.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: m.content }],
         })),
-      { role: 'user', parts: [{ text: userText }] },
+      { role: 'user', parts: userParts },
     ]
 
     const body: Record<string, unknown> = { contents }
@@ -1130,14 +1143,24 @@ export async function streamAPIChat(
 
   // OpenAI / DeepSeek / 自定义兼容协议 (/chat/completions SSE)
   const url = `${baseUrl}/chat/completions`
-  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = []
+  const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: unknown }> = []
   if (systemText) {
     messages.push({ role: 'system', content: systemText })
   }
   for (const m of history.filter((x) => x.content.trim().length > 0).slice(-20)) {
     messages.push({ role: m.role, content: m.content })
   }
-  messages.push({ role: 'user', content: userText })
+  if (images && images.length > 0 && vendor.id !== 'deepseek') {
+    messages.push({
+      role: 'user',
+      content: [
+        { type: 'text', text: userText },
+        ...images.map((img) => ({ type: 'image_url', image_url: { url: img.dataUrl } })),
+      ],
+    })
+  } else {
+    messages.push({ role: 'user', content: userText })
+  }
 
   try {
     callbacks.onStatus?.(`正在连接 ${vendor.shortLabel}…`)

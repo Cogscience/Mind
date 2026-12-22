@@ -3,7 +3,7 @@ import { uid } from './utils'
 import { parseCanvasDocument } from './canvasNote'
 import type { Note } from '../types'
 
-export type ResearchSourceKind = 'pdf' | 'docx' | 'md' | 'txt' | 'canvas' | 'web' | 'paste'
+export type ResearchSourceKind = 'pdf' | 'docx' | 'md' | 'txt' | 'canvas' | 'web' | 'image' | 'paste'
 
 export interface ResearchSourcePage {
   page: number
@@ -15,6 +15,7 @@ export interface ResearchSource {
   name: string
   kind: ResearchSourceKind
   filePath?: string
+  imageDataUrl?: string
   checked: boolean
   addedAt: string
   charCount: number
@@ -27,6 +28,7 @@ export interface CitationRef {
   sourceName: string
   page: number
   excerpt: string
+  imageDataUrl?: string
 }
 
 export interface NotebookMessage {
@@ -219,24 +221,34 @@ function extractQueryTerms(query: string): string[] {
   return Array.from(terms)
 }
 
+export interface GroundedImagePayload {
+  mimeType: string
+  base64: string
+  dataUrl: string
+}
+
 /**
  * 构建严格有据问答（NotebookLM 风格）的上下文与引用编号表：
  * - 总字数 <= 90,000 时全量纳入全部已勾选页，零信息丢失；
- * - 超长时按相关性打分精选最相关片段，同时确保每份勾选来源至少保留首页概览。
+ * - 超长时按相关性打分精选最相关片段，同时确保每份勾选来源至少保留首页概览；
+ * - 若包含勾选的图片资料，同时返回多模态图片数组与本地路径提示。
  */
 export function buildGroundedContext(
   sources: ResearchSource[],
   question: string,
   maxTotalChars = 90000,
-): { prompt: string; citations: CitationRef[] } {
-  const checkedSources = sources.filter((s) => s.checked && s.pages.length > 0)
+): { prompt: string; citations: CitationRef[]; images: GroundedImagePayload[] } {
+  const checkedSources = sources.filter((s) => s.checked && (s.pages.length > 0 || s.imageDataUrl))
   if (checkedSources.length === 0) {
-    return { prompt: question, citations: [] }
+    return { prompt: question, citations: [], images: [] }
   }
 
   interface CandidateChunk {
     sourceId: string
     sourceName: string
+    kind: ResearchSourceKind
+    filePath?: string
+    imageDataUrl?: string
     page: number
     text: string
     score: number
@@ -246,12 +258,29 @@ export function buildGroundedContext(
   const allChunks: CandidateChunk[] = []
   let orderIdx = 0
   for (const src of checkedSources) {
+    if (src.kind === 'image') {
+      allChunks.push({
+        sourceId: src.id,
+        sourceName: src.name,
+        kind: 'image',
+        filePath: src.filePath,
+        imageDataUrl: src.imageDataUrl,
+        page: 1,
+        text: src.filePath
+          ? `图片资料「${src.name}」（本地路径：${src.filePath}，请直接读取该图片中的文字、图表与数据并结合回答）`
+          : `图片资料「${src.name}」（已随本消息附带图片，请直接识别图片中的文字、图表与数据并结合回答）`,
+        score: 100,
+        order: orderIdx++,
+      })
+      continue
+    }
     for (const p of src.pages) {
       const text = p.text.trim()
       if (!text) continue
       allChunks.push({
         sourceId: src.id,
         sourceName: src.name,
+        kind: src.kind,
         page: p.page,
         text,
         score: 0,
@@ -266,6 +295,7 @@ export function buildGroundedContext(
   if (totalChars > maxTotalChars) {
     const terms = extractQueryTerms(question)
     for (const chunk of allChunks) {
+      if (chunk.kind === 'image') continue
       const lower = chunk.text.toLowerCase()
       let score = 0
       for (const t of terms) {
@@ -303,6 +333,7 @@ export function buildGroundedContext(
 
   const citations: CitationRef[] = []
   const contextBlocks: string[] = []
+  const images: GroundedImagePayload[] = []
 
   selected.forEach((chunk, idx) => {
     const num = idx + 1
@@ -312,13 +343,24 @@ export function buildGroundedContext(
       sourceName: chunk.sourceName,
       page: chunk.page,
       excerpt: chunk.text.slice(0, 600),
+      imageDataUrl: chunk.imageDataUrl,
     })
-    contextBlocks.push(`[${num}] 来源：${chunk.sourceName}（第 ${chunk.page} 页）\n${chunk.text}`)
+    if (chunk.kind === 'image') {
+      contextBlocks.push(`[${num}] 图片来源：${chunk.sourceName}\n${chunk.text}`)
+      if (chunk.imageDataUrl) {
+        const m = chunk.imageDataUrl.match(/^data:(image\/[^;]+);base64,(.+)$/)
+        if (m) {
+          images.push({ mimeType: m[1], base64: m[2], dataUrl: chunk.imageDataUrl })
+        }
+      }
+    } else {
+      contextBlocks.push(`[${num}] 来源：${chunk.sourceName}（第 ${chunk.page} 页）\n${chunk.text}`)
+    }
   })
 
   const prompt = [
     '你现在处于 Mind「科研资料库（严格有据问答）」模式，类似 Google NotebookLM。请严格遵守以下规则：',
-    '1. 只能依据下方提供的编号资料片段回答问题，严禁编造、臆测或引入资料之外的事实。',
+    '1. 只能依据下方提供的编号资料片段（含附带的图片资料）回答问题，严禁编造、臆测或引入资料之外的事实。',
     '2. 每当你陈述来自某条资料的事实、数据、观点或方法时，必须在对应句子的末尾（标点符号之前）标注对应资料编号，例如 `[1]` 或 `[1][3]`。不要合并写成 `[1-3]` 或 `[1, 2]`，请统一写成独立方括号如 `[1][2]`。',
     '3. 如果下方资料中没有提及用户所问的内容，请直接明确说明「当前勾选的资料中未提及该内容」，不要硬编。',
     '4. 请用清晰、严谨、结构化的中文学术风格作答；末尾不需要再手动重复列出参考文献清单（系统会自动提供点击溯源）。',
@@ -330,7 +372,7 @@ export function buildGroundedContext(
     `用户问题：${question}`,
   ].join('\n')
 
-  return { prompt, citations }
+  return { prompt, citations, images }
 }
 
 interface NotebookLMStoreState {

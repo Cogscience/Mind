@@ -239,9 +239,10 @@ export interface ParsedNotebookPage {
 export interface ParsedNotebookFile {
   name: string
   path: string
-  kind: 'pdf' | 'docx' | 'md' | 'txt' | 'canvas' | 'web'
+  kind: 'pdf' | 'docx' | 'md' | 'txt' | 'canvas' | 'web' | 'image'
   pages: ParsedNotebookPage[]
   totalChars: number
+  imageDataUrl?: string
   error?: string
 }
 

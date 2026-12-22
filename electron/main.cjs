@@ -2098,6 +2098,7 @@ public class MindVoiceKey {
   }
 
   async function parseNotebookFilePaths(filePaths) {
+    const imageExts = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'])
     const files = []
     for (const filePath of filePaths) {
       if (!filePath || typeof filePath !== 'string' || !fs.existsSync(filePath)) continue
@@ -2109,7 +2110,28 @@ public class MindVoiceKey {
       const name = path.basename(filePath)
       const ext = path.extname(filePath).toLowerCase()
       try {
-        if (ext === '.pdf' || ext === '.docx') {
+        if (imageExts.has(ext)) {
+          const mime =
+            ext === '.jpg' || ext === '.jpeg'
+              ? 'image/jpeg'
+              : ext === '.webp'
+                ? 'image/webp'
+                : ext === '.gif'
+                  ? 'image/gif'
+                  : ext === '.bmp'
+                    ? 'image/bmp'
+                    : 'image/png'
+          const base64 = fs.readFileSync(filePath).toString('base64')
+          const imageDataUrl = `data:${mime};base64,${base64}`
+          files.push({
+            name,
+            path: filePath,
+            kind: 'image',
+            imageDataUrl,
+            pages: [{ page: 1, text: `[图片资料：${name}]\n本地路径：${filePath}` }],
+            totalChars: name.length,
+          })
+        } else if (ext === '.pdf' || ext === '.docx') {
           const res = await extractDocumentViaPython(filePath)
           const pages = res.pages || []
           const totalChars = pages.reduce((sum, p) => sum + String(p.text || '').length, 0)
@@ -2194,10 +2216,13 @@ public class MindVoiceKey {
 
   ipcMain.handle('mind:notebook:pick-and-parse-files', async (_event, defaultPath) => {
     const options = {
-      title: '导入资料到科研资料库（支持 PDF / Word / Markdown / TXT / 画布）',
+      title: '导入资料到科研资料库（支持 PDF / Word / 图片 / Markdown / TXT / 画布）',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: '科研文献与笔记', extensions: ['pdf', 'docx', 'md', 'txt', 'canvas', 'json', 'csv'] },
+        {
+          name: '科研文献、图片与笔记',
+          extensions: ['pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'md', 'txt', 'canvas', 'json', 'csv'],
+        },
         { name: '所有文件', extensions: ['*'] },
       ],
     }
@@ -2242,6 +2267,24 @@ public class MindVoiceKey {
       const contentType = (res.headers.get('content-type') || '').toLowerCase()
       const parsedUrl = new URL(urlStr)
       const fallbackName = decodeURIComponent(path.basename(parsedUrl.pathname) || parsedUrl.hostname)
+
+      // 若网址本身是图片链接，直接转成图片资料
+      if (contentType.startsWith('image/')) {
+        const mime = contentType.split(';')[0].trim() || 'image/png'
+        const buf = Buffer.from(await res.arrayBuffer())
+        const imageDataUrl = `data:${mime};base64,${buf.toString('base64')}`
+        return {
+          ok: true,
+          file: {
+            name: fallbackName || '网络图片',
+            path: urlStr,
+            kind: 'image',
+            imageDataUrl,
+            pages: [{ page: 1, text: `[网络图片资料：${fallbackName}]\n来源网址：${urlStr}` }],
+            totalChars: fallbackName.length,
+          },
+        }
+      }
 
       // 若网址本身是 PDF 文件（如 arXiv / bioRxiv / 论文直链），下载到临时文件按页解析
       if (contentType.includes('application/pdf') || parsedUrl.pathname.toLowerCase().endsWith('.pdf')) {
