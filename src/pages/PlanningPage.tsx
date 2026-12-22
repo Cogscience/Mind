@@ -78,7 +78,7 @@ export function PlanningPage({
     <>
       {!embedded ? (
         <PageHeader
-          title="学习计划"
+          title="计划"
           description={`长期宏观规划 · ${year} 年目标 ${yearDone}/${yearGoals.length}、月度目标 ${monthDone}/${monthGoals.length} 已完成`}
           actions={
             <div className="flex items-center gap-1 rounded-xl border border-navy-100 bg-white p-1 dark:border-ink-800 dark:bg-ink-900">

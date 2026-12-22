@@ -276,7 +276,7 @@ function ConnectionLabelEditor({
             }}
             data-placeholder="输入连线文字…"
             className={cn(
-              'min-w-[36px] max-w-[260px] cursor-text select-text whitespace-pre-wrap break-words rounded-lg px-2 py-0.5 text-center text-[12.5px] font-medium text-navy-900 outline-none dark:text-ink-50',
+              'w-max min-w-[40px] max-w-[260px] cursor-text select-text whitespace-pre-wrap break-words rounded-lg px-2 py-0.5 text-center text-[12.5px] font-medium text-navy-900 outline-none dark:text-ink-50',
               editing
                 ? 'border border-accent-400 bg-white/95 shadow-md dark:bg-[#1e2028]/95'
                 : 'bg-white/75 backdrop-blur-sm dark:bg-[#191b22]/80',

@@ -123,7 +123,7 @@ export function ResourcesPage() {
   return (
     <>
       <PageHeader
-        title="网站资源"
+        title="资源"
         description="常用数据库、预印本、脑成像平台与写作 / 统计工具的网站入口，点击在新标签页打开。"
         actions={
           <Button variant="primary" onClick={openCreate}>

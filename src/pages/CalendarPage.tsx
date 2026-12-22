@@ -112,7 +112,7 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean }) {
     <>
       {!embedded ? (
         <PageHeader
-          title="学习计划"
+          title="计划"
           description={`周视图把一周铺开，按全天 / 上午 / 下午 / 晚上排期；任务块颜色跟随所属项目。本周 ${weekTasks.length} 项任务，已完成 ${weekDone} 项。`}
           actions={
             <Button variant="primary" onClick={() => openEditor(null, { scheduledDate: selectedDate })}>

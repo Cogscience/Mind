@@ -249,7 +249,7 @@ export function TasksPage() {
   return (
     <>
       <PageHeader
-        title="项目管理"
+        title="项目"
         description={`共 ${projects.length} 个项目、${projectStages.length} 个子项目、${visibleTasks.length} 条任务`}
         actions={
           <>

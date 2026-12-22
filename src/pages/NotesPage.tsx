@@ -77,7 +77,7 @@ export function NotesPage() {
   }
 
   const handleCreateCanvasNote = (folderId: string) => {
-    const id = createNote(folderId, '未命名笔记')
+    const id = createNote(folderId, '未命名画布')
     setActiveFolderId(folderId)
     setActiveNoteId(id)
   }
@@ -125,7 +125,7 @@ export function NotesPage() {
 
         <ConfirmDialog
           open={Boolean(pendingDeleteNote)}
-          title="删除笔记"
+          title="删除画布"
           description={`确认删除「${pendingDeleteNote?.title ?? ''}」？删除后可在侧边栏点「撤销」找回。`}
           confirmText="确认删除"
           danger
@@ -148,7 +148,7 @@ export function NotesPage() {
       <>
         <PageHeader
           title={activeFolder.name}
-          description={`共 ${folderNotes.length} 篇万能画布笔记 · 点击任意笔记进入无限画布`}
+          description={`共 ${folderNotes.length} 个无限画布 · 点击任意画布进入自由排版`}
           actions={
             <>
               <Button onClick={() => { setActiveFolderId(null); setQuery('') }}>
@@ -157,7 +157,7 @@ export function NotesPage() {
               </Button>
               <Button variant="primary" onClick={() => handleCreateCanvasNote(activeFolder.id)}>
                 <FilePlus2 size={14} />
-                新建笔记
+                新建画布
               </Button>
             </>
           }
@@ -169,7 +169,7 @@ export function NotesPage() {
             <TextInput
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索当前文件夹内的笔记..."
+              placeholder="搜索当前文件夹内的画布..."
               className="pl-8"
             />
           </div>
@@ -179,12 +179,12 @@ export function NotesPage() {
           <div className="card p-10">
             <EmptyState
               icon={<Layers size={28} />}
-              title="这个文件夹里还没有笔记"
-              description="点击「新建笔记」打开一张无空间限制的无限画布，自由拖入文本框、图片、思维导图与表格。"
+              title="这个文件夹里还没有画布"
+              description="点击「新建画布」打开一张无空间限制的无限画布，自由拖入文本框、图片、思维导图与表格。"
               action={
                 <Button variant="primary" onClick={() => handleCreateCanvasNote(activeFolder.id)}>
                   <FilePlus2 size={14} />
-                  新建画布笔记
+                  新建画布
                 </Button>
               }
             />
@@ -210,10 +210,10 @@ export function NotesPage() {
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="line-clamp-1 text-[15px] font-bold text-navy-900 dark:text-ink-50">
-                        {note.title || '未命名笔记'}
+                        {note.title || '未命名画布'}
                       </h3>
                       <IconButton
-                        title="删除笔记"
+                        title="删除画布"
                         className="h-6 w-6 shrink-0 opacity-0 transition-opacity hover:bg-danger-50 hover:text-danger-500 group-hover:opacity-100 dark:hover:bg-danger-900/30"
                         onClick={(e) => {
                           e.stopPropagation()
@@ -265,7 +265,7 @@ export function NotesPage() {
 
         <ConfirmDialog
           open={Boolean(pendingDeleteNote)}
-          title="删除笔记"
+          title="删除画布"
           description={`确认删除「${pendingDeleteNote?.title ?? ''}」？删除后可在侧边栏点「撤销」找回。`}
           confirmText="确认删除"
           danger
@@ -283,8 +283,8 @@ export function NotesPage() {
   return (
     <>
       <PageHeader
-        title="笔记"
-        description="万能无限画布笔记 · 先按文件夹归类，点进笔记即可自由拖放文本框、图片、思维导图与表格。"
+        title="画布"
+        description="无限自由画布 · 先按文件夹归类，点进画布即可自由拖放文本框、图片、思维导图、表格与连接线。"
         actions={
           <Button variant="primary" onClick={handleCreateFolder}>
             <FolderPlus size={14} />
@@ -299,7 +299,7 @@ export function NotesPage() {
           <TextInput
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索文件夹或笔记..."
+            placeholder="搜索文件夹或画布..."
             className="pl-8"
           />
         </div>
@@ -309,8 +309,8 @@ export function NotesPage() {
         <div className="card p-10">
           <EmptyState
             icon={<Folder size={30} />}
-            title={notebooks.length === 0 ? '还没有笔记文件夹' : '未找到匹配的文件夹'}
-            description="点击「新建文件夹」建立你的知识分类，再点进去创建无限画布笔记。"
+            title={notebooks.length === 0 ? '还没有画布文件夹' : '未找到匹配的文件夹'}
+            description="点击「新建文件夹」建立你的知识分类，再点进去创建无限画布。"
             action={
               <Button variant="primary" onClick={handleCreateFolder}>
                 <FolderPlus size={14} />
@@ -357,7 +357,7 @@ export function NotesPage() {
                     </div>
                     <div className="flex items-center gap-1">
                       <Badge className="border-navy-100 bg-white/80 text-navy-500 dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
-                        {folderItems.length} 篇
+                        {folderItems.length} 个
                       </Badge>
                       <IconButton
                         title="重命名文件夹"
@@ -415,11 +415,11 @@ export function NotesPage() {
                     <div className="mt-2 space-y-1">
                       {folderItems.slice(0, 2).map((item) => (
                         <p key={item.id} className="truncate text-[12px] text-navy-400 dark:text-ink-400">
-                          · {item.title || '未命名笔记'}
+                          · {item.title || '未命名画布'}
                         </p>
                       ))}
                       {folderItems.length === 0 ? (
-                        <p className="text-[12px] text-navy-300 dark:text-ink-500">点击进入并新建画布笔记</p>
+                        <p className="text-[12px] text-navy-300 dark:text-ink-500">点击进入并新建画布</p>
                       ) : null}
                     </div>
                   </div>
@@ -438,7 +438,7 @@ export function NotesPage() {
       <ConfirmDialog
         open={Boolean(pendingDeleteFolder)}
         title="删除文件夹"
-        description={`确认删除「${pendingDeleteFolder?.name ?? ''}」及其中的全部笔记？删除后可在侧边栏点「撤销」找回。`}
+        description={`确认删除「${pendingDeleteFolder?.name ?? ''}」及其中的全部画布？删除后可在侧边栏点「撤销」找回。`}
         confirmText="确认删除"
         danger
         onCancel={() => setPendingDeleteFolder(null)}

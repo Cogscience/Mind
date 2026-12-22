@@ -23,7 +23,7 @@ const NAV = [
   { to: '/ai', label: 'AI', icon: Sparkles },
   { to: '/study-plan', label: '计划', icon: CalendarRange },
   { to: '/tasks', label: '项目', icon: ListChecks },
-  { to: '/notes', label: '笔记', icon: NotebookPen },
+  { to: '/notes', label: '画布', icon: NotebookPen },
   { to: '/resources', label: '资源', icon: BookMarked },
   { to: '/settings', label: '设置', icon: Settings2 },
 ]

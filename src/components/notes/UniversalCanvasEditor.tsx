@@ -574,7 +574,7 @@ export function UniversalCanvasEditor({
           <input
             value={note.title}
             onChange={(e) => onChangeTitle(e.target.value)}
-            placeholder="未命名画布笔记"
+            placeholder="未命名画布"
             className="w-[150px] min-w-[100px] border-0 bg-transparent text-[15px] font-bold text-navy-900 outline-none placeholder:text-navy-300 sm:w-[210px] dark:text-ink-50"
           />
           <span className="hidden text-[11px] text-navy-400 md:inline dark:text-ink-500">
@@ -681,7 +681,7 @@ export function UniversalCanvasEditor({
             <Crosshair size={14} />
           </IconButton>
           <IconButton
-            title="删除这篇笔记"
+            title="删除这个画布"
             className="h-7 w-7 text-navy-400 hover:bg-danger-50 hover:text-danger-500 dark:hover:bg-danger-900/30"
             onClick={onDeleteNote}
           >
@@ -962,11 +962,6 @@ export function UniversalCanvasEditor({
               </div>
             )
           })}
-        </div>
-
-        {/* 左下角轻提示：缩放与平移说明 */}
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-navy-200/70 bg-white/80 px-2.5 py-1 text-[10.5px] text-navy-500 backdrop-blur-md dark:border-white/10 dark:bg-ink-900/80 dark:text-ink-400">
-          Ctrl + 滚轮缩放 · 拖动空白处平移 · 顶部按钮拖到任意位置添加 · 双击空白处新建文本
         </div>
       </div>
     </div>

@@ -23,7 +23,7 @@ export function StudyPlanPage({ initialView = 'week' }: { initialView?: StudyPla
   return (
     <>
       <PageHeader
-        title="学习计划"
+        title="计划"
         actions={
           <div
             data-study-plan-tabs
