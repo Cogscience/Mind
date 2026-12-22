@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     openDir: (folderName) => ipcRenderer.invoke('mind:canvas:open-dir', folderName),
     listFiles: (folderName) => ipcRenderer.invoke('mind:canvas:list-files', folderName),
     importFiles: (payload) => ipcRenderer.invoke('mind:canvas:import-files', payload),
+    importCanvasAttachment: (payload) => ipcRenderer.invoke('mind:canvas:import-canvas-attachment', payload),
     openFile: (filePath) => ipcRenderer.invoke('mind:canvas:open-file', filePath),
     revealFile: (filePath) => ipcRenderer.invoke('mind:canvas:reveal-file', filePath),
     deleteLocalFile: (filePath) => ipcRenderer.invoke('mind:canvas:delete-local-file', filePath),

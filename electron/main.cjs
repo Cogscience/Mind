@@ -2048,11 +2048,12 @@ public class MindVoiceKey {
       let sourcePaths = Array.isArray(payload?.filePaths) ? payload.filePaths.filter((p) => typeof p === 'string' && p.trim()) : []
       if (sourcePaths.length === 0) {
         const result = await dialog.showOpenDialog(mainWindow || undefined, {
-          title: '导入文件到资料文件夹（支持画布 / Word / Excel / PPT / PDF / TXT / 图片 / 任意文件）',
+          title: '导入文件到资料文件夹（支持任意格式文件）',
           properties: ['openFile', 'multiSelections'],
           filters: [
+            { name: '所有文件 (*.*)', extensions: ['*'] },
             {
-              name: '全部支持文件',
+              name: '科研 / 代码 / 办公常用文件',
               extensions: [
                 'canvas',
                 'json',
@@ -2061,20 +2062,34 @@ public class MindVoiceKey {
                 'xls',
                 'xlsx',
                 'csv',
+                'tsv',
                 'ppt',
                 'pptx',
                 'pdf',
                 'txt',
                 'md',
+                'py',
+                'ipynb',
+                'm',
+                'mat',
+                'r',
+                'edf',
+                'set',
+                'fdt',
+                'fif',
+                'nii',
+                'gz',
                 'png',
                 'jpg',
                 'jpeg',
                 'webp',
                 'gif',
                 'bmp',
+                'zip',
+                'rar',
+                '7z',
               ],
             },
-            { name: '所有文件', extensions: ['*'] },
           ],
         })
         if (result.canceled || !result.filePaths.length) {
@@ -2128,6 +2143,98 @@ public class MindVoiceKey {
         canvasFiles: [],
         error: err instanceof Error ? err.message : String(err),
       }
+    }
+  })
+
+  ipcMain.handle('mind:canvas:import-canvas-attachment', async (_event, payload) => {
+    try {
+      ensureCanvasRoot()
+      const folderDirName = sanitizeWinName(payload?.folderName, '未分类')
+      const attachDir = path.join(CANVAS_ROOT_DIR, folderDirName, '_files')
+      if (!fs.existsSync(attachDir)) fs.mkdirSync(attachDir, { recursive: true })
+
+      let sourcePaths = Array.isArray(payload?.filePaths)
+        ? payload.filePaths.filter((p) => typeof p === 'string' && p.trim())
+        : []
+      if (sourcePaths.length === 0) {
+        const result = await dialog.showOpenDialog(mainWindow || undefined, {
+          title: '选择要放入画布的文件（支持任意格式，如 .py / .m / .mat / Word / Excel / PPT / PDF）',
+          properties: ['openFile', 'multiSelections'],
+          filters: [
+            { name: '所有文件 (*.*)', extensions: ['*'] },
+            {
+              name: '科研 / 代码 / 办公文件',
+              extensions: [
+                'py',
+                'ipynb',
+                'm',
+                'mat',
+                'r',
+                'edf',
+                'set',
+                'fdt',
+                'fif',
+                'nii',
+                'gz',
+                'doc',
+                'docx',
+                'xls',
+                'xlsx',
+                'csv',
+                'tsv',
+                'ppt',
+                'pptx',
+                'pdf',
+                'txt',
+                'md',
+                'json',
+                'xml',
+                'zip',
+                'rar',
+                '7z',
+              ],
+            },
+          ],
+        })
+        if (result.canceled || !result.filePaths.length) {
+          return { ok: true, canceled: true, files: [] }
+        }
+        sourcePaths = result.filePaths
+      }
+
+      const files = []
+      for (const srcPath of sourcePaths) {
+        if (!fs.existsSync(srcPath)) continue
+        try {
+          if (fs.statSync(srcPath).isDirectory()) continue
+        } catch {
+          continue
+        }
+        const origName = path.basename(srcPath)
+        const ext = path.extname(origName).toLowerCase()
+        const base = path.basename(origName, ext)
+        const safeBase = sanitizeWinName(base, '文件')
+        let targetAbs = path.join(attachDir, `${safeBase}${ext}`)
+        let idx = 2
+        while (fs.existsSync(targetAbs) && path.resolve(targetAbs).toLowerCase() !== path.resolve(srcPath).toLowerCase()) {
+          targetAbs = path.join(attachDir, `${safeBase} (${idx})${ext}`)
+          idx += 1
+        }
+        if (path.resolve(targetAbs).toLowerCase() !== path.resolve(srcPath).toLowerCase()) {
+          fs.copyFileSync(srcPath, targetAbs)
+        }
+        const stat = fs.statSync(targetAbs)
+        files.push({
+          name: origName,
+          path: targetAbs,
+          ext,
+          size: stat.size,
+          updatedAt: stat.mtime.toISOString(),
+        })
+      }
+      return { ok: true, files }
+    } catch (err) {
+      return { ok: false, files: [], error: err instanceof Error ? err.message : String(err) }
     }
   })
 

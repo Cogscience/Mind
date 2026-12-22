@@ -2,13 +2,22 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  Code2,
   Crosshair,
+  Database,
+  File,
+  FileArchive,
+  FileSpreadsheet,
+  FileText,
+  FolderOpen,
   GitBranch,
   GripHorizontal,
   Image as ImageIcon,
   Link2,
   Minus,
+  Paperclip,
   Plus,
+  Presentation,
   Table2,
   Trash2,
   Type,
@@ -27,7 +36,9 @@ import {
   type TextCanvasBlock,
 } from '../../lib/canvasNote'
 import { formatTimeFromISO } from '../../lib/date'
+import { isDesktopHost } from '../../lib/desktopBridge'
 import { cn, uid } from '../../lib/utils'
+import { toast } from '../../store/ui'
 import { Badge, Button, IconButton } from '../ui'
 import { CanvasConnectionsLayer } from './CanvasConnectionsLayer'
 import { MindMapBlock } from './MindMapBlock'
@@ -52,9 +63,28 @@ const TOOL_ITEMS: Array<{
 }> = [
   { type: 'text', label: '文本框', icon: Type, hint: '拖到画布任意位置添加文本' },
   { type: 'image', label: '图片', icon: ImageIcon, hint: '拖到画布任意位置添加图片（也支持 Ctrl+V 粘贴截图）' },
+  { type: 'file', label: '文件', icon: Paperclip, hint: '拖到画布任意位置导入任意格式文件（双击用系统默认程序打开）' },
   { type: 'mindmap', label: '思维导图', icon: GitBranch, hint: '拖到画布任意位置添加可编辑思维导图' },
   { type: 'table', label: '表格', icon: Table2, hint: '拖到画布任意位置添加可编辑表格' },
 ]
+
+function getCanvasFileVisual(ext: string): { icon: typeof FileText; colorClass: string } {
+  const e = (ext || '').toLowerCase()
+  if (e === '.py' || e === '.ipynb') return { icon: Code2, colorClass: 'text-blue-400' }
+  if (e === '.m') return { icon: Code2, colorClass: 'text-orange-400' }
+  if (e === '.mat' || e === '.edf' || e === '.fif' || e === '.set' || e === '.nii' || e === '.gz') {
+    return { icon: Database, colorClass: 'text-cyan-400' }
+  }
+  if (e === '.doc' || e === '.docx') return { icon: FileText, colorClass: 'text-sky-400' }
+  if (e === '.xls' || e === '.xlsx' || e === '.csv' || e === '.tsv') {
+    return { icon: FileSpreadsheet, colorClass: 'text-emerald-400' }
+  }
+  if (e === '.ppt' || e === '.pptx') return { icon: Presentation, colorClass: 'text-amber-400' }
+  if (e === '.pdf') return { icon: FileText, colorClass: 'text-rose-400' }
+  if (e === '.zip' || e === '.rar' || e === '.7z') return { icon: FileArchive, colorClass: 'text-purple-400' }
+  if (e === '.txt' || e === '.md') return { icon: FileText, colorClass: 'text-slate-300' }
+  return { icon: File, colorClass: 'text-accent-400' }
+}
 
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -172,8 +202,54 @@ export function UniversalCanvasEditor({
     }
   }, [])
 
+  const pickAttachmentForBlock = useCallback(
+    async (blockId: string, originX: number, originY: number) => {
+      if (!isDesktopHost() || !window.mindDesktop?.canvas?.importCanvasAttachment) {
+        toast('在画布中直接导入本地文件并双击打开需要在桌面端 Mind 中使用', 'warning')
+        return
+      }
+      const res = await window.mindDesktop.canvas.importCanvasAttachment({ folderName })
+      if (res.canceled) return
+      if (!res.ok || res.files.length === 0) {
+        toast(res.error || '导入文件失败', 'danger')
+        return
+      }
+      const [first, ...rest] = res.files
+      mutateDoc((prev) => {
+        let maxZ = prev.blocks.reduce((m, b) => Math.max(m, b.zIndex || 1), 1)
+        const updated = prev.blocks.map((b) =>
+          b.id === blockId && b.type === 'file'
+            ? {
+                ...b,
+                fileName: first.name,
+                filePath: first.path,
+                ext: first.ext,
+                size: first.size,
+              }
+            : b,
+        )
+        const extras = rest.map((f, idx) => {
+          maxZ += 1
+          return createBlockAt('file', originX, originY + (idx + 1) * 92, maxZ, {
+            fileName: f.name,
+            filePath: f.path,
+            ext: f.ext,
+            size: f.size,
+          })
+        })
+        return { ...prev, blocks: [...updated, ...extras] }
+      })
+    },
+    [folderName, mutateDoc],
+  )
+
   const spawnBlock = useCallback(
-    (type: CanvasBlockType, worldX: number, worldY: number, extra?: { src?: string; text?: string }) => {
+    (
+      type: CanvasBlockType,
+      worldX: number,
+      worldY: number,
+      extra?: { src?: string; text?: string; fileName?: string; filePath?: string; ext?: string; size?: number },
+    ) => {
       const maxZ = docRef.current.blocks.reduce((m, b) => Math.max(m, b.zIndex || 1), 1)
       const block = createBlockAt(type, worldX, worldY, maxZ + 1, extra)
       mutateDoc((prev) => ({
@@ -184,10 +260,12 @@ export function UniversalCanvasEditor({
       if (type === 'image' && !extra?.src) {
         setPendingImageBlockId(block.id)
         window.setTimeout(() => fileInputRef.current?.click(), 20)
+      } else if (type === 'file' && !extra?.filePath) {
+        window.setTimeout(() => void pickAttachmentForBlock(block.id, worldX, worldY), 20)
       }
       return block
     },
-    [mutateDoc],
+    [mutateDoc, pickAttachmentForBlock],
   )
 
   const bringToFront = useCallback(
@@ -447,8 +525,10 @@ export function UniversalCanvasEditor({
 
     const onMove = (ev: PointerEvent) => {
       const z = docRef.current.viewport.zoom || 1
-      const nw = Math.max(180, Math.round(origW + (ev.clientX - startX) / z))
-      const nh = Math.max(110, Math.round(origH + (ev.clientY - startY) / z))
+      const minW = block.type === 'file' ? 140 : 180
+      const minH = block.type === 'file' ? 56 : 110
+      const nw = Math.max(minW, Math.round(origW + (ev.clientX - startX) / z))
+      const nh = Math.max(minH, Math.round(origH + (ev.clientY - startY) / z))
       updateBlock(block.id, (b) => ({ ...b, width: nw, height: nh }))
     }
     const onUp = () => {
@@ -517,20 +597,42 @@ export function UniversalCanvasEditor({
     setDragOverCanvas(false)
     const world = screenToWorld(event.clientX, event.clientY)
 
-    // 1. 拖入本地图片文件
-    const droppedFiles = Array.from(event.dataTransfer.files ?? []).filter((f) => f.type.startsWith('image/'))
-    if (droppedFiles.length > 0) {
-      for (let i = 0; i < droppedFiles.length; i += 1) {
-        const src = await readFileAsDataUrl(droppedFiles[i]).catch(() => '')
+    // 1. 拖入本地文件（图片生成图片块，其他任意格式如 .py / .m / .mat / Word / Excel / PPT / PDF 生成文件块）
+    const allDropped = Array.from(event.dataTransfer.files ?? [])
+    if (allDropped.length > 0) {
+      const imageFiles = allDropped.filter((f) => f.type.startsWith('image/'))
+      const otherFiles = allDropped.filter((f) => !f.type.startsWith('image/'))
+
+      for (let i = 0; i < imageFiles.length; i += 1) {
+        const src = await readFileAsDataUrl(imageFiles[i]).catch(() => '')
         if (src) spawnBlock('image', world.x + i * 32, world.y + i * 32, { src })
+      }
+
+      if (otherFiles.length > 0 && isDesktopHost() && window.mindDesktop?.canvas?.importCanvasAttachment && window.mindDesktop?.notebook?.getPathForFile) {
+        const paths = otherFiles
+          .map((f) => window.mindDesktop!.notebook!.getPathForFile(f))
+          .filter((p) => Boolean(p))
+        if (paths.length > 0) {
+          const res = await window.mindDesktop.canvas.importCanvasAttachment({ folderName, filePaths: paths })
+          if (res.ok && res.files.length > 0) {
+            res.files.forEach((f, idx) => {
+              spawnBlock('file', world.x, world.y + (imageFiles.length + idx) * 92, {
+                fileName: f.name,
+                filePath: f.path,
+                ext: f.ext,
+                size: f.size,
+              })
+            })
+          }
+        }
       }
       return
     }
 
     // 2. 从顶部工具栏拖入组件按钮
     const toolType = event.dataTransfer.getData('application/x-mind-canvas-tool') as CanvasBlockType
-    if (toolType === 'text' || toolType === 'image' || toolType === 'mindmap' || toolType === 'table') {
-      spawnBlock(toolType, world.x - 160, world.y - 60)
+    if (toolType === 'text' || toolType === 'image' || toolType === 'file' || toolType === 'mindmap' || toolType === 'table') {
+      spawnBlock(toolType, world.x - 140, world.y - 45)
     }
   }
 
@@ -836,9 +938,11 @@ export function UniversalCanvasEditor({
                         ? '拖动文本'
                         : block.type === 'image'
                           ? '拖动图片'
-                          : block.type === 'mindmap'
-                            ? '拖动思维导图'
-                            : '拖动表格'}
+                          : block.type === 'file'
+                            ? '拖动文件'
+                            : block.type === 'mindmap'
+                              ? '拖动思维导图'
+                              : '拖动表格'}
                     </span>
                   </div>
 
@@ -856,6 +960,31 @@ export function UniversalCanvasEditor({
                       >
                         <Upload size={11} />
                       </button>
+                    ) : null}
+
+                    {block.type === 'file' ? (
+                      <>
+                        <button
+                          type="button"
+                          title="更换文件"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => void pickAttachmentForBlock(block.id, block.x, block.y)}
+                          className="rounded p-1 text-navy-500 hover:bg-navy-100 hover:text-navy-900 dark:text-ink-300 dark:hover:bg-white/10 dark:hover:text-white"
+                        >
+                          <Upload size={11} />
+                        </button>
+                        {block.filePath ? (
+                          <button
+                            type="button"
+                            title="在文件夹中定位"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={() => void window.mindDesktop?.canvas?.revealFile(block.filePath)}
+                            className="rounded p-1 text-navy-500 hover:bg-navy-100 hover:text-navy-900 dark:text-ink-300 dark:hover:bg-white/10 dark:hover:text-white"
+                          >
+                            <FolderOpen size={11} />
+                          </button>
+                        ) : null}
+                      </>
                     ) : null}
 
                     <button
@@ -926,6 +1055,54 @@ export function UniversalCanvasEditor({
                         />
                       )}
                     </div>
+                  ) : null}
+
+                  {block.type === 'file' ? (
+                    block.filePath ? (
+                      (() => {
+                        const vis = getCanvasFileVisual(block.ext)
+                        const FileIcon = vis.icon
+                        return (
+                          <div
+                            title={`双击用系统默认程序打开：${block.fileName}`}
+                            onPointerDown={(e) => startDragBlock(block, e)}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation()
+                              if (!isDesktopHost() || !window.mindDesktop?.canvas?.openFile) {
+                                toast('双击使用系统默认程序打开需要在桌面端 Mind 中使用', 'warning')
+                                return
+                              }
+                              void window.mindDesktop.canvas.openFile(block.filePath).then((res) => {
+                                if (!res.ok) toast(res.error || '打开文件失败', 'danger')
+                              })
+                            }}
+                            className="flex h-full w-full cursor-pointer select-none items-center gap-3 rounded-2xl px-3.5 py-2.5 transition-colors"
+                          >
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 dark:bg-white/[0.07]">
+                              <FileIcon size={20} className={vis.colorClass} />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[13.5px] font-semibold text-navy-900 dark:text-ink-50">
+                                {block.fileName}
+                              </p>
+                              <p className="mt-0.5 truncate font-mono text-[11px] text-navy-400 dark:text-ink-400">
+                                {(block.ext || '').replace(/^\./, '').toUpperCase() || 'FILE'} · 双击打开
+                              </p>
+                            </div>
+                          </div>
+                        )
+                      })()
+                    ) : (
+                      <button
+                        type="button"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => void pickAttachmentForBlock(block.id, block.x, block.y)}
+                        className="flex h-full w-full items-center justify-center gap-2 rounded-xl border border-dashed border-navy-200 px-3 text-[12px] text-navy-400 hover:border-accent-400 hover:text-accent-500 dark:border-white/20 dark:text-ink-400"
+                      >
+                        <Paperclip size={16} />
+                        <span>点击选择文件，或直接拖文件进来</span>
+                      </button>
+                    )
                   ) : null}
 
                   {block.type === 'mindmap' ? (

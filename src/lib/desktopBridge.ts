@@ -251,6 +251,12 @@ export interface MindDesktopCanvasBridge {
     canvasFiles: ImportedCanvasRawFile[]
     error?: string
   }>
+  importCanvasAttachment: (payload: { folderName: string; filePaths?: string[] }) => Promise<{
+    ok: boolean
+    canceled?: boolean
+    files: LocalResourceFileItem[]
+    error?: string
+  }>
   openFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>
   revealFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>
   deleteLocalFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>

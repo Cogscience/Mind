@@ -2,7 +2,7 @@ import { uid } from './utils'
 
 export const CANVAS_MARKER = '<!--MIND_CANVAS_V1-->'
 
-export type CanvasBlockType = 'text' | 'image' | 'mindmap' | 'table'
+export type CanvasBlockType = 'text' | 'image' | 'mindmap' | 'table' | 'file'
 
 export interface MindMapNode {
   id: string
@@ -56,7 +56,20 @@ export interface TableCanvasBlock extends CanvasBlockBase {
   cellStyles?: Record<string, TableCellStyle>
 }
 
-export type CanvasBlock = TextCanvasBlock | ImageCanvasBlock | MindMapCanvasBlock | TableCanvasBlock
+export interface FileCanvasBlock extends CanvasBlockBase {
+  type: 'file'
+  fileName: string
+  filePath: string
+  ext: string
+  size?: number
+}
+
+export type CanvasBlock =
+  | TextCanvasBlock
+  | ImageCanvasBlock
+  | MindMapCanvasBlock
+  | TableCanvasBlock
+  | FileCanvasBlock
 
 export interface CanvasViewport {
   x: number
@@ -123,7 +136,7 @@ export function createBlockAt(
   x: number,
   y: number,
   zIndex: number,
-  extra?: { src?: string; text?: string },
+  extra?: { src?: string; text?: string; fileName?: string; filePath?: string; ext?: string; size?: number },
 ): CanvasBlock {
   const id = uid('blk')
   if (type === 'text') {
@@ -165,6 +178,21 @@ export function createBlockAt(
       height: 340,
       zIndex,
       root: createDefaultMindMapRoot(),
+    }
+  }
+  if (type === 'file') {
+    return {
+      id,
+      type: 'file',
+      x,
+      y,
+      width: 240,
+      height: 76,
+      zIndex,
+      fileName: extra?.fileName ?? '',
+      filePath: extra?.filePath ?? '',
+      ext: extra?.ext ?? '',
+      size: extra?.size,
     }
   }
   return {
@@ -288,7 +316,7 @@ export function summarizeCanvasNote(contentHtml: string): {
   counts: Record<CanvasBlockType, number>
 } {
   const doc = parseCanvasDocument(contentHtml)
-  const counts: Record<CanvasBlockType, number> = { text: 0, image: 0, mindmap: 0, table: 0 }
+  const counts: Record<CanvasBlockType, number> = { text: 0, image: 0, mindmap: 0, table: 0, file: 0 }
   let previewText = ''
   for (const blk of doc.blocks) {
     counts[blk.type] += 1
@@ -302,6 +330,8 @@ export function summarizeCanvasNote(contentHtml: string): {
         previewText = firstRow ? `表格：${firstRow}` : '表格模块'
       } else if (blk.type === 'image') {
         previewText = blk.caption ? `图片：${blk.caption}` : '包含图片模块'
+      } else if (blk.type === 'file') {
+        previewText = blk.fileName ? `文件：${blk.fileName}` : '包含文件模块'
       }
     }
   }

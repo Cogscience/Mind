@@ -1,8 +1,11 @@
 import {
   ArrowLeft,
   Check,
+  Code2,
+  Database,
   ExternalLink,
   File,
+  FileArchive,
   FilePlus2,
   FileSpreadsheet,
   FileText,
@@ -13,6 +16,7 @@ import {
   Globe,
   Image as ImageIcon,
   Layers,
+  Paperclip,
   Pencil,
   Presentation,
   Search,
@@ -65,6 +69,33 @@ function getFileVisual(ext: string): {
   }
   if (e === '.png' || e === '.jpg' || e === '.jpeg' || e === '.webp' || e === '.gif' || e === '.bmp') {
     return { label: '图片', colorClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30', icon: ImageIcon }
+  }
+  if (e === '.py' || e === '.ipynb') {
+    return {
+      label: e === '.ipynb' ? 'IPYNB' : 'PYTHON',
+      colorClass: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+      icon: Code2,
+    }
+  }
+  if (e === '.m') {
+    return { label: 'MATLAB', colorClass: 'bg-orange-500/15 text-orange-400 border-orange-500/30', icon: Code2 }
+  }
+  if (e === '.mat') {
+    return { label: 'MAT', colorClass: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30', icon: Database }
+  }
+  if (e === '.edf' || e === '.fif' || e === '.set' || e === '.fdt' || e === '.nii' || e === '.gz') {
+    return {
+      label: e.replace(/^\./, '').toUpperCase(),
+      colorClass: 'bg-teal-500/15 text-teal-400 border-teal-500/30',
+      icon: Database,
+    }
+  }
+  if (e === '.zip' || e === '.rar' || e === '.7z') {
+    return {
+      label: e.replace(/^\./, '').toUpperCase(),
+      colorClass: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+      icon: FileArchive,
+    }
   }
   if (e === '.md' || e === '.txt') {
     return {
@@ -555,6 +586,11 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
                       {summary.counts.table > 0 ? (
                         <span className="inline-flex items-center gap-0.5">
                           <Table2 size={11} /> {summary.counts.table}
+                        </span>
+                      ) : null}
+                      {summary.counts.file > 0 ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <Paperclip size={11} /> {summary.counts.file}
                         </span>
                       ) : null}
                       {summary.blockCount === 0 ? <span>空白画布</span> : null}
