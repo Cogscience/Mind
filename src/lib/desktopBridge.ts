@@ -231,6 +231,29 @@ export interface MindDesktopCanvasBridge {
   openDir: (folderName?: string) => Promise<{ ok: boolean; error?: string }>
 }
 
+export interface ParsedNotebookPage {
+  page: number
+  text: string
+}
+
+export interface ParsedNotebookFile {
+  name: string
+  path: string
+  kind: 'pdf' | 'docx' | 'md' | 'txt' | 'canvas'
+  pages: ParsedNotebookPage[]
+  totalChars: number
+  error?: string
+}
+
+export interface MindDesktopNotebookBridge {
+  pickAndParseFiles: (defaultPath?: string) => Promise<{
+    ok: boolean
+    canceled?: boolean
+    files: ParsedNotebookFile[]
+    error?: string
+  }>
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
@@ -246,6 +269,7 @@ interface MindDesktopBridge {
   computer?: MindDesktopComputerBridge
   skills?: MindDesktopSkillsBridge
   canvas?: MindDesktopCanvasBridge
+  notebook?: MindDesktopNotebookBridge
 }
 
 declare global {

@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  BookMarked,
   BookOpen,
   Bot,
   CalendarClock,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AISettingsCard } from '../components/settings/AISettingsCard'
+import { NotebookLMPanel } from '../components/ai/NotebookLMPanel'
 import { Modal } from '../components/ui/Modal'
 import {
   AGENT_VENDORS,
@@ -273,6 +275,7 @@ export function AIPage() {
   const [listening, setListening] = useState(false)
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [showConfigModal, setShowConfigModal] = useState(false)
+  const [notebookMode, setNotebookMode] = useState(false)
   const [slashIndex, setSlashIndex] = useState(0)
   const [slashDismissed, setSlashDismissed] = useState(false)
   const recognitionRef = useRef<{ stop: () => void } | null>(null)
@@ -787,6 +790,30 @@ export function AIPage() {
     })
   }
 
+  if (notebookMode) {
+    return (
+      <>
+        <NotebookLMPanel
+          onSwitchMainTab={(tab) => {
+            if (tab === 'notebook') return
+            setNotebookMode(false)
+            handleProviderSwitch(tab)
+          }}
+          onOpenConfig={() => setShowConfigModal(true)}
+        />
+        <Modal
+          open={showConfigModal}
+          title="AI设置"
+          subtitle="配置本地 Agent（Antigravity / Claude Code / Codex / 自定义）与多厂商 AI对话 API"
+          onClose={() => setShowConfigModal(false)}
+          width="max-w-3xl"
+        >
+          <AISettingsCard embedded />
+        </Modal>
+      </>
+    )
+  }
+
   return (
     <>
       <input
@@ -916,6 +943,14 @@ export function AIPage() {
                 >
                   <Sparkles size={13} />
                   AI对话
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotebookMode(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold text-navy-500 transition-all hover:text-navy-800 dark:text-ink-400 dark:hover:text-ink-100"
+                >
+                  <BookMarked size={13} />
+                  资料库
                 </button>
               </div>
 

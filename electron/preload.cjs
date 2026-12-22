@@ -66,4 +66,7 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     syncAll: (payload) => ipcRenderer.invoke('mind:canvas:sync-all', payload),
     openDir: (folderName) => ipcRenderer.invoke('mind:canvas:open-dir', folderName),
   },
+  notebook: {
+    pickAndParseFiles: (defaultPath) => ipcRenderer.invoke('mind:notebook:pick-and-parse-files', defaultPath),
+  },
 })

@@ -1969,6 +1969,195 @@ public class MindVoiceKey {
     }
   })
 
+  // ---------------- 科研资料库（本地 NotebookLM）文档按页解析 ----------------
+  function extractDocumentViaPython(filePath) {
+    return new Promise((resolve) => {
+      const pyScript = [
+        'import sys, json, os',
+        'fp = sys.argv[1]',
+        'ext = os.path.splitext(fp)[1].lower()',
+        'pages = []',
+        'try:',
+        '    if ext == ".pdf":',
+        '        try:',
+        '            import fitz',
+        '            doc = fitz.open(fp)',
+        '            for i, page in enumerate(doc):',
+        '                t = (page.get_text("text") or "").strip()',
+        '                if t:',
+        '                    pages.append({"page": i + 1, "text": t})',
+        '            doc.close()',
+        '        except Exception:',
+        '            import pypdf',
+        '            reader = pypdf.PdfReader(fp)',
+        '            for i, page in enumerate(reader.pages):',
+        '                t = (page.extract_text() or "").strip()',
+        '                if t:',
+        '                    pages.append({"page": i + 1, "text": t})',
+        '    elif ext == ".docx":',
+        '        import docx',
+        '        d = docx.Document(fp)',
+        '        paras = [p.text.strip() for p in d.paragraphs if p.text and p.text.strip()]',
+        '        for tbl in d.tables:',
+        '            for row in tbl.rows:',
+        '                cells = [c.text.strip() for c in row.cells if c.text and c.text.strip()]',
+        '                if cells:',
+        '                    paras.append(" | ".join(cells))',
+        '        buf, page_no = [], 1',
+        '        cur_len = 0',
+        '        for p in paras:',
+        '            buf.append(p)',
+        '            cur_len += len(p)',
+        '            if cur_len >= 1800:',
+        '                pages.append({"page": page_no, "text": "\\n".join(buf)})',
+        '                buf, cur_len, page_no = [], 0, page_no + 1',
+        '        if buf:',
+        '            pages.append({"page": page_no, "text": "\\n".join(buf)})',
+        '    print(json.dumps({"ok": True, "pages": pages}, ensure_ascii=False))',
+        'except Exception as e:',
+        '    print(json.dumps({"ok": False, "error": str(e), "pages": []}, ensure_ascii=False))',
+      ].join('\n')
+
+      execFile(
+        'python',
+        ['-X', 'utf8', '-c', pyScript, filePath],
+        { windowsHide: true, timeout: 45000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } },
+        (err, stdout) => {
+          if (err && !stdout) {
+            resolve({ ok: false, pages: [], error: err.message })
+            return
+          }
+          try {
+            const parsed = JSON.parse(String(stdout || '').trim())
+            resolve({
+              ok: Boolean(parsed.ok),
+              pages: Array.isArray(parsed.pages) ? parsed.pages : [],
+              error: parsed.error || undefined,
+            })
+          } catch {
+            resolve({ ok: false, pages: [], error: '文档解析输出格式异常' })
+          }
+        },
+      )
+    })
+  }
+
+  function splitTextIntoPages(rawText, pageSize = 2000) {
+    const clean = String(rawText || '').trim()
+    if (!clean) return []
+    const lines = clean.split(/\r?\n/)
+    const pages = []
+    let buf = []
+    let curLen = 0
+    let pageNo = 1
+    for (const line of lines) {
+      buf.push(line)
+      curLen += line.length + 1
+      if (curLen >= pageSize) {
+        pages.push({ page: pageNo, text: buf.join('\n').trim() })
+        buf = []
+        curLen = 0
+        pageNo += 1
+      }
+    }
+    if (buf.length > 0) {
+      const joined = buf.join('\n').trim()
+      if (joined) pages.push({ page: pageNo, text: joined })
+    }
+    return pages
+  }
+
+  function extractCanvasJsonToText(rawText) {
+    try {
+      const parsed = JSON.parse(rawText)
+      const parts = []
+      if (parsed.title) parts.push(`# ${parsed.title}`)
+      if (Array.isArray(parsed.blocks)) {
+        for (const blk of parsed.blocks) {
+          if (blk.type === 'text' && blk.text) parts.push(String(blk.text))
+          else if (blk.type === 'table' && Array.isArray(blk.rows)) {
+            parts.push(blk.rows.map((r) => (Array.isArray(r) ? r.join(' | ') : '')).join('\n'))
+          } else if (blk.type === 'mindmap' && blk.root) {
+            const walk = (node, depth = 0) => {
+              if (!node) return
+              parts.push(`${'  '.repeat(depth)}- ${node.label || ''}`)
+              if (Array.isArray(node.children)) node.children.forEach((c) => walk(c, depth + 1))
+            }
+            walk(blk.root, 0)
+          }
+        }
+      } else if (Array.isArray(parsed.nodes)) {
+        for (const n of parsed.nodes) {
+          if (n && typeof n.text === 'string' && n.text.trim()) parts.push(n.text.trim())
+        }
+      }
+      return parts.join('\n\n')
+    } catch {
+      return rawText
+    }
+  }
+
+  ipcMain.handle('mind:notebook:pick-and-parse-files', async (_event, defaultPath) => {
+    const options = {
+      title: '导入资料到科研资料库（支持 PDF / Word / Markdown / TXT / 画布）',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '科研文献与笔记', extensions: ['pdf', 'docx', 'md', 'txt', 'canvas', 'json', 'csv'] },
+        { name: '所有文件', extensions: ['*'] },
+      ],
+    }
+    if (defaultPath && typeof defaultPath === 'string' && fs.existsSync(defaultPath)) {
+      options.defaultPath = defaultPath
+    }
+    const result = await dialog.showOpenDialog(mainWindow || undefined, options)
+    if (result.canceled || !result.filePaths.length) {
+      return { ok: true, canceled: true, files: [] }
+    }
+
+    const files = []
+    for (const filePath of result.filePaths) {
+      const name = path.basename(filePath)
+      const ext = path.extname(filePath).toLowerCase()
+      try {
+        if (ext === '.pdf' || ext === '.docx') {
+          const res = await extractDocumentViaPython(filePath)
+          const pages = res.pages || []
+          const totalChars = pages.reduce((sum, p) => sum + String(p.text || '').length, 0)
+          files.push({
+            name,
+            path: filePath,
+            kind: ext === '.pdf' ? 'pdf' : 'docx',
+            pages,
+            totalChars,
+            error: res.ok ? undefined : res.error || '解析失败',
+          })
+        } else {
+          const rawText = fs.readFileSync(filePath, 'utf8')
+          const text = ext === '.canvas' ? extractCanvasJsonToText(rawText) : rawText
+          const pages = splitTextIntoPages(text, 2000)
+          const totalChars = pages.reduce((sum, p) => sum + p.text.length, 0)
+          files.push({
+            name,
+            path: filePath,
+            kind: ext === '.canvas' ? 'canvas' : ext === '.md' ? 'md' : 'txt',
+            pages,
+            totalChars,
+          })
+        }
+      } catch (err) {
+        files.push({
+          name,
+          path: filePath,
+          kind: 'txt',
+          pages: [],
+          totalChars: 0,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      }
+    }
+    return { ok: true, files }
+  })
+
   setupTray()
   createMainWindow(startInBackground)
 })
