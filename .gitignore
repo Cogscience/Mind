@@ -12,3 +12,4 @@ tools/.store-check.mjs
 .edge-headless/
 .DS_Store
 *.exe
+画布/

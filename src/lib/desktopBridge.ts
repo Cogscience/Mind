@@ -210,6 +210,27 @@ export interface MindDesktopSkillsBridge {
   openDir: () => Promise<{ ok: boolean; error?: string }>
 }
 
+export interface CanvasFilePayload {
+  id: string
+  folderId: string
+  folderName: string
+  title: string
+  updatedAt: string
+  doc: unknown
+}
+
+export interface MindDesktopCanvasBridge {
+  saveFile: (payload: CanvasFilePayload) => Promise<{ ok: boolean; filePath?: string; error?: string }>
+  deleteFile: (payload: { id: string }) => Promise<{ ok: boolean; error?: string }>
+  renameFolder: (payload: { folderId: string; folderName: string }) => Promise<{ ok: boolean; error?: string }>
+  deleteFolder: (payload: { folderId: string; folderName?: string }) => Promise<{ ok: boolean; error?: string }>
+  syncAll: (payload: {
+    folders: { id: string; name: string }[]
+    canvases: CanvasFilePayload[]
+  }) => Promise<{ ok: boolean; rootDir?: string; count?: number; error?: string }>
+  openDir: (folderName?: string) => Promise<{ ok: boolean; error?: string }>
+}
+
 interface MindDesktopBridge {
   engine: 'chromium'
   notify: (title: string, body: string) => void
@@ -224,6 +245,7 @@ interface MindDesktopBridge {
   office?: MindDesktopOfficeBridge
   computer?: MindDesktopComputerBridge
   skills?: MindDesktopSkillsBridge
+  canvas?: MindDesktopCanvasBridge
 }
 
 declare global {

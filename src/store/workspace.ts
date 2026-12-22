@@ -37,13 +37,18 @@ import { persistenceAdapter, STORAGE_KEY } from '../data/adapter'
 import { createInitialData } from '../data/initial'
 import { PRESET_RESOURCE_CATEGORIES, buildPlanFromDirections } from '../data/seed'
 import {
-  NOTE_BODY_LIMIT_BYTES,
   clearNoteBodies,
   deleteNoteBodies,
-  isNoteBodyWithinLimit,
   loadAllNoteBodies,
   saveNoteBody,
 } from '../data/noteBodies'
+import {
+  deleteCanvasFileFromDisk,
+  deleteCanvasFolderOnDisk,
+  renameCanvasFolderOnDisk,
+  syncAllCanvasesToDisk,
+  syncCanvasFileToDisk,
+} from '../lib/canvasFileSync'
 import { addDays, nowISO, SLOT_LABEL, toLocalDate, todayISO } from '../lib/date'
 import { getActiveTaskTimers, isTaskFocusing } from '../lib/focus'
 import { occurrenceDates } from '../lib/repeat'
@@ -214,11 +219,11 @@ export interface WorkspaceState extends WorkspaceData {
   /** 系统通知触发后静默记录时间戳（不进撤销栈） */
   markReminderNotified: (id: string, at?: string) => void
 
-  // 笔记本与笔记
+  // 画布文件夹与画布
   createNotebook: (name?: string) => string
   renameNotebook: (id: string, name: string) => void
   deleteNotebook: (id: string) => void
-  createNote: (notebookId: string, title?: string) => string
+  createNote: (notebookId: string, title?: string, initialContentHtml?: string) => string
   updateNote: (id: string, patch: Partial<Pick<Note, 'title' | 'notebookId' | 'lineHeight'>>) => void
   /** 正文输入（高频）：只写数据，不进撤销栈，避免每敲一个字就克隆一份快照 */
   setNoteContent: (id: string, contentHtml: string) => boolean
@@ -332,9 +337,9 @@ function rememberDeletedNoteBodies(notes: Note[]) {
 
 function saveNoteBodiesFromNotes(notes: Note[]) {
   notes.forEach((note) => {
-    if (!note.contentHtml || !isNoteBodyWithinLimit(note.contentHtml)) return
+    if (!note.contentHtml) return
     void saveNoteBody(note.id, note.contentHtml).catch(() => {
-      toast('笔记正文保存失败，请先导出数据备份', 'danger')
+      toast('画布内容保存失败，请先导出数据备份', 'danger')
     })
   })
 }
@@ -351,16 +356,17 @@ async function hydrateNoteBodies(force = false) {
         if (Object.prototype.hasOwnProperty.call(stored, note.id)) {
           return { ...note, contentHtml: stored[note.id] }
         }
-        if (note.contentHtml && isNoteBodyWithinLimit(note.contentHtml)) missing.push(note)
+        if (note.contentHtml) missing.push(note)
         return note
       })
       if (missing.length > 0) {
         await Promise.all(missing.map((note) => saveNoteBody(note.id, note.contentHtml)))
       }
       useWorkspaceStore.setState({ notes, noteBodiesHydrated: true })
+      syncAllCanvasesToDisk(state.notebooks, notes)
     } catch {
       useWorkspaceStore.setState({ noteBodiesHydrated: true })
-      toast('IndexedDB 中的笔记正文暂时无法读取，请先导出数据备份', 'danger')
+      toast('IndexedDB 中的画布内容暂时无法读取，请先导出数据备份', 'danger')
     }
   })()
 
@@ -1346,105 +1352,115 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           reminders: s.reminders.map((r) => (r.id === id ? { ...r, lastNotifiedAt: at ?? nowISO() } : r)),
         })),
 
-      /* ---------------- 笔记本与笔记 ---------------- */
+      /* ---------------- 画布文件夹与画布 ---------------- */
       createNotebook: (name) => {
         const id = uid('nb')
+        const finalName = name?.trim() || `新文件夹 ${get().notebooks.length + 1}`
         set((s) =>
-          mutate(s, '新建笔记本', {
+          mutate(s, '新建文件夹', {
             notebooks: [
               ...s.notebooks,
               {
                 id,
-                name: name?.trim() || `笔记本 ${s.notebooks.length + 1}`,
+                name: finalName,
                 createdAt: nowISO(),
                 updatedAt: nowISO(),
               },
             ],
           }),
         )
-        toast('笔记本已创建', 'success')
+        renameCanvasFolderOnDisk(id, finalName)
+        toast('文件夹已创建', 'success')
         return id
       },
 
-      renameNotebook: (id, name) =>
+      renameNotebook: (id, name) => {
+        const nextName = name.trim()
         set((s) =>
-          mutate(s, '重命名笔记本', {
+          mutate(s, '重命名文件夹', {
             notebooks: s.notebooks.map((nb) =>
-              nb.id === id ? { ...nb, name: name.trim() || nb.name, updatedAt: nowISO() } : nb,
+              nb.id === id ? { ...nb, name: nextName || nb.name, updatedAt: nowISO() } : nb,
             ),
           }),
-        ),
+        )
+        if (nextName) renameCanvasFolderOnDisk(id, nextName)
+      },
 
       deleteNotebook: (id) => {
+        const targetFolder = get().notebooks.find((nb) => nb.id === id)
         const removedNotes = get().notes.filter((note) => note.notebookId === id)
         const count = removedNotes.length
         rememberDeletedNoteBodies(removedNotes)
         set((s) =>
-          mutate(s, '删除笔记本', {
+          mutate(s, '删除文件夹', {
             notebooks: s.notebooks.filter((nb) => nb.id !== id),
             notes: s.notes.filter((note) => note.notebookId !== id),
           }),
         )
         void deleteNoteBodies(removedNotes.map((note) => note.id)).catch(() => {
-          toast('旧笔记正文清理失败，请稍后重试', 'warning')
+          toast('旧画布内容清理失败，请稍后重试', 'warning')
         })
-        toast(`笔记本已删除${count > 0 ? `（连带 ${count} 篇笔记）` : ''}`, 'warning')
+        deleteCanvasFolderOnDisk(id, targetFolder?.name)
+        toast(`文件夹已删除${count > 0 ? `（连带 ${count} 个画布）` : ''}`, 'warning')
       },
 
-      createNote: (notebookId, title) => {
+      createNote: (notebookId, title, initialContentHtml) => {
         const id = uid('note')
+        const now = nowISO()
+        const body = initialContentHtml ?? '<p><br></p>'
+        const created: Note = {
+          id,
+          notebookId,
+          title: title?.trim() || '未命名画布',
+          contentHtml: body,
+          lineHeight: 1.5,
+          createdAt: now,
+          updatedAt: now,
+        }
         set((s) =>
-          mutate(s, '新建笔记', {
-            notes: [
-              ...s.notes,
-              {
-                id,
-                notebookId,
-                title: title?.trim() || '未命名笔记',
-                contentHtml: '<p><br></p>',
-                lineHeight: 1.5,
-                createdAt: nowISO(),
-                updatedAt: nowISO(),
-              },
-            ],
-            notebooks: s.notebooks.map((nb) => (nb.id === notebookId ? { ...nb, updatedAt: nowISO() } : nb)),
+          mutate(s, '新建画布', {
+            notes: [...s.notes, created],
+            notebooks: s.notebooks.map((nb) => (nb.id === notebookId ? { ...nb, updatedAt: now } : nb)),
           }),
         )
-        void saveNoteBody(id, '<p><br></p>').catch(() => {
-          toast('新笔记正文暂时无法保存', 'danger')
+        void saveNoteBody(id, body).catch(() => {
+          toast('新画布内容暂时无法保存', 'danger')
         })
+        syncCanvasFileToDisk(created, get().notebooks)
         return id
       },
 
-      updateNote: (id, patch) =>
+      updateNote: (id, patch) => {
         set((s) =>
-          mutate(s, '更新笔记', {
+          mutate(s, '更新画布', {
             notes: s.notes.map((note) => (note.id === id ? { ...note, ...patch, updatedAt: nowISO() } : note)),
           }),
-        ),
+        )
+        const updated = get().notes.find((note) => note.id === id)
+        if (updated) syncCanvasFileToDisk(updated, get().notebooks)
+      },
 
       setNoteContent: (id, contentHtml) => {
-        if (!isNoteBodyWithinLimit(contentHtml)) {
-          toast(`单篇笔记不能超过 ${Math.round(NOTE_BODY_LIMIT_BYTES / 1024 / 1024)} MB`, 'danger')
-          return false
-        }
         set((s) => ({
           notes: s.notes.map((note) => (note.id === id ? { ...note, contentHtml, updatedAt: nowISO() } : note)),
         }))
         void saveNoteBody(id, contentHtml).catch(() => {
-          toast('笔记正文保存到 IndexedDB 失败，请先导出数据备份', 'danger')
+          toast('画布内容保存到 IndexedDB 失败，请先导出数据备份', 'danger')
         })
+        const updated = get().notes.find((note) => note.id === id)
+        if (updated) syncCanvasFileToDisk(updated, get().notebooks)
         return true
       },
 
       deleteNote: (id) => {
         const removed = get().notes.find((note) => note.id === id)
         if (removed) rememberDeletedNoteBodies([removed])
-        set((s) => mutate(s, '删除笔记', { notes: s.notes.filter((note) => note.id !== id) }))
+        set((s) => mutate(s, '删除画布', { notes: s.notes.filter((note) => note.id !== id) }))
         void deleteNoteBodies([id]).catch(() => {
-          toast('旧笔记正文清理失败，请稍后重试', 'warning')
+          toast('旧画布内容清理失败，请稍后重试', 'warning')
         })
-        toast('笔记已删除', 'warning')
+        deleteCanvasFileFromDisk(id)
+        toast('画布已删除', 'warning')
       },
 
       /* ---------------- 长期规划（学习规划页） ---------------- */
@@ -1545,6 +1561,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           }),
         )
         saveNoteBodiesFromNotes(importedNotes)
+        syncAllCanvasesToDisk(data.notebooks ?? [], importedNotes)
         const importedIds = new Set(importedNotes.map((note) => note.id))
         void deleteNoteBodies(previousNotes.filter((note) => !importedIds.has(note.id)).map((note) => note.id)).catch(
           () => toast('旧笔记正文清理失败，请稍后重试', 'warning'),
@@ -1564,6 +1581,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           .catch(() => undefined)
           .finally(() => {
             saveNoteBodiesFromNotes(importedNotes)
+            syncAllCanvasesToDisk(normalized.notebooks, importedNotes)
           })
         document.documentElement.classList.toggle('dark', normalized.settings.theme === 'dark')
         document.documentElement.dataset.accent = normalized.settings.accent
@@ -1632,6 +1650,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         }))
         set({ ...entry.data, notes: restoredNotes, undoStack: rest })
         saveNoteBodiesFromNotes(restoredNotes)
+        syncAllCanvasesToDisk(entry.data.notebooks, restoredNotes)
         document.documentElement.classList.toggle('dark', entry.data.settings.theme === 'dark')
         toast(`已撤销：${entry.label}`, 'info')
       },

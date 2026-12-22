@@ -12,13 +12,16 @@ import {
   Table2,
   Trash2,
   Type,
+  Upload,
   X,
 } from 'lucide-react'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { Note, Notebook } from '../types'
 import { useWorkspaceStore } from '../store/workspace'
+import { toast } from '../store/ui'
 import { relativeDayLabel, toLocalDate } from '../lib/date'
 import { summarizeCanvasNote } from '../lib/canvasNote'
+import { importFileAsCanvas } from '../lib/canvasFileSync'
 import { PageHeader } from '../components/layout/PageHeader'
 import { UniversalCanvasEditor } from '../components/notes/UniversalCanvasEditor'
 import { ConfirmDialog } from '../components/ui/Modal'
@@ -52,6 +55,7 @@ export function NotesPage() {
   const [renameDraft, setRenameDraft] = useState('')
   const [pendingDeleteFolder, setPendingDeleteFolder] = useState<Notebook | null>(null)
   const [pendingDeleteNote, setPendingDeleteNote] = useState<Note | null>(null)
+  const importInputRef = useRef<HTMLInputElement>(null)
 
   const activeFolder = useMemo(
     () => notebooks.find((nb) => nb.id === activeFolderId) ?? null,
@@ -80,6 +84,29 @@ export function NotesPage() {
     const id = createNote(folderId, '未命名画布')
     setActiveFolderId(folderId)
     setActiveNoteId(id)
+  }
+
+  const handleImportFiles = async (folderId: string, files: FileList | null) => {
+    if (!files || files.length === 0) return
+    const list = Array.from(files)
+    let importedCount = 0
+    let lastImportedId: string | null = null
+    for (const file of list) {
+      try {
+        const item = await importFileAsCanvas(file)
+        lastImportedId = createNote(folderId, item.title, item.contentHtml)
+        importedCount += 1
+      } catch {
+        toast(`导入「${file.name}」失败`, 'danger')
+      }
+    }
+    if (importedCount === 1 && lastImportedId) {
+      toast('已导入 1 个画布', 'success')
+      setActiveFolderId(folderId)
+      setActiveNoteId(lastImportedId)
+    } else if (importedCount > 1) {
+      toast(`已成功导入 ${importedCount} 个画布`, 'success')
+    }
   }
 
   const commitRenameFolder = () => {
@@ -155,6 +182,26 @@ export function NotesPage() {
                 <ArrowLeft size={14} />
                 返回文件夹
               </Button>
+              <Button
+                onClick={() => importInputRef.current?.click()}
+                title="支持导入 .canvas（Mind / Obsidian）、.json、.md、.txt 与图片"
+              >
+                <Upload size={14} />
+                导入
+              </Button>
+              <input
+                ref={importInputRef}
+                type="file"
+                multiple
+                accept=".canvas,.json,.md,.txt,image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const files = e.target.files
+                  void handleImportFiles(activeFolder.id, files).finally(() => {
+                    e.target.value = ''
+                  })
+                }}
+              />
               <Button variant="primary" onClick={() => handleCreateCanvasNote(activeFolder.id)}>
                 <FilePlus2 size={14} />
                 新建画布

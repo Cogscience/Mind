@@ -58,4 +58,12 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     scanLocal: () => ipcRenderer.invoke('mind:skills:scan-local'),
     openDir: () => ipcRenderer.invoke('mind:skills:open-dir'),
   },
+  canvas: {
+    saveFile: (payload) => ipcRenderer.invoke('mind:canvas:save-file', payload),
+    deleteFile: (payload) => ipcRenderer.invoke('mind:canvas:delete-file', payload),
+    renameFolder: (payload) => ipcRenderer.invoke('mind:canvas:rename-folder', payload),
+    deleteFolder: (payload) => ipcRenderer.invoke('mind:canvas:delete-folder', payload),
+    syncAll: (payload) => ipcRenderer.invoke('mind:canvas:sync-all', payload),
+    openDir: (folderName) => ipcRenderer.invoke('mind:canvas:open-dir', folderName),
+  },
 })

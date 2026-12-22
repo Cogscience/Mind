@@ -2,7 +2,7 @@ const DATABASE_NAME = 'mind-note-bodies'
 const DATABASE_VERSION = 1
 const STORE_NAME = 'bodies'
 
-export const NOTE_BODY_LIMIT_BYTES = 200 * 1024 * 1024
+export const NOTE_BODY_LIMIT_BYTES = Number.POSITIVE_INFINITY
 
 let databasePromise: Promise<IDBDatabase> | null = null
 const pendingWrites = new Map<string, Promise<void>>()
@@ -41,8 +41,8 @@ export function noteBodyBytes(value: string): number {
   return new Blob([value]).size
 }
 
-export function isNoteBodyWithinLimit(value: string): boolean {
-  return noteBodyBytes(value) <= NOTE_BODY_LIMIT_BYTES
+export function isNoteBodyWithinLimit(_value: string): boolean {
+  return true
 }
 
 export async function loadAllNoteBodies(): Promise<Record<string, string>> {
