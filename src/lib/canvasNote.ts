@@ -64,10 +64,22 @@ export interface CanvasViewport {
   zoom: number
 }
 
+export type CanvasArrowStyle = 'none' | 'single' | 'double'
+
+export interface CanvasConnection {
+  id: string
+  fromId: string
+  toId: string
+  style: CanvasArrowStyle
+  labelHtml?: string
+  labelText?: string
+}
+
 export interface CanvasNoteDoc {
   version: 1
   viewport: CanvasViewport
   blocks: CanvasBlock[]
+  connections: CanvasConnection[]
 }
 
 export function createEmptyCanvasDoc(): CanvasNoteDoc {
@@ -75,6 +87,7 @@ export function createEmptyCanvasDoc(): CanvasNoteDoc {
     version: 1,
     viewport: { x: 0, y: 0, zoom: 1 },
     blocks: [],
+    connections: [],
   }
 }
 
@@ -211,6 +224,7 @@ export function parseCanvasDocument(contentHtml: string): CanvasNoteDoc {
           zoom: typeof parsed.viewport?.zoom === 'number' ? parsed.viewport.zoom : 1,
         },
         blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],
+        connections: Array.isArray(parsed.connections) ? parsed.connections : [],
       }
     } catch {
       return createEmptyCanvasDoc()
@@ -260,6 +274,7 @@ export function parseCanvasDocument(contentHtml: string): CanvasNoteDoc {
     version: 1,
     viewport: { x: 0, y: 0, zoom: 1 },
     blocks,
+    connections: [],
   }
 }
 

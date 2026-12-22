@@ -304,6 +304,41 @@ export function MindMapBlock({
     [root, onChange],
   )
 
+  const handleAddSibling = useCallback(
+    (targetId: string) => {
+      const rel = findNodeRelations(root, targetId)
+      if (!rel) return
+      // 根节点没有同级，按 Enter 时创建子分支；非根节点在同父级下紧邻创建同级节点
+      if (!rel.parent) {
+        handleAddChild(root.id, BRANCH_COLORS[root.children.length % BRANCH_COLORS.length])
+        return
+      }
+      const parentId = rel.parent.id
+      const isDirectChildOfRoot = parentId === root.id
+      const newId = uid('mm')
+      onChange(
+        updateNodeInTree(root, parentId, (p) => {
+          const idx = p.children.findIndex((c) => c.id === targetId)
+          const insertAt = idx >= 0 ? idx + 1 : p.children.length
+          const newNode: MindMapNode = {
+            id: newId,
+            label: '',
+            color: isDirectChildOfRoot
+              ? BRANCH_COLORS[p.children.length % BRANCH_COLORS.length]
+              : rel.node.color || p.color || '#8b5cf6',
+            children: [],
+          }
+          const nextChildren = [...p.children]
+          nextChildren.splice(insertAt, 0, newNode)
+          return { ...p, children: nextChildren }
+        }),
+      )
+      setSelectedId(newId)
+      setEditingId(newId)
+    },
+    [root, onChange, handleAddChild],
+  )
+
   const handleDelete = useCallback(
     (id: string) => {
       if (id === root.id) return
@@ -322,7 +357,7 @@ export function MindMapBlock({
     window.setTimeout(() => containerRef.current?.focus(), 0)
   }, [])
 
-  // 选中态键盘导航：上下左右切框、Tab 新建子框、Enter 编辑、Delete 删除
+  // 选中态键盘导航：上下左右切框、Tab 新建子框、Enter 新建同级节点、Space 进入输入、Delete 删除
   const handleContainerKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (editingId) return
     const currentId = selectedId ?? root.id
@@ -334,6 +369,18 @@ export function MindMapBlock({
       e.stopPropagation()
       const color = rel.node.color || '#8b5cf6'
       handleAddChild(rel.node.id, color)
+      return
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      e.stopPropagation()
+      handleAddSibling(rel.node.id)
+      return
+    }
+    if (e.key === ' ' || e.code === 'Space' || e.key === 'F2') {
+      e.preventDefault()
+      e.stopPropagation()
+      setEditingId(rel.node.id)
       return
     }
     if (e.key === 'ArrowLeft') {
@@ -362,12 +409,6 @@ export function MindMapBlock({
       if (rel.siblingIndex < rel.siblings.length - 1) {
         setSelectedId(rel.siblings[rel.siblingIndex + 1].id)
       }
-      return
-    }
-    if (e.key === 'Enter' || e.key === 'F2') {
-      e.preventDefault()
-      e.stopPropagation()
-      setEditingId(rel.node.id)
       return
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {

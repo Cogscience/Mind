@@ -1,5 +1,5 @@
 import { AlignCenter, AlignLeft, AlignRight, Bold, Minus, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { TableCellStyle } from '../../lib/canvasNote'
 import { cn } from '../../lib/utils'
 
@@ -24,9 +24,20 @@ export function TableBlock({
   onChange: (nextRows: string[][], nextStyles: Record<string, TableCellStyle>) => void
 }) {
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null)
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const colCount = Math.max(1, rows[0]?.length ?? 3)
 
   const cellKey = (r: number, c: number) => `${r}:${c}`
+  const focusCell = (r: number, c: number) => {
+    const nr = Math.max(0, Math.min(rows.length - 1, r))
+    const nc = Math.max(0, Math.min(colCount - 1, c))
+    setActiveCell({ r: nr, c: nc })
+    const el = inputRefs.current[cellKey(nr, nc)]
+    if (el) {
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
+  }
   const activeKey = activeCell ? cellKey(activeCell.r, activeCell.c) : null
   const activeStyle = activeKey ? cellStyles[activeKey] ?? {} : {}
 
@@ -98,9 +109,37 @@ export function TableBlock({
                       )}
                     >
                       <input
+                        ref={(el) => {
+                          inputRefs.current[cellKey(rIdx, cIdx)] = el
+                        }}
                         value={cell}
                         onFocus={() => setActiveCell({ r: rIdx, c: cIdx })}
                         onChange={(e) => setCell(rIdx, cIdx, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowUp') {
+                            e.preventDefault()
+                            focusCell(rIdx - 1, cIdx)
+                          } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                            e.preventDefault()
+                            focusCell(rIdx + 1, cIdx)
+                          } else if (e.key === 'ArrowLeft') {
+                            const el = e.currentTarget
+                            if (el.selectionStart === 0 && el.selectionEnd === 0 && cIdx > 0) {
+                              e.preventDefault()
+                              focusCell(rIdx, cIdx - 1)
+                            }
+                          } else if (e.key === 'ArrowRight') {
+                            const el = e.currentTarget
+                            if (
+                              el.selectionStart === el.value.length &&
+                              el.selectionEnd === el.value.length &&
+                              cIdx < colCount - 1
+                            ) {
+                              e.preventDefault()
+                              focusCell(rIdx, cIdx + 1)
+                            }
+                          }
+                        }}
                         onPointerDown={(e) => e.stopPropagation()}
                         placeholder={rIdx === 0 ? `列 ${cIdx + 1}` : ''}
                         style={{
@@ -108,7 +147,7 @@ export function TableBlock({
                           textAlign: st.align || 'left',
                           fontWeight: st.bold ? 700 : undefined,
                         }}
-                        className="w-full min-w-[72px] bg-transparent px-2.5 py-1.5 text-navy-900 outline-none placeholder:text-navy-300/60 dark:text-ink-50 dark:placeholder:text-white/25"
+                        className="w-full min-w-[72px] cursor-text bg-transparent px-2.5 py-1.5 text-navy-900 outline-none placeholder:text-navy-300/60 dark:text-ink-50 dark:placeholder:text-white/25"
                       />
                     </td>
                   )

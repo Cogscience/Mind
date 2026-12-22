@@ -1,9 +1,12 @@
 import {
   ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
   Crosshair,
   GitBranch,
   GripHorizontal,
   Image as ImageIcon,
+  Link2,
   Minus,
   Plus,
   Table2,
@@ -17,14 +20,16 @@ import {
   createBlockAt,
   parseCanvasDocument,
   serializeCanvasDocument,
+  type CanvasArrowStyle,
   type CanvasBlock,
   type CanvasBlockType,
   type CanvasNoteDoc,
   type TextCanvasBlock,
 } from '../../lib/canvasNote'
 import { formatTimeFromISO } from '../../lib/date'
-import { cn } from '../../lib/utils'
+import { cn, uid } from '../../lib/utils'
 import { Badge, Button, IconButton } from '../ui'
+import { CanvasConnectionsLayer } from './CanvasConnectionsLayer'
 import { MindMapBlock } from './MindMapBlock'
 import { RichCanvasTextBlock } from './RichCanvasTextBlock'
 import { TableBlock } from './TableBlock'
@@ -79,6 +84,11 @@ export function UniversalCanvasEditor({
 }) {
   const [doc, setDoc] = useState<CanvasNoteDoc>(() => parseCanvasDocument(note.contentHtml))
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedConnId, setSelectedConnId] = useState<string | null>(null)
+  const [editingConnId, setEditingConnId] = useState<string | null>(null)
+  const [showConnectMenu, setShowConnectMenu] = useState(false)
+  const [connectStyle, setConnectStyle] = useState<CanvasArrowStyle | null>(null)
+  const [connectFromId, setConnectFromId] = useState<string | null>(null)
   const [panning, setPanning] = useState(false)
   const [dragOverCanvas, setDragOverCanvas] = useState(false)
   const [pendingImageBlockId, setPendingImageBlockId] = useState<string | null>(null)
@@ -209,11 +219,85 @@ export function UniversalCanvasEditor({
       mutateDoc((prev) => ({
         ...prev,
         blocks: prev.blocks.filter((b) => b.id !== blockId),
+        connections: prev.connections.filter((c) => c.fromId !== blockId && c.toId !== blockId),
       }))
       setSelectedId((cur) => (cur === blockId ? null : cur))
     },
     [mutateDoc],
   )
+
+  const handleConnectBlockClick = useCallback(
+    (blockId: string) => {
+      if (!connectStyle) return false
+      if (!connectFromId) {
+        setConnectFromId(blockId)
+        return true
+      }
+      if (connectFromId === blockId) {
+        setConnectFromId(null)
+        return true
+      }
+      const newConnId = uid('conn')
+      mutateDoc((prev) => ({
+        ...prev,
+        connections: [
+          ...prev.connections,
+          {
+            id: newConnId,
+            fromId: connectFromId,
+            toId: blockId,
+            style: connectStyle,
+            labelHtml: '',
+            labelText: '',
+          },
+        ],
+      }))
+      setConnectFromId(null)
+      setConnectStyle(null)
+      setSelectedConnId(newConnId)
+      return true
+    },
+    [connectStyle, connectFromId, mutateDoc],
+  )
+
+  // 全局键盘支持：选中连线时按空格输入文字、按 Delete 删除连线；连接模式下按 Esc 退出
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (connectStyle || showConnectMenu) {
+          setConnectStyle(null)
+          setConnectFromId(null)
+          setShowConnectMenu(false)
+          return
+        }
+        if (selectedConnId && !editingConnId) {
+          setSelectedConnId(null)
+          return
+        }
+      }
+      if (!selectedConnId || editingConnId) return
+      const activeTag = (document.activeElement as HTMLElement | null)?.tagName
+      const isEditingInput =
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        (document.activeElement as HTMLElement | null)?.isContentEditable
+      if (isEditingInput) return
+
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault()
+        setEditingConnId(selectedConnId)
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        mutateDoc((prev) => ({
+          ...prev,
+          connections: prev.connections.filter((c) => c.id !== selectedConnId),
+        }))
+        setSelectedConnId(null)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [connectStyle, showConnectMenu, selectedConnId, editingConnId, mutateDoc])
 
   // Ctrl + 鼠标滚轮无限制缩放（以鼠标指针为中心）；普通滚轮自由平移画布
   useEffect(() => {
@@ -287,7 +371,12 @@ export function UniversalCanvasEditor({
       event.button === 0 && !(event.target as HTMLElement | null)?.closest('[data-canvas-block]')
     if (!isMiddle && !isLeftOnBg) return
     event.preventDefault()
-    if (isLeftOnBg) setSelectedId(null)
+    if (isLeftOnBg) {
+      setSelectedId(null)
+      setSelectedConnId(null)
+      setEditingConnId(null)
+      setShowConnectMenu(false)
+    }
     panStateRef.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -493,8 +582,8 @@ export function UniversalCanvasEditor({
           </span>
         </div>
 
-        {/* 中：可拖拽到画布任意位置的 4 个万能组件按钮 */}
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-navy-100/90 bg-navy-50/70 p-1 dark:border-white/10 dark:bg-white/[0.04]">
+        {/* 中：可拖拽到画布任意位置的 4 个万能组件按钮 + 智能连接按钮 */}
+        <div className="relative flex flex-wrap items-center gap-1.5 rounded-xl border border-navy-100/90 bg-navy-50/70 p-1 dark:border-white/10 dark:bg-white/[0.04]">
           {TOOL_ITEMS.map(({ type, label, icon: Icon, hint }) => (
             <button
               key={type}
@@ -515,6 +604,59 @@ export function UniversalCanvasEditor({
               {label}
             </button>
           ))}
+
+          <span className="mx-0.5 h-4 w-px bg-navy-200/80 dark:bg-white/15" />
+
+          {/* 连接按钮：点击选择 无箭头 / 单箭头 / 双箭头，再依次点击两个模块连线 */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                if (connectStyle) {
+                  setConnectStyle(null)
+                  setConnectFromId(null)
+                  setShowConnectMenu(false)
+                } else {
+                  setShowConnectMenu((v) => !v)
+                }
+              }}
+              style={connectStyle ? { backgroundColor: 'var(--accent-fill)', color: '#ffffff' } : undefined}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition-colors',
+                !connectStyle &&
+                  'text-navy-700 hover:bg-white hover:text-navy-950 dark:text-ink-200 dark:hover:bg-white/10 dark:hover:text-white',
+              )}
+            >
+              <Link2 size={14} style={connectStyle ? undefined : { color: 'var(--accent-strong)' }} />
+              {connectStyle ? '取消连接' : '连接'}
+            </button>
+
+            {showConnectMenu ? (
+              <div className="absolute right-0 top-full z-40 mt-2 w-40 rounded-xl border border-navy-200/90 bg-white/95 p-1.5 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#1e2028]/95">
+                {(
+                  [
+                    { style: 'none', label: '无箭头连线', icon: Minus },
+                    { style: 'single', label: '单箭头连线', icon: ArrowRight },
+                    { style: 'double', label: '双箭头连线', icon: ArrowLeftRight },
+                  ] as const
+                ).map(({ style, label, icon: ArrowIcon }) => (
+                  <button
+                    key={style}
+                    type="button"
+                    onClick={() => {
+                      setConnectStyle(style)
+                      setConnectFromId(null)
+                      setShowConnectMenu(false)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] font-medium text-navy-700 hover:bg-navy-100 dark:text-ink-100 dark:hover:bg-white/10"
+                  >
+                    <ArrowIcon size={14} style={{ color: 'var(--accent-strong)' }} />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {/* 右：缩放控制 + 删除 */}
@@ -590,6 +732,15 @@ export function UniversalCanvasEditor({
           </div>
         ) : null}
 
+        {/* 连接模式操作提示横幅 */}
+        {connectStyle ? (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full border border-accent-400/70 bg-white/95 px-4 py-1.5 text-[12px] font-semibold text-navy-800 shadow-lg backdrop-blur-md dark:bg-[#1e2028]/95 dark:text-ink-50">
+            {connectFromId
+              ? '已选中起点，请点击第二个模块完成连接（Esc 取消）'
+              : `连接模式（${connectStyle === 'none' ? '无箭头' : connectStyle === 'single' ? '单箭头' : '双箭头'}）：请依次点击两个模块（Esc 取消）`}
+          </div>
+        ) : null}
+
         {/* 世界坐标系图层 */}
         <div
           className="absolute left-0 top-0 origin-top-left"
@@ -597,8 +748,42 @@ export function UniversalCanvasEditor({
             transform: `translate3d(${vpX}px, ${vpY}px, 0) scale(${zoom})`,
           }}
         >
+          {/* 智能弯曲避障连接线层 */}
+          <CanvasConnectionsLayer
+            blocks={doc.blocks}
+            connections={doc.connections}
+            selectedConnId={selectedConnId}
+            editingConnId={editingConnId}
+            onSelectConn={(id) => {
+              setSelectedConnId(id)
+              setSelectedId(null)
+            }}
+            onStartEditConn={(id) => {
+              setSelectedConnId(id)
+              setEditingConnId(id)
+            }}
+            onEndEditConn={() => setEditingConnId(null)}
+            onUpdateConnLabel={(id, html, text) =>
+              mutateDoc((prev) => ({
+                ...prev,
+                connections: prev.connections.map((c) =>
+                  c.id === id ? { ...c, labelHtml: html, labelText: text } : c,
+                ),
+              }))
+            }
+            onDeleteConn={(id) => {
+              mutateDoc((prev) => ({
+                ...prev,
+                connections: prev.connections.filter((c) => c.id !== id),
+              }))
+              setSelectedConnId((cur) => (cur === id ? null : cur))
+              setEditingConnId((cur) => (cur === id ? null : cur))
+            }}
+          />
+
           {doc.blocks.map((block) => {
             const isSelected = selectedId === block.id
+            const isConnectSource = connectFromId === block.id
             const textTint = block.type === 'text' ? (block.tint ?? 'transparent') : 'transparent'
             const hasExplicitBg = block.type === 'text' && textTint !== 'transparent'
 
@@ -606,7 +791,20 @@ export function UniversalCanvasEditor({
               <div
                 key={block.id}
                 data-canvas-block={block.id}
-                onPointerDown={() => bringToFront(block.id)}
+                onPointerDownCapture={(e) => {
+                  if (connectStyle) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    handleConnectBlockClick(block.id)
+                  }
+                }}
+                onPointerDown={() => {
+                  if (!connectStyle) {
+                    bringToFront(block.id)
+                    setSelectedConnId(null)
+                    setEditingConnId(null)
+                  }
+                }}
                 style={{
                   left: block.x,
                   top: block.y,
@@ -615,13 +813,15 @@ export function UniversalCanvasEditor({
                   zIndex: block.zIndex || 1,
                 }}
                 className={cn(
-                  // 平时完全无框融入画布背景，仅当鼠标悬停时在背景浮现轻柔轮廓与顶部悬浮拖动手柄
-                  'group/blk absolute flex select-text flex-col rounded-2xl border border-transparent transition-colors duration-150',
+                  // 平时完全无框融入画布背景，仅当鼠标悬停时在背景浮现轻柔轮廓；文本块保持默认光标不继承抓手
+                  'group/blk absolute flex cursor-default select-text flex-col rounded-2xl border border-transparent transition-colors duration-150',
                   hasExplicitBg
                     ? TINT_BG_CLASSES[textTint]
                     : 'bg-transparent hover:border-navy-300/60 hover:bg-white/35 dark:hover:border-white/20 dark:hover:bg-white/[0.04]',
                   hasExplicitBg && 'hover:border-navy-300/70 dark:hover:border-white/25',
                   isSelected && 'hover:border-accent-400/70',
+                  connectStyle && 'cursor-crosshair hover:border-accent-400 hover:bg-accent-500/10',
+                  isConnectSource && 'border-accent-400 ring-2 ring-accent-400/70',
                 )}
               >
                 {/* 悬停才出现的顶部悬浮拖动手柄（平时完全隐身，不占任何内容空间） */}

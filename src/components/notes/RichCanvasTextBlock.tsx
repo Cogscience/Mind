@@ -148,7 +148,7 @@ export function RichCanvasTextBlock({
   const currentTint = block.tint ?? 'transparent'
 
   return (
-    <div className="relative h-full w-full overflow-auto">
+    <div className="relative h-full w-full cursor-text overflow-auto">
       <div
         ref={editorRef}
         contentEditable
@@ -174,7 +174,7 @@ export function RichCanvasTextBlock({
           fontSize: `${block.fontSize ?? 15}px`,
           lineHeight,
         }}
-        className="mind-canvas-richtext h-full w-full break-words p-3 text-navy-900 outline-none empty:before:pointer-events-none empty:before:text-navy-300 empty:before:content-[attr(data-placeholder)] dark:text-ink-50 dark:empty:before:text-ink-500 [&_h1]:text-[1.65em] [&_h1]:font-black [&_h1]:leading-tight [&_h2]:text-[1.35em] [&_h2]:font-bold [&_h2]:leading-snug [&_h3]:text-[1.15em] [&_h3]:font-semibold"
+        className="mind-canvas-richtext h-full w-full cursor-text select-text break-words p-3 text-navy-900 outline-none empty:before:pointer-events-none empty:before:text-navy-300 empty:before:content-[attr(data-placeholder)] dark:text-ink-50 dark:empty:before:text-ink-500 [&_h1]:text-[1.65em] [&_h1]:font-black [&_h1]:leading-tight [&_h2]:text-[1.35em] [&_h2]:font-bold [&_h2]:leading-snug [&_h3]:text-[1.15em] [&_h3]:font-semibold"
       />
 
       {/* 选中文本后在文本正下方弹出的浮动格式设置条 */}
