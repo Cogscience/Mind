@@ -7,7 +7,6 @@ import {
   Moon,
   Palette,
   Puzzle,
-  RotateCcw,
   Save,
   Sparkles,
   Sun,
@@ -47,7 +46,6 @@ export function SettingsPage() {
   const settings = useWorkspaceStore((s) => s.settings)
   const updateSettings = useWorkspaceStore((s) => s.updateSettings)
   const toggleTheme = useWorkspaceStore((s) => s.toggleTheme)
-  const resetAll = useWorkspaceStore((s) => s.resetAll)
   const clearAll = useWorkspaceStore((s) => s.clearAll)
   const importData = useWorkspaceStore((s) => s.importData)
   const tasks = useWorkspaceStore((s) => s.tasks)
@@ -105,7 +103,6 @@ export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeSection, setActiveSection] = useState<SettingsSection | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [confirmReset, setConfirmReset] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
   const [confirmClearFinal, setConfirmClearFinal] = useState(false)
 
@@ -262,7 +259,7 @@ export function SettingsPage() {
     {
       id: 'data',
       title: '数据管理',
-      subtitle: '导出本地 JSON 备份、导入恢复历史数据，或恢复示例与清空本机数据。',
+      subtitle: '导出本地 JSON 备份、导入恢复历史数据，或清空本机数据。',
       icon: Database,
       iconBg: 'bg-amber-500/15 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300',
       statusText: storageSizeText,
@@ -474,10 +471,6 @@ export function SettingsPage() {
             <Upload size={14} />
             导入 JSON
           </Button>
-          <Button onClick={() => setConfirmReset(true)}>
-            <RotateCcw size={14} />
-            恢复示例数据
-          </Button>
           <Button variant="danger" onClick={() => setConfirmClear(true)}>
             <Trash2 size={14} />
             清除本地数据
@@ -510,19 +503,6 @@ export function SettingsPage() {
       >
         <SkillsPanel />
       </Modal>
-
-      <ConfirmDialog
-        open={confirmReset}
-        title="恢复示例数据"
-        description="这会用初始示例任务、计划与资源覆盖你当前的本地修改，无法撤销（建议先导出 JSON 备份）。确定继续吗？"
-        confirmText="恢复示例数据"
-        danger
-        onCancel={() => setConfirmReset(false)}
-        onConfirm={() => {
-          resetAll()
-          setConfirmReset(false)
-        }}
-      />
 
       <ConfirmDialog
         open={confirmClear}

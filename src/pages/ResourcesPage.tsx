@@ -324,7 +324,7 @@ export function ResourcesPage() {
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         title="删除资源"
-        description={`确认删除「${pendingDelete?.name ?? ''}」？可用侧边栏「撤销」回滚；预置资源也可以通过「数据设置 → 恢复示例数据」重新还原。`}
+        description={`确认删除「${pendingDelete?.name ?? ''}」？可用侧边栏「撤销」回滚。`}
         danger
         confirmText="删除"
         onCancel={() => setPendingDelete(null)}
