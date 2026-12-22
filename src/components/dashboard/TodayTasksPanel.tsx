@@ -41,8 +41,10 @@ export function TodayTasksPanel({ now }: { now: Date }) {
         }
       />
 
-      <div className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+      {/* 全天作为顶部紧凑条（高度减半），上午 / 下午 / 晚上三列抬高展示 */}
+      <div className="grid flex-1 grid-cols-1 gap-3 md:grid-cols-3">
         {SLOT_ORDER.map((slot) => {
+          const isAllDay = slot === 'allday'
           const slotTasks = todayTasks
             .filter((t) => t.slot === slot)
             .sort((a, b) => a.order - b.order)
@@ -51,26 +53,39 @@ export function TodayTasksPanel({ now }: { now: Date }) {
           return (
             <div
               key={slot}
-              className="slot-panel flex flex-col border p-3"
+              className={cn(
+                'slot-panel flex flex-col border',
+                isAllDay ? 'md:col-span-3 px-3 py-2' : 'min-h-[192px] p-3.5',
+              )}
             >
-              <div className="mb-2 flex items-center justify-between gap-2">
+              <div className={cn('flex items-center justify-between gap-2', isAllDay ? 'mb-1.5' : 'mb-2')}>
                 <div className="flex items-center gap-2">
                   <span className="text-[13px] font-bold text-navy-800 dark:text-ink-100">{SLOT_LABEL[slot]}</span>
                   <span className="text-[11px] text-navy-400">
                     {doneCount}/{slotTasks.length}
                   </span>
+                  {isAllDay ? (
+                    <span className="text-[11px] text-navy-300 dark:text-ink-500">{SLOT_TIME_HINT[slot]}</span>
+                  ) : null}
                 </div>
               </div>
-              <p className="mb-2 text-[11px] text-navy-300 dark:text-ink-500">{SLOT_TIME_HINT[slot]}</p>
+              {!isAllDay ? (
+                <p className="mb-2 text-[11px] text-navy-300 dark:text-ink-500">{SLOT_TIME_HINT[slot]}</p>
+              ) : null}
               <Progress
                 value={slotTasks.length ? (doneCount / slotTasks.length) * 100 : 0}
-                className="mb-2 h-1"
+                className={cn('h-1', isAllDay ? 'mb-2' : 'mb-2.5')}
                 barClassName="progress-aurora"
               />
 
-              <div className="flex-1 space-y-1.5">
+              <div className={cn('flex-1', isAllDay ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-1.5')}>
                 {slotTasks.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-navy-100 py-4 text-center text-[11.5px] text-navy-300 dark:border-ink-800 dark:text-ink-500">
+                  <p
+                    className={cn(
+                      'rounded-xl border border-dashed border-navy-100 text-center text-[11.5px] text-navy-300 dark:border-ink-800 dark:text-ink-500',
+                      isAllDay ? 'col-span-full py-2' : 'py-6',
+                    )}
+                  >
                     暂无任务
                   </p>
                 ) : (

@@ -234,17 +234,21 @@ export function WeekBoard({
               ) : null}
             </div>
 
-            {/* 四个时段竖排卡片 */}
+            {/* 四个时段竖排卡片：全天紧凑减半，上午/下午/晚上抬高 */}
             {SLOT_ORDER.map((slot) => {
+              const isAllDay = slot === 'allday'
               const slotTasks = tasksForDateWithDailyLit(tasks, activeDate)
                 .filter((t) => t.slot === slot)
                 .sort((a, b) => a.order - b.order)
               return (
                 <div
                   key={slot}
-                  className="rounded-2xl border border-navy-100 bg-white p-3 dark:border-ink-800 dark:bg-ink-900/50"
+                  className={cn(
+                    'rounded-2xl border border-navy-100 bg-white dark:border-ink-800 dark:bg-ink-900/50',
+                    isAllDay ? 'p-2.5' : 'min-h-[132px] p-3.5',
+                  )}
                 >
-                  <div className="mb-2 flex items-center justify-between gap-2">
+                  <div className={cn('flex items-center justify-between gap-2', isAllDay ? 'mb-1.5' : 'mb-2.5')}>
                     <div className="flex items-baseline gap-2">
                       <span className="text-[13px] font-bold text-navy-800 dark:text-ink-100">{SLOT_LABEL[slot]}</span>
                       <span className="font-mono text-[10.5px] text-navy-400">{SLOT_TIME_HINT[slot]}</span>
@@ -272,7 +276,12 @@ export function WeekBoard({
                   </div>
 
                   {slotTasks.length === 0 ? (
-                    <p className="rounded-xl border border-dashed border-navy-100 py-3 text-center text-[11.5px] text-navy-300 dark:border-ink-800 dark:text-ink-500">
+                    <p
+                      className={cn(
+                        'rounded-xl border border-dashed border-navy-100 text-center text-[11.5px] text-navy-300 dark:border-ink-800 dark:text-ink-500',
+                        isAllDay ? 'py-1.5' : 'py-5',
+                      )}
+                    >
                       暂无任务
                     </p>
                   ) : (
@@ -543,95 +552,114 @@ export function WeekBoard({
         </div>
       ) : null}
 
-      {/* 三个时段模块：上午 / 下午 / 晚上 */}
-      {SLOT_ORDER.map((slot, slotIndex) => (
-        <div
-          key={slot}
-          className={cn(
-            GRID,
-            slotIndex > 0 && 'border-t-2 border-navy-100 dark:border-ink-700',
-          )}
-        >
-          <div className="flex flex-col gap-1 border-r border-navy-100 px-3 py-3 dark:border-ink-800">
-            <span className="text-[13px] font-bold text-navy-800 dark:text-ink-100">{SLOT_LABEL[slot]}</span>
-            <span className="font-mono text-[10.5px] text-navy-400">{SLOT_TIME_HINT[slot]}</span>
-          </div>
+      {/* 四个时段模块：全天高度减半，上午 / 下午 / 晚上抬高 */}
+      {SLOT_ORDER.map((slot, slotIndex) => {
+        const isAllDay = slot === 'allday'
+        return (
+          <div
+            key={slot}
+            className={cn(
+              GRID,
+              slotIndex > 0 && 'border-t-2 border-navy-100 dark:border-ink-700',
+            )}
+          >
+            <div
+              className={cn(
+                'flex flex-col border-r border-navy-100 px-3 dark:border-ink-800',
+                isAllDay ? 'justify-center gap-0.5 py-2' : 'gap-1 py-3.5',
+              )}
+            >
+              <span className="text-[13px] font-bold text-navy-800 dark:text-ink-100">{SLOT_LABEL[slot]}</span>
+              <span className="font-mono text-[10.5px] text-navy-400">{SLOT_TIME_HINT[slot]}</span>
+            </div>
 
-          {days.map((date) => {
-            const slotTasks = tasksForDateWithDailyLit(tasks, date)
-              .filter((t) => t.slot === slot)
-              .sort((a, b) => a.order - b.order)
-            const key = `${date}::${slot}`
-            const isHover = hover === key
-            return (
-              <div
-                key={key}
-                data-calendar-cell={key}
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  setHover(key)
-                }}
-                onDragLeave={() => setHover((current) => (current === key ? null : current))}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  const taskId = event.dataTransfer.getData('text/plain')
-                  if (taskId) moveTask(taskId, date, slot)
-                  setHover(null)
-                }}
-                onClick={() => onSelectDate(date)}
-                className={cn(
-                  'group relative min-h-[152px] border-l border-navy-100 px-2 py-2 transition-colors dark:border-ink-800',
-                  isHover && 'bg-accent-100/80 ring-2 ring-inset ring-accent-400/70 dark:bg-white/[0.16] dark:ring-white/50',
-                )}
-              >
-                <div className="mb-1.5 flex items-center justify-end gap-0.5">
-                  {copiedTask ? (
+            {days.map((date) => {
+              const slotTasks = tasksForDateWithDailyLit(tasks, date)
+                .filter((t) => t.slot === slot)
+                .sort((a, b) => a.order - b.order)
+              const key = `${date}::${slot}`
+              const isHover = hover === key
+              return (
+                <div
+                  key={key}
+                  data-calendar-cell={key}
+                  onDragOver={(event) => {
+                    event.preventDefault()
+                    setHover(key)
+                  }}
+                  onDragLeave={() => setHover((current) => (current === key ? null : current))}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    const taskId = event.dataTransfer.getData('text/plain')
+                    if (taskId) moveTask(taskId, date, slot)
+                    setHover(null)
+                  }}
+                  onClick={() => onSelectDate(date)}
+                  className={cn(
+                    'group relative border-l border-navy-100 px-2 transition-colors dark:border-ink-800',
+                    isAllDay ? 'flex min-h-[72px] flex-col justify-center py-1.5' : 'min-h-[192px] py-2.5',
+                    isHover &&
+                      'bg-accent-100/80 ring-2 ring-inset ring-accent-400/70 dark:bg-white/[0.16] dark:ring-white/50',
+                  )}
+                >
+                  <div
+                    className={cn(
+                      'flex items-center justify-end gap-0.5',
+                      isAllDay ? 'absolute right-1.5 top-1 z-10' : 'mb-1.5',
+                    )}
+                  >
+                    {copiedTask ? (
+                      <IconButton
+                        title={`粘贴任务「${copiedTask.title}」`}
+                        data-calendar-paste
+                        className="h-6 w-6 text-accent-600 hover:bg-accent-50 hover:text-accent-700 dark:text-accent-300 dark:hover:bg-accent-900/30"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onPasteTask(date, slot)
+                        }}
+                      >
+                        <ClipboardPaste size={12} />
+                      </IconButton>
+                    ) : null}
                     <IconButton
-                      title={`粘贴任务「${copiedTask.title}」`}
-                      data-calendar-paste
-                      className="h-6 w-6 text-accent-600 hover:bg-accent-50 hover:text-accent-700 dark:text-accent-300 dark:hover:bg-accent-900/30"
+                      title={`在${SLOT_LABEL[slot]}新建任务`}
+                      className="h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100"
                       onClick={(event) => {
                         event.stopPropagation()
-                        onPasteTask(date, slot)
+                        onQuickAdd(date, slot)
                       }}
                     >
-                      <ClipboardPaste size={12} />
+                      <Plus size={13} />
                     </IconButton>
-                  ) : null}
-                  <IconButton
-                    title={`在${SLOT_LABEL[slot]}新建任务`}
-                    className="h-6 w-6 opacity-0 transition-opacity group-hover:opacity-100"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onQuickAdd(date, slot)
-                    }}
-                  >
-                    <Plus size={13} />
-                  </IconButton>
-                </div>
+                  </div>
 
-                <div className="space-y-1.5">
-                  {slotTasks.map((task) => (
-                    <WeekTaskBlock
-                      key={task.id}
-                      task={task}
-                      project={projects.find((p) => p.id === task.projectId)}
-                      onOpen={onOpenTask}
-                      onCopy={onCopyTask}
-                    />
-                  ))}
-                  {slotTasks.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-navy-100 py-3 text-center text-[10.5px] text-navy-300 dark:border-ink-800 dark:text-ink-600">
-                      暂无任务
-                    </p>
-                  ) : null}
+                  <div className="space-y-1.5">
+                    {slotTasks.map((task) => (
+                      <WeekTaskBlock
+                        key={task.id}
+                        task={task}
+                        project={projects.find((p) => p.id === task.projectId)}
+                        onOpen={onOpenTask}
+                        onCopy={onCopyTask}
+                      />
+                    ))}
+                    {slotTasks.length === 0 ? (
+                      <p
+                        className={cn(
+                          'rounded-lg border border-dashed border-navy-100 text-center text-[10.5px] text-navy-300 dark:border-ink-800 dark:text-ink-600',
+                          isAllDay ? 'py-2' : 'py-4',
+                        )}
+                      >
+                        暂无任务
+                      </p>
+                    ) : null}
+                  </div>
                 </div>
-
-              </div>
-            )
-          })}
-        </div>
-      ))}
+              )
+            })}
+          </div>
+        )
+      })}
       </div>
     </div>
     </>
