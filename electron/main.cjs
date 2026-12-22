@@ -1730,11 +1730,19 @@ public class MindVoiceKey {
     }
   })
 
-  // ---------------- 独立可读画布文件存储（E:\software\Mind\画布） ----------------
-  const CANVAS_ROOT_DIR = 'E:\\software\\Mind\\画布'
+  // ---------------- 独立可读资源与画布文件存储（E:\software\Mind\资源） ----------------
+  const CANVAS_ROOT_DIR = 'E:\\software\\Mind\\资源'
+  const LEGACY_CANVAS_DIR = 'E:\\software\\Mind\\画布'
   const CANVAS_INDEX_FILE = path.join(CANVAS_ROOT_DIR, '.mind-index.json')
 
   function ensureCanvasRoot() {
+    if (!fs.existsSync(CANVAS_ROOT_DIR) && fs.existsSync(LEGACY_CANVAS_DIR)) {
+      try {
+        fs.renameSync(LEGACY_CANVAS_DIR, CANVAS_ROOT_DIR)
+      } catch {
+        // fallback to mkdir
+      }
+    }
     if (!fs.existsSync(CANVAS_ROOT_DIR)) {
       fs.mkdirSync(CANVAS_ROOT_DIR, { recursive: true })
     }
@@ -1963,6 +1971,196 @@ public class MindVoiceKey {
         : CANVAS_ROOT_DIR
       if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true })
       await shell.openPath(target)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  function buildLocalFileInfo(fullPath) {
+    const stat = fs.statSync(fullPath)
+    const name = path.basename(fullPath)
+    const ext = path.extname(name).toLowerCase()
+    const imageExts = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'])
+    let thumbnailDataUrl = ''
+    if (imageExts.has(ext) && stat.size <= 4 * 1024 * 1024) {
+      try {
+        const mime =
+          ext === '.jpg' || ext === '.jpeg'
+            ? 'image/jpeg'
+            : ext === '.webp'
+              ? 'image/webp'
+              : ext === '.gif'
+                ? 'image/gif'
+                : ext === '.bmp'
+                  ? 'image/bmp'
+                  : 'image/png'
+        thumbnailDataUrl = `data:${mime};base64,${fs.readFileSync(fullPath).toString('base64')}`
+      } catch {
+        // ignore thumbnail error
+      }
+    }
+    return {
+      name,
+      path: fullPath,
+      ext,
+      size: stat.size,
+      updatedAt: stat.mtime.toISOString(),
+      ...(thumbnailDataUrl ? { thumbnailDataUrl } : {}),
+    }
+  }
+
+  ipcMain.handle('mind:canvas:list-files', async (_event, folderName) => {
+    try {
+      ensureCanvasRoot()
+      const folderDirName = sanitizeWinName(folderName, '未分类')
+      const dirAbs = path.join(CANVAS_ROOT_DIR, folderDirName)
+      if (!fs.existsSync(dirAbs)) {
+        return { ok: true, files: [] }
+      }
+      const entries = fs.readdirSync(dirAbs, { withFileTypes: true })
+      const files = []
+      for (const entry of entries) {
+        if (!entry.isFile()) continue
+        if (entry.name.startsWith('.')) continue
+        if (entry.name.toLowerCase().endsWith('.canvas')) continue
+        const fullPath = path.join(dirAbs, entry.name)
+        try {
+          files.push(buildLocalFileInfo(fullPath))
+        } catch {
+          // ignore unreadable entry
+        }
+      }
+      files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      return { ok: true, files }
+    } catch (err) {
+      return { ok: false, files: [], error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle('mind:canvas:import-files', async (_event, payload) => {
+    try {
+      ensureCanvasRoot()
+      const folderDirName = sanitizeWinName(payload?.folderName, '未分类')
+      const dirAbs = path.join(CANVAS_ROOT_DIR, folderDirName)
+      if (!fs.existsSync(dirAbs)) fs.mkdirSync(dirAbs, { recursive: true })
+
+      let sourcePaths = Array.isArray(payload?.filePaths) ? payload.filePaths.filter((p) => typeof p === 'string' && p.trim()) : []
+      if (sourcePaths.length === 0) {
+        const result = await dialog.showOpenDialog(mainWindow || undefined, {
+          title: '导入文件到资料文件夹（支持画布 / Word / Excel / PPT / PDF / TXT / 图片 / 任意文件）',
+          properties: ['openFile', 'multiSelections'],
+          filters: [
+            {
+              name: '全部支持文件',
+              extensions: [
+                'canvas',
+                'json',
+                'doc',
+                'docx',
+                'xls',
+                'xlsx',
+                'csv',
+                'ppt',
+                'pptx',
+                'pdf',
+                'txt',
+                'md',
+                'png',
+                'jpg',
+                'jpeg',
+                'webp',
+                'gif',
+                'bmp',
+              ],
+            },
+            { name: '所有文件', extensions: ['*'] },
+          ],
+        })
+        if (result.canceled || !result.filePaths.length) {
+          return { ok: true, canceled: true, copiedFiles: [], canvasFiles: [] }
+        }
+        sourcePaths = result.filePaths
+      }
+
+      const copiedFiles = []
+      const canvasFiles = []
+
+      for (const srcPath of sourcePaths) {
+        if (!fs.existsSync(srcPath)) continue
+        try {
+          if (fs.statSync(srcPath).isDirectory()) continue
+        } catch {
+          continue
+        }
+        const origName = path.basename(srcPath)
+        const ext = path.extname(origName).toLowerCase()
+
+        if (ext === '.canvas') {
+          try {
+            canvasFiles.push({ name: origName, content: fs.readFileSync(srcPath, 'utf8') })
+          } catch {
+            // ignore
+          }
+          continue
+        }
+
+        // 其他所有文件（Word / Excel / PPT / PDF / TXT / MD / 图片 / 任意文件）完整原样存入 E:\software\Mind\资源\<文件夹>\
+        const base = path.basename(origName, ext)
+        const safeBase = sanitizeWinName(base, '文件')
+        let targetAbs = path.join(dirAbs, `${safeBase}${ext}`)
+        let idx = 2
+        while (fs.existsSync(targetAbs) && path.resolve(targetAbs).toLowerCase() !== path.resolve(srcPath).toLowerCase()) {
+          targetAbs = path.join(dirAbs, `${safeBase} (${idx})${ext}`)
+          idx += 1
+        }
+        if (path.resolve(targetAbs).toLowerCase() !== path.resolve(srcPath).toLowerCase()) {
+          fs.copyFileSync(srcPath, targetAbs)
+        }
+        copiedFiles.push(buildLocalFileInfo(targetAbs))
+      }
+
+      return { ok: true, copiedFiles, canvasFiles }
+    } catch (err) {
+      return {
+        ok: false,
+        copiedFiles: [],
+        canvasFiles: [],
+        error: err instanceof Error ? err.message : String(err),
+      }
+    }
+  })
+
+  ipcMain.handle('mind:canvas:open-file', async (_event, filePath) => {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) return { ok: false, error: '文件不存在' }
+      const errMsg = await shell.openPath(filePath)
+      if (errMsg) return { ok: false, error: errMsg }
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle('mind:canvas:reveal-file', async (_event, filePath) => {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) return { ok: false, error: '文件不存在' }
+      shell.showItemInFolder(filePath)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle('mind:canvas:delete-local-file', async (_event, filePath) => {
+    try {
+      if (!filePath) return { ok: true }
+      const resolved = path.resolve(filePath)
+      const rootResolved = path.resolve(CANVAS_ROOT_DIR)
+      if (!resolved.toLowerCase().startsWith(rootResolved.toLowerCase())) {
+        return { ok: false, error: '仅允许删除资源目录内的文件' }
+      }
+      if (fs.existsSync(resolved)) fs.unlinkSync(resolved)
       return { ok: true }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }

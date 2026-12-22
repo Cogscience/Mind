@@ -7,7 +7,6 @@ import { usePluginsStore } from './lib/plugins'
 import { AIPage } from './pages/AIPage'
 import { Dashboard } from './pages/Dashboard'
 import { NotesPage } from './pages/NotesPage'
-import { ResourcesPage } from './pages/ResourcesPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { StudyPlanPage } from './pages/StudyPlanPage'
 import { TasksPage } from './pages/TasksPage'
@@ -96,7 +95,7 @@ export default function App() {
         <Route path="tasks" element={<TasksPage />} />
         <Route path="notes" element={<NotesPage />} />
         <Route path="planning" element={<StudyPlanPage initialView="year" />} />
-        <Route path="resources" element={<ResourcesPage />} />
+        <Route path="resources" element={<NotesPage initialFolder="websites" />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Dashboard />} />
       </Route>

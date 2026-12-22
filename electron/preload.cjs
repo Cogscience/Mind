@@ -65,6 +65,11 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     deleteFolder: (payload) => ipcRenderer.invoke('mind:canvas:delete-folder', payload),
     syncAll: (payload) => ipcRenderer.invoke('mind:canvas:sync-all', payload),
     openDir: (folderName) => ipcRenderer.invoke('mind:canvas:open-dir', folderName),
+    listFiles: (folderName) => ipcRenderer.invoke('mind:canvas:list-files', folderName),
+    importFiles: (payload) => ipcRenderer.invoke('mind:canvas:import-files', payload),
+    openFile: (filePath) => ipcRenderer.invoke('mind:canvas:open-file', filePath),
+    revealFile: (filePath) => ipcRenderer.invoke('mind:canvas:reveal-file', filePath),
+    deleteLocalFile: (filePath) => ipcRenderer.invoke('mind:canvas:delete-local-file', filePath),
   },
   notebook: {
     pickAndParseFiles: (defaultPath) => ipcRenderer.invoke('mind:notebook:pick-and-parse-files', defaultPath),

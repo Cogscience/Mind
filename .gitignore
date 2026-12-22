@@ -13,3 +13,4 @@ tools/.store-check.mjs
 .DS_Store
 *.exe
 画布/
+资源/

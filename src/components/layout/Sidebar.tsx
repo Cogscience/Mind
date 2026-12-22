@@ -1,10 +1,9 @@
 import {
-  BookMarked,
   CalendarRange,
+  FolderOpen,
   LayoutDashboard,
   ListChecks,
   Moon,
-  NotebookPen,
   RotateCcw,
   Settings2,
   Sparkles,
@@ -23,8 +22,7 @@ const NAV = [
   { to: '/ai', label: 'AI', icon: Sparkles },
   { to: '/study-plan', label: '计划', icon: CalendarRange },
   { to: '/tasks', label: '项目', icon: ListChecks },
-  { to: '/notes', label: '画布', icon: NotebookPen },
-  { to: '/resources', label: '资源', icon: BookMarked },
+  { to: '/notes', label: '资料', icon: FolderOpen },
   { to: '/settings', label: '设置', icon: Settings2 },
 ]
 

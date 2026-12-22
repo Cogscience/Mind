@@ -1,4 +1,4 @@
-import { ExternalLink, GripVertical, Library, Pencil, Plus, Search, Star, Tags, Trash2 } from 'lucide-react'
+import { ArrowLeft, ExternalLink, GripVertical, Library, Pencil, Plus, Search, Star, Tags, Trash2 } from 'lucide-react'
 import { useMemo, useState, type DragEvent as ReactDragEvent } from 'react'
 import type { AcademicResource } from '../types'
 import { cn, categoryTone, mergeResourceCategories } from '../lib/utils'
@@ -9,7 +9,7 @@ import { Modal, ConfirmDialog } from '../components/ui/Modal'
 import { Badge, Button, Card, Chip, EmptyState, IconButton } from '../components/ui'
 import { Field, TextInput } from '../components/ui/form'
 
-export function ResourcesPage() {
+export function ResourcesPage({ onBack }: { onBack?: () => void } = {}) {
   const resources = useWorkspaceStore((s) => s.resources)
   const settingsCategories = useWorkspaceStore((s) => s.settings.resourceCategories)
   const createResource = useWorkspaceStore((s) => s.createResource)
@@ -123,13 +123,21 @@ export function ResourcesPage() {
   return (
     <>
       <PageHeader
-        title="资源"
+        title={onBack ? '网站' : '资源'}
         description="常用数据库、预印本、脑成像平台与写作 / 统计工具的网站入口，点击在新标签页打开。"
         actions={
-          <Button variant="primary" onClick={openCreate}>
-            <Plus size={14} />
-            添加网站
-          </Button>
+          <>
+            {onBack ? (
+              <Button onClick={onBack}>
+                <ArrowLeft size={14} />
+                返回文件夹
+              </Button>
+            ) : null}
+            <Button variant="primary" onClick={openCreate}>
+              <Plus size={14} />
+              添加网站
+            </Button>
+          </>
         }
       />
 

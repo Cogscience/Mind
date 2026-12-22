@@ -219,6 +219,20 @@ export interface CanvasFilePayload {
   doc: unknown
 }
 
+export interface LocalResourceFileItem {
+  name: string
+  path: string
+  ext: string
+  size: number
+  updatedAt: string
+  thumbnailDataUrl?: string
+}
+
+export interface ImportedCanvasRawFile {
+  name: string
+  content: string
+}
+
 export interface MindDesktopCanvasBridge {
   saveFile: (payload: CanvasFilePayload) => Promise<{ ok: boolean; filePath?: string; error?: string }>
   deleteFile: (payload: { id: string }) => Promise<{ ok: boolean; error?: string }>
@@ -229,6 +243,17 @@ export interface MindDesktopCanvasBridge {
     canvases: CanvasFilePayload[]
   }) => Promise<{ ok: boolean; rootDir?: string; count?: number; error?: string }>
   openDir: (folderName?: string) => Promise<{ ok: boolean; error?: string }>
+  listFiles: (folderName: string) => Promise<{ ok: boolean; files: LocalResourceFileItem[]; error?: string }>
+  importFiles: (payload: { folderName: string; filePaths?: string[] }) => Promise<{
+    ok: boolean
+    canceled?: boolean
+    copiedFiles: LocalResourceFileItem[]
+    canvasFiles: ImportedCanvasRawFile[]
+    error?: string
+  }>
+  openFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>
+  revealFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>
+  deleteLocalFile: (filePath: string) => Promise<{ ok: boolean; error?: string }>
 }
 
 export interface ParsedNotebookPage {
