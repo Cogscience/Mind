@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('mindDesktop', {
   engine: 'chromium',
@@ -68,5 +68,14 @@ contextBridge.exposeInMainWorld('mindDesktop', {
   },
   notebook: {
     pickAndParseFiles: (defaultPath) => ipcRenderer.invoke('mind:notebook:pick-and-parse-files', defaultPath),
+    parseFilePaths: (filePaths) => ipcRenderer.invoke('mind:notebook:parse-file-paths', filePaths),
+    fetchUrl: (url) => ipcRenderer.invoke('mind:notebook:fetch-url', url),
+    getPathForFile: (file) => {
+      try {
+        return webUtils.getPathForFile(file) || ''
+      } catch {
+        return ''
+      }
+    },
   },
 })

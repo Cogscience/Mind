@@ -3,7 +3,7 @@ import { uid } from './utils'
 import { parseCanvasDocument } from './canvasNote'
 import type { Note } from '../types'
 
-export type ResearchSourceKind = 'pdf' | 'docx' | 'md' | 'txt' | 'canvas' | 'paste'
+export type ResearchSourceKind = 'pdf' | 'docx' | 'md' | 'txt' | 'canvas' | 'web' | 'paste'
 
 export interface ResearchSourcePage {
   page: number

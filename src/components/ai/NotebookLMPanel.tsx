@@ -9,6 +9,7 @@ import {
   FileCode2,
   FilePlus2,
   FileText,
+  Globe,
   Layers,
   Loader2,
   Pencil,
@@ -334,9 +335,13 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
   const [showPasteModal, setShowPasteModal] = useState(false)
   const [pasteTitle, setPasteTitle] = useState('')
   const [pasteBody, setPasteBody] = useState('')
+  const [showUrlModal, setShowUrlModal] = useState(false)
+  const [urlInput, setUrlInput] = useState('')
+  const [dragOverLeft, setDragOverLeft] = useState(false)
   const [showCanvasPicker, setShowCanvasPicker] = useState(false)
   const [pickedCanvasIds, setPickedCanvasIds] = useState<string[]>([])
   const [previewSource, setPreviewSource] = useState<ResearchSource | null>(null)
+  const dragDepthRef = useRef(0)
 
   const abortRef = useRef<(() => void) | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -441,6 +446,147 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
     if (added.length > 0) {
       addSources(nbId, added)
       toast(`已加入 ${added.length} 份文本资料`, 'success')
+    }
+  }
+
+  const handleImportUrls = async (rawUrls: string[]) => {
+    const urls = [...new Set(rawUrls.map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u)))]
+    if (urls.length === 0) return
+    if (!desktop || !window.mindDesktop?.notebook?.fetchUrl) {
+      toast('网页直接抓取需要在桌面端 Mind 中使用（网页端受浏览器跨域限制，请复制正文后用「粘贴文本」导入）', 'warning')
+      return
+    }
+    const nbId = ensureNotebook()
+    setImporting(true)
+    try {
+      const added: ResearchSource[] = []
+      const errors: string[] = []
+      for (const u of urls) {
+        const res = await window.mindDesktop.notebook.fetchUrl(u)
+        if (res.ok && res.file && res.file.pages.length > 0) {
+          added.push({
+            id: uid('src'),
+            name: res.file.name,
+            kind: res.file.kind,
+            filePath: res.file.path,
+            checked: true,
+            addedAt: new Date().toISOString(),
+            charCount: res.file.totalChars,
+            pages: res.file.pages,
+          })
+        } else {
+          errors.push(res.error || '抓取失败')
+        }
+      }
+      if (added.length > 0) {
+        addSources(nbId, added)
+        toast(`已抓取并加入 ${added.length} 个网页资料`, 'success')
+      } else if (errors.length > 0) {
+        toast(errors[0], 'warning')
+      }
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const handleDropToSidebar = async (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragDepthRef.current = 0
+    setDragOverLeft(false)
+
+    // 1. 检查是否拖入了本地文件
+    const droppedFiles = Array.from(e.dataTransfer.files || [])
+    if (droppedFiles.length > 0) {
+      const nbId = ensureNotebook()
+      if (desktop && window.mindDesktop?.notebook) {
+        const nbBridge = window.mindDesktop.notebook
+        const paths = droppedFiles
+          .map((f) => nbBridge.getPathForFile(f))
+          .filter((p) => Boolean(p))
+        if (paths.length > 0) {
+          setImporting(true)
+          try {
+            const res = await nbBridge.parseFilePaths(paths)
+            if (!res.ok) {
+              toast(res.error || '拖入文件解析失败', 'danger')
+              return
+            }
+            const added: ResearchSource[] = []
+            let failed = 0
+            for (const f of res.files) {
+              if (f.error || f.pages.length === 0) {
+                failed += 1
+                continue
+              }
+              added.push({
+                id: uid('src'),
+                name: f.name,
+                kind: f.kind,
+                filePath: f.path,
+                checked: true,
+                addedAt: new Date().toISOString(),
+                charCount: f.totalChars,
+                pages: f.pages,
+              })
+            }
+            if (added.length > 0) {
+              addSources(nbId, added)
+              toast(`已拖入并解析 ${added.length} 份资料${failed > 0 ? `（${failed} 份无文本或不支持）` : ''}`, 'success')
+            } else {
+              toast('拖入的文件未能提取出有效文本', 'warning')
+            }
+          } finally {
+            setImporting(false)
+          }
+          return
+        }
+      }
+      // 网页端降级：直接按文本读取
+      await handleWebFileImport(e.dataTransfer.files)
+      return
+    }
+
+    // 2. 检查是否从浏览器拖入了网址 / 网页链接
+    const uriList = e.dataTransfer.getData('text/uri-list') || ''
+    const plainText = e.dataTransfer.getData('text/plain') || ''
+    const htmlData = e.dataTransfer.getData('text/html') || ''
+
+    const candidateUrls: string[] = []
+    for (const line of uriList.split(/\r?\n/)) {
+      const t = line.trim()
+      if (t && !t.startsWith('#') && /^https?:\/\//i.test(t)) candidateUrls.push(t)
+    }
+    if (candidateUrls.length === 0) {
+      const plainMatches = plainText.match(/https?:\/\/[^\s"'<>]+/gi) ?? []
+      candidateUrls.push(...plainMatches)
+    }
+    if (candidateUrls.length === 0 && htmlData) {
+      const hrefMatch = htmlData.match(/href=["'](https?:\/\/[^"']+)["']/i)
+      if (hrefMatch?.[1]) candidateUrls.push(hrefMatch[1])
+    }
+
+    if (candidateUrls.length > 0) {
+      await handleImportUrls(candidateUrls)
+      return
+    }
+
+    // 3. 若拖入的是纯文本段落，直接作为文本资料加入
+    if (plainText.trim().length >= 10) {
+      const nbId = ensureNotebook()
+      const pages = splitTextToSourcePages(plainText.trim(), 2000)
+      addSources(nbId, [
+        {
+          id: uid('src'),
+          name: plainText.trim().slice(0, 24).replace(/\s+/g, ' '),
+          kind: 'paste',
+          checked: true,
+          addedAt: new Date().toISOString(),
+          charCount: plainText.trim().length,
+          pages,
+        },
+      ])
+      toast('已将拖入的文本加入资料库', 'success')
     }
   }
 
@@ -651,8 +797,48 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
       />
 
       <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col gap-3 lg:h-[calc(100vh-2.6rem)] lg:flex-row">
-        {/* 左侧：资料库管理 + 参考来源清单 */}
-        <aside className="card flex shrink-0 flex-col p-3 lg:w-[276px]">
+        {/* 左侧：资料库管理 + 参考来源清单（支持直接拖入本地文件或浏览器网址） */}
+        <aside
+          onDragEnter={(e) => {
+            e.preventDefault()
+            dragDepthRef.current += 1
+            setDragOverLeft(true)
+          }}
+          onDragOver={(e) => {
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'copy'
+            if (!dragOverLeft) setDragOverLeft(true)
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault()
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+            if (dragDepthRef.current === 0) setDragOverLeft(false)
+          }}
+          onDrop={(e) => void handleDropToSidebar(e)}
+          className={cn(
+            'card relative flex shrink-0 flex-col p-3 transition-all lg:w-[276px]',
+            dragOverLeft && 'ring-2 ring-accent-400',
+          )}
+        >
+          {dragOverLeft ? (
+            <div
+              style={{
+                borderColor: 'var(--accent-strong)',
+                backgroundColor: 'var(--accent-soft)',
+              }}
+              className="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 text-center backdrop-blur-md"
+            >
+              <Upload size={26} style={{ color: 'var(--accent-strong)' }} />
+              <p className="mt-2 text-[13px] font-bold text-navy-900 dark:text-ink-50">
+                松开即可导入
+              </p>
+              <p className="mt-1 text-[11px] text-navy-600 dark:text-ink-300">
+                支持 PDF / Word / MD / TXT / 画布
+                <br />
+                或直接拖入浏览器网址链接
+              </p>
+            </div>
+          ) : null}
           {/* 资料库切换栏 */}
           <div className="flex items-center gap-1.5">
             {renamingId && activeNotebook && renamingId === activeNotebook.id ? (
@@ -748,15 +934,24 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
           </div>
 
           {/* 导入资料快捷按钮组 */}
-          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
             <button
               type="button"
               disabled={importing}
               onClick={() => void handleImportFiles()}
-              className="flex flex-col items-center justify-center gap-1 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
             >
-              {importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+              {importing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
               <span>{importing ? '解析中' : '导入文件'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={importing}
+              onClick={() => setShowUrlModal(true)}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
+            >
+              <Globe size={13} />
+              <span>导入网页</span>
             </button>
             <button
               type="button"
@@ -764,17 +959,17 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
                 setPickedCanvasIds([])
                 setShowCanvasPicker(true)
               }}
-              className="flex flex-col items-center justify-center gap-1 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
             >
-              <Layers size={14} />
+              <Layers size={13} />
               <span>引入画布</span>
             </button>
             <button
               type="button"
               onClick={() => setShowPasteModal(true)}
-              className="flex flex-col items-center justify-center gap-1 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
             >
-              <ClipboardPaste size={14} />
+              <ClipboardPaste size={13} />
               <span>粘贴文本</span>
             </button>
           </div>
@@ -807,7 +1002,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
               <div className="flex flex-col items-center justify-center px-3 py-8 text-center text-[12px] text-navy-400 dark:text-ink-500">
                 <BookOpen size={22} className="mb-2 opacity-50" />
                 <p>还没有参考资料</p>
-                <p className="mt-1 text-[11px] opacity-80">支持导入 PDF、Word、Markdown、TXT、Mind 画布或粘贴正文</p>
+                <p className="mt-1 text-[11px] opacity-80">可直接把本地文件或浏览器网址拖到这里，支持 PDF、Word、网页、Markdown 与画布</p>
               </div>
             ) : (
               activeNotebook.sources.map((src) => (
@@ -1167,6 +1362,47 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
           </div>
         </section>
       </div>
+
+      {/* 弹窗 0：输入网页 URL 导入 */}
+      <Modal
+        open={showUrlModal}
+        title="导入网页或在线 PDF"
+        onClose={() => setShowUrlModal(false)}
+        width="max-w-lg"
+      >
+        <div className="space-y-3">
+          <div>
+            <label className="mb-1 block text-[12px] font-medium text-navy-600 dark:text-ink-300">
+              网页链接（支持一行一个，也支持直接从浏览器拖网址到左侧资料框）
+            </label>
+            <textarea
+              rows={4}
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="https://arxiv.org/abs/..."
+              className="w-full rounded-xl border border-navy-200 bg-white p-3 text-[13px] text-navy-900 outline-none focus:border-accent-400 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setShowUrlModal(false)} className="btn btn-sm">
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={importing || !urlInput.trim()}
+              onClick={() => {
+                const urls = urlInput.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+                setShowUrlModal(false)
+                setUrlInput('')
+                void handleImportUrls(urls)
+              }}
+              className="btn btn-primary btn-sm disabled:opacity-40"
+            >
+              抓取并导入
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* 弹窗 1：粘贴文本作为参考资料 */}
       <Modal

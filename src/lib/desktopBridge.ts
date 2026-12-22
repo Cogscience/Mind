@@ -239,7 +239,7 @@ export interface ParsedNotebookPage {
 export interface ParsedNotebookFile {
   name: string
   path: string
-  kind: 'pdf' | 'docx' | 'md' | 'txt' | 'canvas'
+  kind: 'pdf' | 'docx' | 'md' | 'txt' | 'canvas' | 'web'
   pages: ParsedNotebookPage[]
   totalChars: number
   error?: string
@@ -252,6 +252,17 @@ export interface MindDesktopNotebookBridge {
     files: ParsedNotebookFile[]
     error?: string
   }>
+  parseFilePaths: (filePaths: string[]) => Promise<{
+    ok: boolean
+    files: ParsedNotebookFile[]
+    error?: string
+  }>
+  fetchUrl: (url: string) => Promise<{
+    ok: boolean
+    file?: ParsedNotebookFile
+    error?: string
+  }>
+  getPathForFile: (file: File) => string
 }
 
 interface MindDesktopBridge {

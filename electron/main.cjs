@@ -2097,25 +2097,15 @@ public class MindVoiceKey {
     }
   }
 
-  ipcMain.handle('mind:notebook:pick-and-parse-files', async (_event, defaultPath) => {
-    const options = {
-      title: '导入资料到科研资料库（支持 PDF / Word / Markdown / TXT / 画布）',
-      properties: ['openFile', 'multiSelections'],
-      filters: [
-        { name: '科研文献与笔记', extensions: ['pdf', 'docx', 'md', 'txt', 'canvas', 'json', 'csv'] },
-        { name: '所有文件', extensions: ['*'] },
-      ],
-    }
-    if (defaultPath && typeof defaultPath === 'string' && fs.existsSync(defaultPath)) {
-      options.defaultPath = defaultPath
-    }
-    const result = await dialog.showOpenDialog(mainWindow || undefined, options)
-    if (result.canceled || !result.filePaths.length) {
-      return { ok: true, canceled: true, files: [] }
-    }
-
+  async function parseNotebookFilePaths(filePaths) {
     const files = []
-    for (const filePath of result.filePaths) {
+    for (const filePath of filePaths) {
+      if (!filePath || typeof filePath !== 'string' || !fs.existsSync(filePath)) continue
+      try {
+        if (fs.statSync(filePath).isDirectory()) continue
+      } catch {
+        continue
+      }
       const name = path.basename(filePath)
       const ext = path.extname(filePath).toLowerCase()
       try {
@@ -2155,7 +2145,162 @@ public class MindVoiceKey {
         })
       }
     }
+    return files
+  }
+
+  function decodeHtmlEntities(str) {
+    return String(str || '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&#(\d+);/g, (_m, code) => {
+        const n = Number(code)
+        return Number.isFinite(n) ? String.fromCharCode(n) : ''
+      })
+  }
+
+  function extractReadableHtml(html, fallbackTitle) {
+    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
+    const title = titleMatch ? decodeHtmlEntities(titleMatch[1]).replace(/\s+/g, ' ').trim() : fallbackTitle
+
+    // 优先截取 <article> 或 <main>，没有则回退 <body>
+    const articleMatch = html.match(/<article[^>]*>([\s\S]*?)<\/article>/i)
+    const mainMatch = html.match(/<main[^>]*>([\s\S]*?)<\/main>/i)
+    const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)
+    let chunk = (articleMatch?.[1] || mainMatch?.[1] || bodyMatch?.[1] || html)
+      .replace(/<script[\s\S]*?<\/script>/gi, '\n')
+      .replace(/<style[\s\S]*?<\/style>/gi, '\n')
+      .replace(/<noscript[\s\S]*?<\/noscript>/gi, '\n')
+      .replace(/<svg[\s\S]*?<\/svg>/gi, '\n')
+      .replace(/<nav[\s\S]*?<\/nav>/gi, '\n')
+      .replace(/<footer[\s\S]*?<\/footer>/gi, '\n')
+      .replace(/<header[\s\S]*?<\/header>/gi, '\n')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<\/(p|div|h[1-6]|li|tr|section|blockquote|br)>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+
+    chunk = decodeHtmlEntities(chunk)
+      .split(/\r?\n/)
+      .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+      .filter((line) => line.length > 0)
+      .join('\n')
+
+    return { title: title || fallbackTitle, text: chunk }
+  }
+
+  ipcMain.handle('mind:notebook:pick-and-parse-files', async (_event, defaultPath) => {
+    const options = {
+      title: '导入资料到科研资料库（支持 PDF / Word / Markdown / TXT / 画布）',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '科研文献与笔记', extensions: ['pdf', 'docx', 'md', 'txt', 'canvas', 'json', 'csv'] },
+        { name: '所有文件', extensions: ['*'] },
+      ],
+    }
+    if (defaultPath && typeof defaultPath === 'string' && fs.existsSync(defaultPath)) {
+      options.defaultPath = defaultPath
+    }
+    const result = await dialog.showOpenDialog(mainWindow || undefined, options)
+    if (result.canceled || !result.filePaths.length) {
+      return { ok: true, canceled: true, files: [] }
+    }
+    const files = await parseNotebookFilePaths(result.filePaths)
     return { ok: true, files }
+  })
+
+  ipcMain.handle('mind:notebook:parse-file-paths', async (_event, filePaths) => {
+    try {
+      const list = Array.isArray(filePaths) ? filePaths : []
+      const files = await parseNotebookFilePaths(list)
+      return { ok: true, files }
+    } catch (err) {
+      return { ok: false, files: [], error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  ipcMain.handle('mind:notebook:fetch-url', async (_event, rawUrl) => {
+    try {
+      const urlStr = String(rawUrl || '').trim()
+      if (!/^https?:\/\//i.test(urlStr)) {
+        return { ok: false, error: '请输入以 http:// 或 https:// 开头的有效网址' }
+      }
+      const res = await net.fetch(urlStr, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+          Accept: 'text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        },
+      })
+      if (!res.ok) {
+        return { ok: false, error: `网页抓取失败（HTTP ${res.status}）` }
+      }
+      const contentType = (res.headers.get('content-type') || '').toLowerCase()
+      const parsedUrl = new URL(urlStr)
+      const fallbackName = decodeURIComponent(path.basename(parsedUrl.pathname) || parsedUrl.hostname)
+
+      // 若网址本身是 PDF 文件（如 arXiv / bioRxiv / 论文直链），下载到临时文件按页解析
+      if (contentType.includes('application/pdf') || parsedUrl.pathname.toLowerCase().endsWith('.pdf')) {
+        const os = require('node:os')
+        const tmpFile = path.join(os.tmpdir(), `mind_web_${Date.now()}.pdf`)
+        try {
+          const buf = Buffer.from(await res.arrayBuffer())
+          fs.writeFileSync(tmpFile, buf)
+          const extracted = await extractDocumentViaPython(tmpFile)
+          const pages = extracted.pages || []
+          const totalChars = pages.reduce((sum, p) => sum + String(p.text || '').length, 0)
+          if (!extracted.ok || pages.length === 0) {
+            return { ok: false, error: extracted.error || '未能从该 PDF 网址提取有效文本' }
+          }
+          return {
+            ok: true,
+            file: {
+              name: fallbackName.endsWith('.pdf') ? fallbackName : `${fallbackName}.pdf`,
+              path: urlStr,
+              kind: 'pdf',
+              pages,
+              totalChars,
+            },
+          }
+        } finally {
+          try {
+            if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile)
+          } catch {
+            // ignore
+          }
+        }
+      }
+
+      const rawText = await res.text()
+      const isHtml = contentType.includes('text/html') || /<html[\s>]|<body[\s>]/i.test(rawText)
+      const { title, text } = isHtml
+        ? extractReadableHtml(rawText, parsedUrl.hostname)
+        : { title: fallbackName, text: rawText.trim() }
+
+      if (!text || text.length < 20) {
+        return { ok: false, error: '该网页正文为空或需要登录后才能查看（建议复制正文用「粘贴文本」导入）' }
+      }
+
+      const fullContent = `来源网址：${urlStr}\n标题：${title}\n\n${text}`
+      const pages = splitTextIntoPages(fullContent, 2000)
+      const totalChars = pages.reduce((sum, p) => sum + p.text.length, 0)
+      return {
+        ok: true,
+        file: {
+          name: title.slice(0, 80),
+          path: urlStr,
+          kind: 'web',
+          pages,
+          totalChars,
+        },
+      }
+    } catch (err) {
+      return { ok: false, error: `抓取网页失败：${err instanceof Error ? err.message : String(err)}` }
+    }
   })
 
   setupTray()
