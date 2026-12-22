@@ -1,216 +1,452 @@
-import { BookOpen, FilePlus2, FolderPlus, HardDrive, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Note } from '../types'
+import {
+  ArrowLeft,
+  Check,
+  FilePlus2,
+  Folder,
+  FolderPlus,
+  GitBranch,
+  Image as ImageIcon,
+  Layers,
+  Pencil,
+  Search,
+  Table2,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react'
+import { useCallback, useMemo, useState } from 'react'
+import type { Note, Notebook } from '../types'
 import { useWorkspaceStore } from '../store/workspace'
-import { formatTimeFromISO, relativeDayLabel, toLocalDate } from '../lib/date'
-import { countWords, formatBytesShort } from '../lib/richtext'
-import { NOTE_BODY_LIMIT_BYTES, noteBodyBytes } from '../data/noteBodies'
+import { relativeDayLabel, toLocalDate } from '../lib/date'
+import { summarizeCanvasNote } from '../lib/canvasNote'
 import { PageHeader } from '../components/layout/PageHeader'
-import { NotebookSidebar } from '../components/notes/NotebookSidebar'
-import { RichTextEditor } from '../components/notes/RichTextEditor'
+import { UniversalCanvasEditor } from '../components/notes/UniversalCanvasEditor'
 import { ConfirmDialog } from '../components/ui/Modal'
-import { Badge, Button, Card, EmptyState, IconButton } from '../components/ui'
+import { Badge, Button, EmptyState, IconButton } from '../components/ui'
+import { TextInput } from '../components/ui/form'
 
 /**
- * 笔记本页面：左侧笔记本 / 笔记列表，右侧富文本编辑器。
- * 正文自动保存（防抖 600ms + 失焦 + 切换笔记时强制落盘），图片内嵌为 data URL，离线也能看。
+ * 万能无限画布笔记页面（三层视图）：
+ * 1. 文件夹总览：网格展示全部文件夹（原笔记本完全保留）
+ * 2. 文件夹内笔记列表：点击文件夹进入，查看/新建画布笔记
+ * 3. 无限自由画布编辑器：拖拽添加文本框/图片/思维导图/表格，Ctrl+滚轮无限制缩放
  */
 export function NotesPage() {
   const notebooks = useWorkspaceStore((s) => s.notebooks)
   const notes = useWorkspaceStore((s) => s.notes)
   const noteBodiesHydrated = useWorkspaceStore((s) => s.noteBodiesHydrated)
   const createNotebook = useWorkspaceStore((s) => s.createNotebook)
+  const renameNotebook = useWorkspaceStore((s) => s.renameNotebook)
+  const deleteNotebook = useWorkspaceStore((s) => s.deleteNotebook)
   const createNote = useWorkspaceStore((s) => s.createNote)
   const updateNote = useWorkspaceStore((s) => s.updateNote)
   const setNoteContent = useWorkspaceStore((s) => s.setNoteContent)
   const deleteNote = useWorkspaceStore((s) => s.deleteNote)
 
+  const [activeFolderId, setActiveFolderId] = useState<string | null>(null)
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null)
-  const [wordCount, setWordCount] = useState(0)
+  const [query, setQuery] = useState('')
   const [savedAt, setSavedAt] = useState<string | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<Note | null>(null)
-  const [storageBytes, setStorageBytes] = useState(0)
 
-  // 首次进入自动选中最近更新的笔记
-  useEffect(() => {
-    if (activeNoteId && notes.some((note) => note.id === activeNoteId)) return
-    const recent = [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-    setActiveNoteId(recent ? recent.id : null)
-  }, [notes, activeNoteId])
+  const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [pendingDeleteFolder, setPendingDeleteFolder] = useState<Notebook | null>(null)
+  const [pendingDeleteNote, setPendingDeleteNote] = useState<Note | null>(null)
 
-  const activeNote = useMemo(() => notes.find((note) => note.id === activeNoteId) ?? null, [notes, activeNoteId])
-  const activeNotebook = notebooks.find((notebook) => notebook.id === activeNote?.notebookId) ?? null
+  const activeFolder = useMemo(
+    () => notebooks.find((nb) => nb.id === activeFolderId) ?? null,
+    [notebooks, activeFolderId],
+  )
+  const activeNote = useMemo(
+    () => notes.find((n) => n.id === activeNoteId) ?? null,
+    [notes, activeNoteId],
+  )
 
-  useEffect(() => {
-    if (activeNote) setWordCount(countWords(activeNote.contentHtml))
-  }, [activeNote?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    setStorageBytes(activeNote ? noteBodyBytes(activeNote.contentHtml) : 0)
-  }, [activeNote?.id, activeNote?.contentHtml])
-
-  const handleSave = useCallback(
-    (noteId: string, html: string) => {
-      const saved = setNoteContent(noteId, html)
-      setStorageBytes(noteBodyBytes(html))
-      if (saved) setSavedAt(new Date().toISOString())
-      setWordCount(countWords(html))
+  const handleSaveCanvas = useCallback(
+    (noteId: string, serialized: string) => {
+      const ok = setNoteContent(noteId, serialized)
+      if (ok) setSavedAt(new Date().toISOString())
     },
     [setNoteContent],
   )
 
-  const handleNewNotebook = () => {
-    const id = createNotebook()
-    const noteId = createNote(id, '未命名笔记')
-    setActiveNoteId(noteId)
+  const handleCreateFolder = () => {
+    const id = createNotebook(`新文件夹 ${notebooks.length + 1}`)
+    setRenamingFolderId(id)
+    setRenameDraft(`新文件夹 ${notebooks.length + 1}`)
   }
 
-  const handleNewNote = (notebookId: string, title?: string) => {
-    const noteId = createNote(notebookId, title)
-    setActiveNoteId(noteId)
+  const handleCreateCanvasNote = (folderId: string) => {
+    const id = createNote(folderId, '未命名笔记')
+    setActiveFolderId(folderId)
+    setActiveNoteId(id)
   }
 
-  const storageRatio = Math.min(100, Math.round((storageBytes / NOTE_BODY_LIMIT_BYTES) * 100))
+  const commitRenameFolder = () => {
+    if (renamingFolderId && renameDraft.trim()) {
+      renameNotebook(renamingFolderId, renameDraft.trim())
+    }
+    setRenamingFolderId(null)
+  }
 
+  const trimmedQuery = query.trim().toLowerCase()
+
+  const filteredFolders = useMemo(() => {
+    const sorted = [...notebooks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    if (!trimmedQuery) return sorted
+    return sorted.filter((nb) => {
+      if (nb.name.toLowerCase().includes(trimmedQuery)) return true
+      return notes.some((n) => n.notebookId === nb.id && n.title.toLowerCase().includes(trimmedQuery))
+    })
+  }, [notebooks, notes, trimmedQuery])
+
+  const folderNotes = useMemo(() => {
+    if (!activeFolder) return []
+    return notes
+      .filter((n) => n.notebookId === activeFolder.id)
+      .filter((n) => !trimmedQuery || n.title.toLowerCase().includes(trimmedQuery))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  }, [notes, activeFolder, trimmedQuery])
+
+  // 第三层：无限画布编辑器
+  if (activeNote && noteBodiesHydrated) {
+    const folder = notebooks.find((nb) => nb.id === activeNote.notebookId)
+    return (
+      <>
+        <UniversalCanvasEditor
+          note={activeNote}
+          folderName={folder?.name ?? '未分类'}
+          savedAt={savedAt}
+          onBack={() => setActiveNoteId(null)}
+          onChangeTitle={(title) => updateNote(activeNote.id, { title })}
+          onSave={handleSaveCanvas}
+          onDeleteNote={() => setPendingDeleteNote(activeNote)}
+        />
+
+        <ConfirmDialog
+          open={Boolean(pendingDeleteNote)}
+          title="删除笔记"
+          description={`确认删除「${pendingDeleteNote?.title ?? ''}」？删除后可在侧边栏点「撤销」找回。`}
+          confirmText="确认删除"
+          danger
+          onCancel={() => setPendingDeleteNote(null)}
+          onConfirm={() => {
+            if (pendingDeleteNote) {
+              deleteNote(pendingDeleteNote.id)
+              setActiveNoteId(null)
+            }
+            setPendingDeleteNote(null)
+          }}
+        />
+      </>
+    )
+  }
+
+  // 第二层：文件夹内的笔记列表
+  if (activeFolder) {
+    return (
+      <>
+        <PageHeader
+          title={activeFolder.name}
+          description={`共 ${folderNotes.length} 篇万能画布笔记 · 点击任意笔记进入无限画布`}
+          actions={
+            <>
+              <Button onClick={() => { setActiveFolderId(null); setQuery('') }}>
+                <ArrowLeft size={14} />
+                返回文件夹
+              </Button>
+              <Button variant="primary" onClick={() => handleCreateCanvasNote(activeFolder.id)}>
+                <FilePlus2 size={14} />
+                新建笔记
+              </Button>
+            </>
+          }
+        />
+
+        <div className="mb-4 max-w-sm">
+          <div className="relative">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy-400" />
+            <TextInput
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索当前文件夹内的笔记..."
+              className="pl-8"
+            />
+          </div>
+        </div>
+
+        {folderNotes.length === 0 ? (
+          <div className="card p-10">
+            <EmptyState
+              icon={<Layers size={28} />}
+              title="这个文件夹里还没有笔记"
+              description="点击「新建笔记」打开一张无空间限制的无限画布，自由拖入文本框、图片、思维导图与表格。"
+              action={
+                <Button variant="primary" onClick={() => handleCreateCanvasNote(activeFolder.id)}>
+                  <FilePlus2 size={14} />
+                  新建画布笔记
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {folderNotes.map((note) => {
+              const summary = summarizeCanvasNote(note.contentHtml)
+              return (
+                <div
+                  key={note.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveNoteId(note.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setActiveNoteId(note.id)
+                    }
+                  }}
+                  className="card group flex min-h-[168px] cursor-pointer flex-col justify-between border border-navy-200/80 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="line-clamp-1 text-[15px] font-bold text-navy-900 dark:text-ink-50">
+                        {note.title || '未命名笔记'}
+                      </h3>
+                      <IconButton
+                        title="删除笔记"
+                        className="h-6 w-6 shrink-0 opacity-0 transition-opacity hover:bg-danger-50 hover:text-danger-500 group-hover:opacity-100 dark:hover:bg-danger-900/30"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPendingDeleteNote(note)
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </IconButton>
+                    </div>
+
+                    <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-navy-400 dark:text-ink-400">
+                      {summary.previewText || '空白无限画布，点击进入自由排版'}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-navy-100/80 pt-2.5 dark:border-white/10">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-navy-400 dark:text-ink-400">
+                      {summary.counts.text > 0 ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <Type size={11} /> {summary.counts.text}
+                        </span>
+                      ) : null}
+                      {summary.counts.image > 0 ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <ImageIcon size={11} /> {summary.counts.image}
+                        </span>
+                      ) : null}
+                      {summary.counts.mindmap > 0 ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <GitBranch size={11} /> {summary.counts.mindmap}
+                        </span>
+                      ) : null}
+                      {summary.counts.table > 0 ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <Table2 size={11} /> {summary.counts.table}
+                        </span>
+                      ) : null}
+                      {summary.blockCount === 0 ? <span>空白画布</span> : null}
+                    </div>
+                    <span className="text-[11px] text-navy-400 dark:text-ink-500">
+                      {relativeDayLabel(toLocalDate(note.updatedAt))}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <ConfirmDialog
+          open={Boolean(pendingDeleteNote)}
+          title="删除笔记"
+          description={`确认删除「${pendingDeleteNote?.title ?? ''}」？删除后可在侧边栏点「撤销」找回。`}
+          confirmText="确认删除"
+          danger
+          onCancel={() => setPendingDeleteNote(null)}
+          onConfirm={() => {
+            if (pendingDeleteNote) deleteNote(pendingDeleteNote.id)
+            setPendingDeleteNote(null)
+          }}
+        />
+      </>
+    )
+  }
+
+  // 第一层：文件夹总览
   return (
     <>
       <PageHeader
-        title="笔记本"
-        description="把想法、实验草稿、组会记录都写在这里：富文本排版 + 图片，自动保存在本地。"
+        title="笔记"
+        description="万能无限画布笔记 · 先按文件夹归类，点进笔记即可自由拖放文本框、图片、思维导图与表格。"
         actions={
-          <>
-            <Button onClick={handleNewNotebook}>
-              <FolderPlus size={14} />
-              新建笔记本
-            </Button>
-            <Button
-              variant="primary"
-              disabled={notebooks.length === 0}
-              onClick={() => activeNote && handleNewNote(activeNote.notebookId)}
-            >
-              <FilePlus2 size={14} />
-              新建笔记
-            </Button>
-          </>
+          <Button variant="primary" onClick={handleCreateFolder}>
+            <FolderPlus size={14} />
+            新建文件夹
+          </Button>
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 xl:h-[calc(100vh-228px)] xl:min-h-[580px] xl:grid-cols-[320px_minmax(0,1fr)]">
-        <Card padded={false} className="flex max-h-[340px] flex-col overflow-hidden xl:h-full xl:max-h-none">
-          <NotebookSidebar
-            activeNoteId={activeNoteId}
-            onSelectNote={setActiveNoteId}
-            onCreateNote={handleNewNote}
+      <div className="mb-5 max-w-sm">
+        <div className="relative">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy-400" />
+          <TextInput
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索文件夹或笔记..."
+            className="pl-8"
           />
-        </Card>
+        </div>
+      </div>
 
-        <Card padded={false} className="flex min-h-[520px] flex-col overflow-hidden xl:h-full">
-          {activeNote && noteBodiesHydrated ? (
-            <>
-              <div className="flex flex-wrap items-center gap-3 px-5 pb-3 pt-4">
-                <input
-                  value={activeNote.title}
-                  onChange={(event) => updateNote(activeNote.id, { title: event.target.value })}
-                  placeholder="笔记标题"
-                  className="min-w-[200px] flex-1 border-0 bg-transparent text-[22px] font-black tracking-tight text-navy-900 outline-none placeholder:text-navy-300 dark:text-ink-50"
-                />
-                <div className="flex shrink-0 items-center gap-2">
-                  {activeNotebook ? (
-                    <Badge className="border-navy-100 bg-white text-navy-500 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-300">
-                      <BookOpen size={11} />
-                      {activeNotebook.name}
-                    </Badge>
-                  ) : null}
-                  <Badge className="border-navy-100 bg-white font-mono text-navy-400 dark:border-ink-800 dark:bg-ink-900 dark:text-ink-400">
-                    {wordCount} 字
-                  </Badge>
-                  <Badge className="border-accent-200 bg-accent-50 font-mono text-accent-700 dark:border-accent-800 dark:bg-accent-900/30 dark:text-accent-200">
-                    {savedAt
-                      ? `已保存 ${formatTimeFromISO(savedAt)}`
-                      : `更新于 ${relativeDayLabel(toLocalDate(activeNote.updatedAt))}`}
-                  </Badge>
-                  <IconButton title="删除这篇笔记" onClick={() => setPendingDelete(activeNote)}>
-                    <Trash2 size={15} />
-                  </IconButton>
+      {filteredFolders.length === 0 ? (
+        <div className="card p-10">
+          <EmptyState
+            icon={<Folder size={30} />}
+            title={notebooks.length === 0 ? '还没有笔记文件夹' : '未找到匹配的文件夹'}
+            description="点击「新建文件夹」建立你的知识分类，再点进去创建无限画布笔记。"
+            action={
+              <Button variant="primary" onClick={handleCreateFolder}>
+                <FolderPlus size={14} />
+                新建文件夹
+              </Button>
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filteredFolders.map((folder) => {
+            const folderItems = notes
+              .filter((n) => n.notebookId === folder.id)
+              .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+            const isRenaming = renamingFolderId === folder.id
+
+            return (
+              <div
+                key={folder.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  if (!isRenaming) {
+                    setActiveFolderId(folder.id)
+                    setQuery('')
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (!isRenaming && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault()
+                    setActiveFolderId(folder.id)
+                    setQuery('')
+                  }
+                }}
+                className="card group flex min-h-[184px] cursor-pointer flex-col justify-between border border-navy-200/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div
+                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
+                      className="flex h-11 w-11 items-center justify-center rounded-2xl"
+                    >
+                      <Folder size={22} />
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Badge className="border-navy-100 bg-white/80 text-navy-500 dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
+                        {folderItems.length} 篇
+                      </Badge>
+                      <IconButton
+                        title="重命名文件夹"
+                        className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setRenamingFolderId(folder.id)
+                          setRenameDraft(folder.name)
+                        }}
+                      >
+                        <Pencil size={12} />
+                      </IconButton>
+                      <IconButton
+                        title="删除文件夹"
+                        className="h-7 w-7 opacity-0 transition-opacity hover:bg-danger-50 hover:text-danger-500 group-hover:opacity-100 dark:hover:bg-danger-900/30"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setPendingDeleteFolder(folder)
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </IconButton>
+                    </div>
+                  </div>
+
+                  <div className="mt-4">
+                    {isRenaming ? (
+                      <div
+                        className="flex items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          autoFocus
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') commitRenameFolder()
+                            if (e.key === 'Escape') setRenamingFolderId(null)
+                          }}
+                          className="min-w-0 flex-1 rounded-lg border border-accent-400 bg-white px-2 py-1 text-[14px] font-bold text-navy-900 outline-none dark:bg-ink-900 dark:text-ink-50"
+                        />
+                        <IconButton title="保存" className="h-7 w-7" onClick={commitRenameFolder}>
+                          <Check size={13} />
+                        </IconButton>
+                        <IconButton title="取消" className="h-7 w-7" onClick={() => setRenamingFolderId(null)}>
+                          <X size={13} />
+                        </IconButton>
+                      </div>
+                    ) : (
+                      <h3 className="truncate text-[16px] font-bold text-navy-900 dark:text-ink-50">
+                        {folder.name}
+                      </h3>
+                    )}
+
+                    <div className="mt-2 space-y-1">
+                      {folderItems.slice(0, 2).map((item) => (
+                        <p key={item.id} className="truncate text-[12px] text-navy-400 dark:text-ink-400">
+                          · {item.title || '未命名笔记'}
+                        </p>
+                      ))}
+                      {folderItems.length === 0 ? (
+                        <p className="text-[12px] text-navy-300 dark:text-ink-500">点击进入并新建画布笔记</p>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-navy-100/80 pt-2.5 text-[11px] text-navy-400 dark:border-white/10 dark:text-ink-500">
+                  <span>更新于 {relativeDayLabel(toLocalDate(folder.updatedAt))}</span>
+                  <span className="font-medium group-hover:text-accent-500">点击进入 →</span>
                 </div>
               </div>
-
-              <RichTextEditor
-                key={activeNote.id}
-                noteId={activeNote.id}
-                initialHtml={activeNote.contentHtml}
-                lineHeight={activeNote.lineHeight}
-                onSave={handleSave}
-                onLineHeightChange={(value) => updateNote(activeNote.id, { lineHeight: value })}
-                onWordCountChange={setWordCount}
-              />
-            </>
-          ) : !noteBodiesHydrated ? (
-            <div className="flex flex-1 items-center justify-center p-8 text-[13px] text-navy-400">
-              正在加载笔记正文…
-            </div>
-          ) : (
-            <div className="flex flex-1 items-center justify-center p-8">
-              <EmptyState
-                icon={<BookOpen size={22} />}
-                title={notebooks.length === 0 ? '还没有笔记本' : '选择左边的笔记开始写'}
-                description={
-                  notebooks.length === 0
-                    ? '先建一个笔记本（比如「博士论文想法」），再新建笔记；正文支持字号、颜色、高亮、行距、对齐和插图。'
-                    : '在左侧点一篇笔记，或新建一篇。'
-                }
-                action={
-                  <div className="flex gap-2">
-                    <Button variant="primary" onClick={handleNewNotebook}>
-                      <FolderPlus size={14} />
-                      新建笔记本
-                    </Button>
-                  </div>
-                }
-              />
-            </div>
-          )}
-        </Card>
-      </div>
-
-      <div
-        data-note-storage-footer
-        className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-navy-100 bg-white/80 px-4 py-2.5 text-[11px] text-navy-400 shadow-card dark:border-ink-800 dark:bg-ink-950/80"
-      >
-        <span className="inline-flex items-center gap-1.5">
-          <HardDrive size={11} />
-          当前笔记已用 {formatBytesShort(storageBytes)} / 200 MB（正文与图片存储在 IndexedDB）
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="h-1.5 w-24 overflow-hidden rounded-full bg-navy-100 dark:bg-ink-800">
-            <span
-              className={
-                storageRatio > 90
-                  ? 'block h-full rounded-full bg-danger-400'
-                  : storageRatio > 75
-                    ? 'block h-full rounded-full bg-gold-400'
-                    : 'block h-full rounded-full bg-accent-500'
-              }
-              style={{ width: `${Math.max(2, storageRatio)}%` }}
-            />
-          </span>
-          图片多时可以到「数据设置 → 导出 JSON」备份
-        </span>
-      </div>
+            )
+          })}
+        </div>
+      )}
 
       <ConfirmDialog
-        open={Boolean(pendingDelete)}
-        title="删除笔记"
-        description={`确认删除「${pendingDelete?.title ?? ''}」？可用侧边栏「撤销」恢复。`}
+        open={Boolean(pendingDeleteFolder)}
+        title="删除文件夹"
+        description={`确认删除「${pendingDeleteFolder?.name ?? ''}」及其中的全部笔记？删除后可在侧边栏点「撤销」找回。`}
+        confirmText="确认删除"
         danger
-        confirmText="删除"
-        onCancel={() => setPendingDelete(null)}
+        onCancel={() => setPendingDeleteFolder(null)}
         onConfirm={() => {
-          if (pendingDelete) deleteNote(pendingDelete.id)
-          setPendingDelete(null)
+          if (pendingDeleteFolder) deleteNotebook(pendingDeleteFolder.id)
+          setPendingDeleteFolder(null)
         }}
       />
     </>
   )
 }
-
