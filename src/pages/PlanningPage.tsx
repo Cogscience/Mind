@@ -1,5 +1,5 @@
 import { CalendarRange, ChevronLeft, ChevronRight, Target } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { PlanGoal, PlanScope } from '../types'
 import { MONTHS, YEAR_HALVES, monthKey, yearHalfKey } from '../lib/planning'
 import { useWorkspaceStore } from '../store/workspace'
@@ -32,6 +32,21 @@ export function PlanningPage({
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [dragging, setDragging] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<PlanGoal | null>(null)
+
+  useEffect(() => {
+    if (!dragging) return
+    const finishDrag = () => setDragging(false)
+    window.addEventListener('dragend', finishDrag, true)
+    window.addEventListener('drop', finishDrag)
+    window.addEventListener('pointerup', finishDrag, true)
+    window.addEventListener('blur', finishDrag)
+    return () => {
+      window.removeEventListener('dragend', finishDrag, true)
+      window.removeEventListener('drop', finishDrag)
+      window.removeEventListener('pointerup', finishDrag, true)
+      window.removeEventListener('blur', finishDrag)
+    }
+  }, [dragging])
   const now = new Date()
   const thisYear = now.getFullYear()
   const thisMonthKey = monthKey(thisYear, now.getMonth() + 1)

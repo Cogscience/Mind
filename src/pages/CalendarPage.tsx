@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ClipboardCopy, Plus, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { SlotId, Task, TaskDraft } from '../types'
 import {
   addDays,
@@ -30,6 +30,27 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean }) {
   const [dragging, setDragging] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<Task | null>(null)
   const [copiedTask, setCopiedTask] = useState<Task | null>(null)
+
+  // 拖放跨格后源任务节点会被卸载导致浏览器不触发 dragend，全局兜底确保松手/取消后立刻隐藏删除区
+  useEffect(() => {
+    if (!dragging) return
+    const finishDrag = () => setDragging(false)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDragging(false)
+    }
+    window.addEventListener('dragend', finishDrag, true)
+    window.addEventListener('drop', finishDrag)
+    window.addEventListener('pointerup', finishDrag, true)
+    window.addEventListener('blur', finishDrag)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('dragend', finishDrag, true)
+      window.removeEventListener('drop', finishDrag)
+      window.removeEventListener('pointerup', finishDrag, true)
+      window.removeEventListener('blur', finishDrag)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [dragging])
 
   const tasks = useWorkspaceStore((s) => s.tasks)
   const deleteTask = useWorkspaceStore((s) => s.deleteTask)
@@ -105,8 +126,13 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean }) {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         <div
           className="xl:col-span-12"
-          onDragStart={() => setDragging(true)}
+          onDragStart={(e) => {
+            if ((e.target as HTMLElement | null)?.closest?.('[draggable="true"]')) {
+              setDragging(true)
+            }
+          }}
           onDragEnd={() => setDragging(false)}
+          onDrop={() => setDragging(false)}
         >
           <Card padded={false} className="p-4">
             {copiedTask ? (

@@ -1,5 +1,5 @@
 import { FolderPlus, Layers, Pencil, Plus } from 'lucide-react'
-import { useMemo, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useState, type DragEvent } from 'react'
 import type { Project, ProjectStage, Task, TaskDraft, TaskStatus } from '../types'
 import { addDays, todayISO } from '../lib/date'
 import { isDailyLiteratureTask } from '../lib/dailyLiterature'
@@ -44,6 +44,21 @@ export function TasksPage() {
   const [draggedProjectId, setDraggedProjectId] = useState<string | null>(null)
   const [dragTarget, setDragTarget] = useState<{ id: string; placement: 'before' | 'after' } | null>(null)
   const [draggingTask, setDraggingTask] = useState(false)
+
+  useEffect(() => {
+    if (!draggingTask) return
+    const finishDrag = () => setDraggingTask(false)
+    window.addEventListener('dragend', finishDrag, true)
+    window.addEventListener('drop', finishDrag)
+    window.addEventListener('pointerup', finishDrag, true)
+    window.addEventListener('blur', finishDrag)
+    return () => {
+      window.removeEventListener('dragend', finishDrag, true)
+      window.removeEventListener('drop', finishDrag)
+      window.removeEventListener('pointerup', finishDrag, true)
+      window.removeEventListener('blur', finishDrag)
+    }
+  }, [draggingTask])
 
   const [activeDetail, setActiveDetail] = useState<ActiveDetail>(null)
   const [taskEditorOpen, setTaskEditorOpen] = useState(false)
