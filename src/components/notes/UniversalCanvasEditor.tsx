@@ -341,6 +341,8 @@ export function UniversalCanvasEditor({
   // 全局键盘支持：选中连线时按空格输入文字、按 Delete 删除连线；连接模式下按 Esc 退出
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Keep-Alive 隐藏时不响应全局按键
+      if (!canvasRef.current || canvasRef.current.offsetParent === null) return
       if (e.key === 'Escape') {
         if (connectStyle || showConnectMenu) {
           setConnectStyle(null)
@@ -425,6 +427,8 @@ export function UniversalCanvasEditor({
   // 全局粘贴截图 Ctrl+V 直接生成图片块
   useEffect(() => {
     const onPaste = async (event: ClipboardEvent) => {
+      // Keep-Alive 隐藏时不拦截其他页面的粘贴事件
+      if (!canvasRef.current || canvasRef.current.offsetParent === null) return
       const items = Array.from(event.clipboardData?.items ?? [])
       const imgItem = items.find((i) => i.type.startsWith('image/'))
       if (!imgItem) return

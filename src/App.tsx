@@ -4,12 +4,6 @@ import { AppLayout } from './components/layout/AppLayout'
 import { STORAGE_KEY } from './data/adapter'
 import { isDesktopHost, syncDesktopTheme } from './lib/desktopBridge'
 import { usePluginsStore } from './lib/plugins'
-import { AIPage } from './pages/AIPage'
-import { Dashboard } from './pages/Dashboard'
-import { NotesPage } from './pages/NotesPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { StudyPlanPage } from './pages/StudyPlanPage'
-import { TasksPage } from './pages/TasksPage'
 import { useWorkspaceStore } from './store/workspace'
 
 export default function App() {
@@ -86,19 +80,7 @@ export default function App() {
 
   return (
     <Routes>
-      <Route element={<AppLayout />}>
-        <Route index element={<Dashboard />} />
-        <Route path="ai" element={<AIPage />} />
-        <Route path="study-plan" element={<StudyPlanPage />} />
-        {/* 兼容旧地址：即使旧收藏仍能打开对应视图 */}
-        <Route path="calendar" element={<StudyPlanPage initialView="week" />} />
-        <Route path="tasks" element={<TasksPage />} />
-        <Route path="notes" element={<NotesPage />} />
-        <Route path="planning" element={<StudyPlanPage initialView="year" />} />
-        <Route path="resources" element={<NotesPage initialFolder="websites" />} />
-        <Route path="settings" element={<SettingsPage />} />
-        <Route path="*" element={<Dashboard />} />
-      </Route>
+      <Route path="*" element={<AppLayout />} />
     </Routes>
   )
 }

@@ -16,6 +16,7 @@ import {
   Globe,
   Image as ImageIcon,
   Layers,
+  Palette,
   Paperclip,
   Pencil,
   Presentation,
@@ -42,6 +43,42 @@ import { TextInput } from '../components/ui/form'
 import { ResourcesPage } from './ResourcesPage'
 
 const WEBSITES_FOLDER_ID = '__websites__'
+const FOLDER_COLORS_STORAGE_KEY = 'mind:folder-colors:v1'
+
+const FOLDER_COLOR_PRESETS = [
+  { name: '天蓝', hex: '#38bdf8' },
+  { name: '紫罗兰', hex: '#a78bfa' },
+  { name: '翡翠绿', hex: '#34d399' },
+  { name: '琥珀金', hex: '#fbbf24' },
+  { name: '珊瑚橙', hex: '#fb923c' },
+  { name: '玫瑰粉', hex: '#f472b6' },
+  { name: '绯红', hex: '#fb7185' },
+  { name: '青碧', hex: '#2dd4bf' },
+  { name: '靛蓝', hex: '#818cf8' },
+  { name: '银灰', hex: '#94a3b8' },
+]
+
+function loadFolderColors(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(FOLDER_COLORS_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function getFolderIconStyle(hex: string | undefined): React.CSSProperties {
+  if (!hex) {
+    return { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }
+  }
+  return {
+    backgroundColor: `${hex}26`,
+    color: hex,
+    border: `1px solid ${hex}44`,
+  }
+}
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -140,6 +177,8 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
 
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
+  const [folderColors, setFolderColors] = useState<Record<string, string>>(() => loadFolderColors())
+  const [colorPickerFolderId, setColorPickerFolderId] = useState<string | null>(null)
   const [pendingDeleteFolder, setPendingDeleteFolder] = useState<Notebook | null>(null)
   const [pendingDeleteNote, setPendingDeleteNote] = useState<Note | null>(null)
   const [pendingDeleteLocalFile, setPendingDeleteLocalFile] = useState<LocalResourceFileItem | null>(null)
@@ -224,6 +263,20 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
     const id = createNote(folderId, '未命名画布')
     setActiveFolderId(folderId)
     setActiveNoteId(id)
+  }
+
+  const setFolderColor = (folderId: string, hex: string | null) => {
+    setFolderColors((prev) => {
+      const next = { ...prev }
+      if (hex) next[folderId] = hex
+      else delete next[folderId]
+      try {
+        localStorage.setItem(FOLDER_COLORS_STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
   }
 
   const commitRenameFolder = () => {
@@ -780,6 +833,7 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
               role="button"
               tabIndex={0}
               onClick={() => {
+                setColorPickerFolderId(null)
                 setActiveFolderId(WEBSITES_FOLDER_ID)
                 setQuery('')
               }}
@@ -790,19 +844,75 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
                   setQuery('')
                 }
               }}
-              className="card group flex min-h-[184px] cursor-pointer flex-col justify-between border border-navy-200/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
+              className="card group relative flex min-h-[184px] cursor-pointer flex-col justify-between border border-navy-200/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
-                    className="flex h-11 w-11 items-center justify-center rounded-2xl"
+                    style={getFolderIconStyle(folderColors[WEBSITES_FOLDER_ID])}
+                    className="flex h-11 w-11 items-center justify-center rounded-2xl transition-colors"
                   >
                     <Globe size={22} />
                   </div>
-                  <Badge className="border-navy-100 bg-white/80 text-navy-500 dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
-                    {resources.length} 个
-                  </Badge>
+                  <div className="relative flex items-center gap-1">
+                    <Badge className="border-navy-100 bg-white/80 text-navy-500 dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
+                      {resources.length} 个
+                    </Badge>
+                    <IconButton
+                      title="自定义文件夹颜色"
+                      className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setColorPickerFolderId((cur) => (cur === WEBSITES_FOLDER_ID ? null : WEBSITES_FOLDER_ID))
+                      }}
+                    >
+                      <Palette size={13} />
+                    </IconButton>
+
+                    {colorPickerFolderId === WEBSITES_FOLDER_ID ? (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-0 top-8 z-30 w-48 rounded-2xl border border-navy-200/90 bg-white/95 p-2.5 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#1e2028]/95"
+                      >
+                        <div className="grid grid-cols-5 gap-2">
+                          {FOLDER_COLOR_PRESETS.map((c) => (
+                            <button
+                              key={c.hex}
+                              type="button"
+                              title={c.name}
+                              onClick={() => {
+                                setFolderColor(WEBSITES_FOLDER_ID, c.hex)
+                                setColorPickerFolderId(null)
+                              }}
+                              style={{ backgroundColor: c.hex }}
+                              className="h-6 w-6 rounded-full border-2 border-white/20 transition-transform hover:scale-110"
+                            />
+                          ))}
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between border-t border-navy-100 pt-2 text-[11px] dark:border-white/10">
+                          <label className="flex cursor-pointer items-center gap-1.5 text-navy-500 dark:text-ink-300">
+                            <span>自定义</span>
+                            <input
+                              type="color"
+                              value={folderColors[WEBSITES_FOLDER_ID] || '#38bdf8'}
+                              onChange={(e) => setFolderColor(WEBSITES_FOLDER_ID, e.target.value)}
+                              className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFolderColor(WEBSITES_FOLDER_ID, null)
+                              setColorPickerFolderId(null)
+                            }}
+                            className="text-navy-400 hover:text-navy-700 dark:text-ink-400 dark:hover:text-ink-100"
+                          >
+                            恢复默认
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="mt-4">
@@ -843,6 +953,7 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
                 tabIndex={0}
                 onClick={() => {
                   if (!isRenaming) {
+                    setColorPickerFolderId(null)
                     setActiveFolderId(folder.id)
                     setQuery('')
                   }
@@ -854,25 +965,36 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
                     setQuery('')
                   }
                 }}
-                className="card group flex min-h-[184px] cursor-pointer flex-col justify-between border border-navy-200/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
+                className="card group relative flex min-h-[184px] cursor-pointer flex-col justify-between border border-navy-200/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-strong)' }}
-                      className="flex h-11 w-11 items-center justify-center rounded-2xl"
+                      style={getFolderIconStyle(folderColors[folder.id])}
+                      className="flex h-11 w-11 items-center justify-center rounded-2xl transition-colors"
                     >
                       <Folder size={22} />
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="relative flex items-center gap-1">
                       <Badge className="border-navy-100 bg-white/80 text-navy-500 dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
                         {totalItemsCount} 项
                       </Badge>
+                      <IconButton
+                        title="自定义文件夹颜色"
+                        className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setColorPickerFolderId((cur) => (cur === folder.id ? null : folder.id))
+                        }}
+                      >
+                        <Palette size={13} />
+                      </IconButton>
                       <IconButton
                         title="重命名文件夹"
                         className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
                         onClick={(e) => {
                           e.stopPropagation()
+                          setColorPickerFolderId(null)
                           setRenamingFolderId(folder.id)
                           setRenameDraft(folder.name)
                         }}
@@ -884,11 +1006,56 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
                         className="h-7 w-7 opacity-0 transition-opacity hover:bg-danger-50 hover:text-danger-500 group-hover:opacity-100 dark:hover:bg-danger-900/30"
                         onClick={(e) => {
                           e.stopPropagation()
+                          setColorPickerFolderId(null)
                           setPendingDeleteFolder(folder)
                         }}
                       >
                         <Trash2 size={12} />
                       </IconButton>
+
+                      {colorPickerFolderId === folder.id ? (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-8 z-30 w-48 rounded-2xl border border-navy-200/90 bg-white/95 p-2.5 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#1e2028]/95"
+                        >
+                          <div className="grid grid-cols-5 gap-2">
+                            {FOLDER_COLOR_PRESETS.map((c) => (
+                              <button
+                                key={c.hex}
+                                type="button"
+                                title={c.name}
+                                onClick={() => {
+                                  setFolderColor(folder.id, c.hex)
+                                  setColorPickerFolderId(null)
+                                }}
+                                style={{ backgroundColor: c.hex }}
+                                className="h-6 w-6 rounded-full border-2 border-white/20 transition-transform hover:scale-110"
+                              />
+                            ))}
+                          </div>
+                          <div className="mt-2.5 flex items-center justify-between border-t border-navy-100 pt-2 text-[11px] dark:border-white/10">
+                            <label className="flex cursor-pointer items-center gap-1.5 text-navy-500 dark:text-ink-300">
+                              <span>自定义</span>
+                              <input
+                                type="color"
+                                value={folderColors[folder.id] || '#a78bfa'}
+                                onChange={(e) => setFolderColor(folder.id, e.target.value)}
+                                className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFolderColor(folder.id, null)
+                                setColorPickerFolderId(null)
+                              }}
+                              className="text-navy-400 hover:text-navy-700 dark:text-ink-400 dark:hover:text-ink-100"
+                            >
+                              恢复默认
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
