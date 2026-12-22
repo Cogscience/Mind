@@ -26,33 +26,17 @@ import { formatTimeFromISO } from '../../lib/date'
 import { cn } from '../../lib/utils'
 import { Badge, Button, IconButton } from '../ui'
 import { MindMapBlock } from './MindMapBlock'
+import { RichCanvasTextBlock } from './RichCanvasTextBlock'
 import { TableBlock } from './TableBlock'
 
-const TINT_STYLES: Record<NonNullable<TextCanvasBlock['tint']>, { dot: string; card: string }> = {
-  default: {
-    dot: '#94a3b8',
-    card: 'border-navy-200/90 bg-white/95 dark:border-white/15 dark:bg-[#1e2028]/95',
-  },
-  violet: {
-    dot: '#8b5cf6',
-    card: 'border-violet-400/50 bg-violet-50/90 dark:border-violet-400/40 dark:bg-violet-950/75',
-  },
-  sky: {
-    dot: '#38bdf8',
-    card: 'border-sky-400/50 bg-sky-50/90 dark:border-sky-400/40 dark:bg-sky-950/75',
-  },
-  emerald: {
-    dot: '#34d399',
-    card: 'border-emerald-400/50 bg-emerald-50/90 dark:border-emerald-400/40 dark:bg-emerald-950/75',
-  },
-  amber: {
-    dot: '#fbbf24',
-    card: 'border-amber-400/50 bg-amber-50/90 dark:border-amber-400/40 dark:bg-amber-950/75',
-  },
-  rose: {
-    dot: '#fb7185',
-    card: 'border-rose-400/50 bg-rose-50/90 dark:border-rose-400/40 dark:bg-rose-950/75',
-  },
+const TINT_BG_CLASSES: Record<NonNullable<TextCanvasBlock['tint']>, string> = {
+  transparent: 'bg-transparent',
+  default: 'bg-white/80 dark:bg-[#1e2028]/80',
+  violet: 'bg-violet-50/85 dark:bg-violet-950/65',
+  sky: 'bg-sky-50/85 dark:bg-sky-950/65',
+  emerald: 'bg-emerald-50/85 dark:bg-emerald-950/65',
+  amber: 'bg-amber-50/85 dark:bg-amber-950/65',
+  rose: 'bg-rose-50/85 dark:bg-rose-950/65',
 }
 
 const TOOL_ITEMS: Array<{
@@ -615,10 +599,8 @@ export function UniversalCanvasEditor({
         >
           {doc.blocks.map((block) => {
             const isSelected = selectedId === block.id
-            const tintClass =
-              block.type === 'text'
-                ? TINT_STYLES[block.tint ?? 'default'].card
-                : 'border-navy-200/90 bg-white/95 dark:border-white/15 dark:bg-[#1e2028]/95'
+            const textTint = block.type === 'text' ? (block.tint ?? 'transparent') : 'transparent'
+            const hasExplicitBg = block.type === 'text' && textTint !== 'transparent'
 
             return (
               <div
@@ -631,88 +613,36 @@ export function UniversalCanvasEditor({
                   width: block.width,
                   height: block.height,
                   zIndex: block.zIndex || 1,
-                  borderColor: isSelected ? 'var(--accent-strong)' : undefined,
                 }}
                 className={cn(
-                  'group/blk absolute flex select-text flex-col overflow-hidden rounded-2xl border shadow-lg backdrop-blur-md transition-shadow',
-                  tintClass,
-                  isSelected && 'ring-2 ring-accent-400/40',
+                  // 平时完全无框融入画布背景，仅当鼠标悬停时在背景浮现轻柔轮廓与顶部悬浮拖动手柄
+                  'group/blk absolute flex select-text flex-col rounded-2xl border border-transparent transition-colors duration-150',
+                  hasExplicitBg
+                    ? TINT_BG_CLASSES[textTint]
+                    : 'bg-transparent hover:border-navy-300/60 hover:bg-white/35 dark:hover:border-white/20 dark:hover:bg-white/[0.04]',
+                  hasExplicitBg && 'hover:border-navy-300/70 dark:hover:border-white/25',
+                  isSelected && 'hover:border-accent-400/70',
                 )}
               >
-                {/* 块顶部拖拽条 */}
+                {/* 悬停才出现的顶部悬浮拖动手柄（平时完全隐身，不占任何内容空间） */}
                 <div
                   onPointerDown={(e) => startDragBlock(block, e)}
-                  className="flex h-8 shrink-0 cursor-move items-center justify-between gap-2 border-b border-navy-100/80 px-2.5 dark:border-white/10"
+                  className="pointer-events-none absolute -top-7 left-0 right-0 flex h-7 cursor-move items-center justify-between px-1 opacity-0 transition-opacity duration-150 group-hover/blk:pointer-events-auto group-hover/blk:opacity-100"
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-navy-400 dark:text-ink-400">
-                    <GripHorizontal size={13} />
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-navy-200/80 bg-white/90 px-2 py-0.5 text-[10.5px] font-semibold text-navy-500 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-[#1e2028]/90 dark:text-ink-300">
+                    <GripHorizontal size={12} />
                     <span>
                       {block.type === 'text'
-                        ? '文本'
+                        ? '拖动文本'
                         : block.type === 'image'
-                          ? '图片'
+                          ? '拖动图片'
                           : block.type === 'mindmap'
-                            ? '思维导图'
-                            : '表格'}
+                            ? '拖动思维导图'
+                            : '拖动表格'}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1">
-                    {/* 文本块专属：字号与底色快捷切换 */}
-                    {block.type === 'text' ? (
-                      <>
-                        <button
-                          type="button"
-                          title="减小字号"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={() =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'text'
-                                ? { ...b, fontSize: Math.max(11, (b.fontSize ?? 14) - 2) }
-                                : b,
-                            )
-                          }
-                          className="rounded px-1 text-[10.5px] font-bold text-navy-400 hover:bg-navy-100 hover:text-navy-800 dark:hover:bg-white/10 dark:hover:text-white"
-                        >
-                          A-
-                        </button>
-                        <button
-                          type="button"
-                          title="增大字号"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={() =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'text'
-                                ? { ...b, fontSize: Math.min(36, (b.fontSize ?? 14) + 2) }
-                                : b,
-                            )
-                          }
-                          className="rounded px-1 text-[10.5px] font-bold text-navy-400 hover:bg-navy-100 hover:text-navy-800 dark:hover:bg-white/10 dark:hover:text-white"
-                        >
-                          A+
-                        </button>
-                        <div className="mx-1 flex items-center gap-1">
-                          {(Object.keys(TINT_STYLES) as Array<NonNullable<TextCanvasBlock['tint']>>).map((t) => (
-                            <button
-                              key={t}
-                              type="button"
-                              title="切换卡片底色"
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onClick={() =>
-                                updateBlock(block.id, (b) => (b.type === 'text' ? { ...b, tint: t } : b))
-                              }
-                              className={cn(
-                                'h-3 w-3 rounded-full border border-white/50 transition-transform hover:scale-125',
-                                (block.tint ?? 'default') === t && 'ring-2 ring-navy-400 dark:ring-white',
-                              )}
-                              style={{ backgroundColor: TINT_STYLES[t].dot }}
-                            />
-                          ))}
-                        </div>
-                      </>
-                    ) : null}
-
-                    {/* 图片块更换图片按钮 */}
+                  <div className="flex items-center gap-1 rounded-lg border border-navy-200/80 bg-white/90 px-1 py-0.5 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-[#1e2028]/90">
                     {block.type === 'image' ? (
                       <button
                         type="button"
@@ -722,9 +652,9 @@ export function UniversalCanvasEditor({
                           setPendingImageBlockId(block.id)
                           fileInputRef.current?.click()
                         }}
-                        className="rounded p-1 text-navy-400 hover:bg-navy-100 hover:text-navy-800 dark:hover:bg-white/10 dark:hover:text-white"
+                        className="rounded p-1 text-navy-500 hover:bg-navy-100 hover:text-navy-900 dark:text-ink-300 dark:hover:bg-white/10 dark:hover:text-white"
                       >
-                        <Upload size={12} />
+                        <Upload size={11} />
                       </button>
                     ) : null}
 
@@ -733,36 +663,33 @@ export function UniversalCanvasEditor({
                       title="删除此模块"
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => removeBlock(block.id)}
-                      className="rounded p-1 text-navy-400 hover:bg-danger-500/15 hover:text-danger-500"
+                      className="rounded p-1 text-navy-500 hover:bg-danger-500/15 hover:text-danger-500 dark:text-ink-300"
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={11} />
                     </button>
                   </div>
                 </div>
 
-                {/* 块主体内容 */}
-                <div className="min-h-0 flex-1 overflow-hidden">
+                {/* 块主体内容（无框纯粹呈现） */}
+                <div className="min-h-0 flex-1 overflow-visible">
                   {block.type === 'text' ? (
-                    <textarea
-                      value={block.text}
-                      onChange={(e) =>
-                        updateBlock(block.id, (b) => (b.type === 'text' ? { ...b, text: e.target.value } : b))
+                    <RichCanvasTextBlock
+                      block={block}
+                      onChange={(patch) =>
+                        updateBlock(block.id, (b) => (b.type === 'text' ? { ...b, ...patch } : b))
                       }
-                      onPointerDown={(e) => e.stopPropagation()}
-                      placeholder="在这里自由输入文字..."
-                      style={{ fontSize: `${block.fontSize ?? 14}px` }}
-                      className="h-full w-full resize-none bg-transparent p-3 leading-relaxed text-navy-900 outline-none placeholder:text-navy-300 dark:text-ink-50 dark:placeholder:text-ink-600"
                     />
                   ) : null}
 
                   {block.type === 'image' ? (
-                    <div className="flex h-full flex-col p-2">
+                    <div className="flex h-full flex-col">
                       {block.src ? (
                         <img
                           src={block.src}
                           alt={block.caption || '画布图片'}
                           draggable={false}
-                          className="min-h-0 w-full flex-1 rounded-lg object-contain"
+                          onPointerDown={(e) => startDragBlock(block, e)}
+                          className="min-h-0 w-full flex-1 cursor-move rounded-xl object-contain"
                         />
                       ) : (
                         <button
@@ -772,21 +699,32 @@ export function UniversalCanvasEditor({
                             setPendingImageBlockId(block.id)
                             fileInputRef.current?.click()
                           }}
-                          className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-navy-200 text-[12px] text-navy-400 hover:border-accent-400 hover:text-accent-500 dark:border-white/15 dark:text-ink-400"
+                          className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-navy-200 text-[12px] text-navy-400 hover:border-accent-400 hover:text-accent-500 dark:border-white/20 dark:text-ink-400"
                         >
                           <ImageIcon size={24} />
                           <span>点击选择图片，或直接拖图进来</span>
                         </button>
                       )}
-                      <input
-                        value={block.caption ?? ''}
-                        onChange={(e) =>
-                          updateBlock(block.id, (b) => (b.type === 'image' ? { ...b, caption: e.target.value } : b))
-                        }
-                        onPointerDown={(e) => e.stopPropagation()}
-                        placeholder="图片备注（可选）"
-                        className="mt-1.5 w-full bg-transparent text-center text-[11.5px] text-navy-500 outline-none placeholder:text-navy-300 dark:text-ink-400 dark:placeholder:text-ink-600"
-                      />
+                      {block.caption ? (
+                        <input
+                          value={block.caption}
+                          onChange={(e) =>
+                            updateBlock(block.id, (b) => (b.type === 'image' ? { ...b, caption: e.target.value } : b))
+                          }
+                          onPointerDown={(e) => e.stopPropagation()}
+                          className="mt-1 w-full bg-transparent text-center text-[11.5px] text-navy-500 outline-none dark:text-ink-300"
+                        />
+                      ) : (
+                        <input
+                          value=""
+                          onChange={(e) =>
+                            updateBlock(block.id, (b) => (b.type === 'image' ? { ...b, caption: e.target.value } : b))
+                          }
+                          onPointerDown={(e) => e.stopPropagation()}
+                          placeholder="添加备注…"
+                          className="mt-1 w-full bg-transparent text-center text-[11px] text-navy-400 opacity-0 outline-none transition-opacity placeholder:text-navy-400/70 focus:opacity-100 group-hover/blk:opacity-80 dark:text-ink-400"
+                        />
+                      )}
                     </div>
                   ) : null}
 
@@ -802,21 +740,23 @@ export function UniversalCanvasEditor({
                   {block.type === 'table' ? (
                     <TableBlock
                       rows={block.rows}
-                      onChange={(nextRows) =>
-                        updateBlock(block.id, (b) => (b.type === 'table' ? { ...b, rows: nextRows } : b))
+                      cellStyles={block.cellStyles}
+                      onChange={(nextRows, nextStyles) =>
+                        updateBlock(block.id, (b) =>
+                          b.type === 'table' ? { ...b, rows: nextRows, cellStyles: nextStyles } : b,
+                        )
                       }
                     />
                   ) : null}
                 </div>
 
-                {/* 右下角自由缩放手柄 */}
+                {/* 右下角自由缩放手柄（平时完全隐身，仅悬停浮现） */}
                 <div
                   onPointerDown={(e) => startResizeBlock(block, e)}
                   title="拖动调整大小"
-                  className="absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize opacity-40 transition-opacity hover:opacity-100"
+                  className="pointer-events-none absolute bottom-0.5 right-0.5 h-3.5 w-3.5 cursor-nwse-resize rounded-br-lg opacity-0 transition-opacity group-hover/blk:pointer-events-auto group-hover/blk:opacity-75 hover:!opacity-100"
                   style={{
-                    background:
-                      'linear-gradient(135deg, transparent 50%, var(--accent-strong) 50%)',
+                    background: 'linear-gradient(135deg, transparent 50%, var(--accent-strong) 50%)',
                   }}
                 />
               </div>

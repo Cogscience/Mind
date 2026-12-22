@@ -25,8 +25,11 @@ export interface TextCanvasBlock extends CanvasBlockBase {
   type: 'text'
   title?: string
   text: string
+  /** 富文本 HTML（加粗/斜体/下划线/标题/文字颜色/高亮） */
+  html?: string
   fontSize?: number
-  tint?: 'default' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose'
+  lineHeight?: number
+  tint?: 'transparent' | 'default' | 'violet' | 'sky' | 'emerald' | 'amber' | 'rose'
 }
 
 export interface ImageCanvasBlock extends CanvasBlockBase {
@@ -40,9 +43,17 @@ export interface MindMapCanvasBlock extends CanvasBlockBase {
   root: MindMapNode
 }
 
+export interface TableCellStyle {
+  color?: string
+  align?: 'left' | 'center' | 'right'
+  bold?: boolean
+}
+
 export interface TableCanvasBlock extends CanvasBlockBase {
   type: 'table'
   rows: string[][]
+  /** 单元格样式，键为 `${rowIndex}:${colIndex}` */
+  cellStyles?: Record<string, TableCellStyle>
 }
 
 export type CanvasBlock = TextCanvasBlock | ImageCanvasBlock | MindMapCanvasBlock | TableCanvasBlock
@@ -108,12 +119,14 @@ export function createBlockAt(
       type: 'text',
       x,
       y,
-      width: 340,
-      height: 200,
+      width: 360,
+      height: 180,
       zIndex,
       text: extra?.text ?? '',
-      fontSize: 14,
-      tint: 'default',
+      html: extra?.text ? extra.text.replace(/\n/g, '<br>') : '',
+      fontSize: 15,
+      lineHeight: 1.6,
+      tint: 'transparent',
     }
   }
   if (type === 'image') {
@@ -154,6 +167,7 @@ export function createBlockAt(
       ['', '', ''],
       ['', '', ''],
     ],
+    cellStyles: {},
   }
 }
 
@@ -219,8 +233,10 @@ export function parseCanvasDocument(contentHtml: string): CanvasNoteDoc {
       height: h,
       zIndex: 1,
       text,
+      html: text.replace(/\n/g, '<br>'),
       fontSize: 15,
-      tint: 'default',
+      lineHeight: 1.6,
+      tint: 'transparent',
     })
     nextY += h + 32
   }
