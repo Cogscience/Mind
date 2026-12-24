@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('mindDesktop', {
   obsidian: {
     detect: (customCliPath) => ipcRenderer.invoke('mind:obsidian:detect', customCliPath),
     listFolders: (vaultPath) => ipcRenderer.invoke('mind:obsidian:list-folders', vaultPath),
+    browseDir: (relPath) => ipcRenderer.invoke('mind:obsidian:browse-dir', relPath),
     open: (payload) => ipcRenderer.invoke('mind:obsidian:open', payload),
   },
   zotero: {

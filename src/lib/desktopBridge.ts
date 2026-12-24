@@ -90,9 +90,27 @@ export interface ObsidianDetectResult {
   topFolders: string[]
 }
 
+export interface ObsidianBrowseFolderItem {
+  name: string
+  relPath: string
+  path: string
+  itemCount: number
+  updatedAt: string
+}
+
+export interface ObsidianBrowseDirResult {
+  ok: boolean
+  root: string
+  currentRel: string
+  folders: ObsidianBrowseFolderItem[]
+  files: LocalResourceFileItem[]
+  error?: string
+}
+
 export interface MindDesktopObsidianBridge {
   detect: (customCliPath?: string) => Promise<ObsidianDetectResult>
   listFolders: (vaultPath: string) => Promise<{ ok: boolean; folders: string[] }>
+  browseDir: (relPath?: string) => Promise<ObsidianBrowseDirResult>
   open: (payload?: { vaultName?: string; file?: string }) => Promise<{ ok: boolean; error?: string }>
 }
 

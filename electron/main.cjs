@@ -1730,17 +1730,27 @@ public class MindVoiceKey {
     }
   })
 
-  // ---------------- 独立可读资源与画布文件存储（E:\software\Mind\资源） ----------------
-  const CANVAS_ROOT_DIR = 'E:\\software\\Mind\\资源'
+  // ---------------- 独立可读资源与画布文件存储（直连 Obsidian 仓库 F:\Obsidian\liushuo\资源） ----------------
+  const OBSIDIAN_VAULT_ROOT = 'F:\\Obsidian\\liushuo'
+  const CANVAS_ROOT_DIR = path.join(OBSIDIAN_VAULT_ROOT, '资源')
+  const LEGACY_MIND_RESOURCE_DIR = 'E:\\software\\Mind\\资源'
   const LEGACY_CANVAS_DIR = 'E:\\software\\Mind\\画布'
   const CANVAS_INDEX_FILE = path.join(CANVAS_ROOT_DIR, '.mind-index.json')
 
   function ensureCanvasRoot() {
-    if (!fs.existsSync(CANVAS_ROOT_DIR) && fs.existsSync(LEGACY_CANVAS_DIR)) {
-      try {
-        fs.renameSync(LEGACY_CANVAS_DIR, CANVAS_ROOT_DIR)
-      } catch {
-        // fallback to mkdir
+    if (!fs.existsSync(CANVAS_ROOT_DIR)) {
+      if (fs.existsSync(LEGACY_MIND_RESOURCE_DIR)) {
+        try {
+          fs.cpSync(LEGACY_MIND_RESOURCE_DIR, CANVAS_ROOT_DIR, { recursive: true })
+        } catch {
+          // fallback to mkdir
+        }
+      } else if (fs.existsSync(LEGACY_CANVAS_DIR)) {
+        try {
+          fs.cpSync(LEGACY_CANVAS_DIR, CANVAS_ROOT_DIR, { recursive: true })
+        } catch {
+          // fallback to mkdir
+        }
       }
     }
     if (!fs.existsSync(CANVAS_ROOT_DIR)) {
@@ -2246,6 +2256,64 @@ public class MindVoiceKey {
       return { ok: true }
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+  })
+
+  // 浏览 Obsidian 超级知识库目录（F:\Obsidian\liushuo 及其任意子目录）
+  ipcMain.handle('mind:obsidian:browse-dir', async (_event, relPath) => {
+    try {
+      const vaultRoot = path.resolve(OBSIDIAN_VAULT_ROOT)
+      if (!fs.existsSync(vaultRoot)) {
+        return { ok: false, root: vaultRoot, currentRel: '', folders: [], files: [], error: `未找到 Obsidian 目录：${vaultRoot}` }
+      }
+      const safeRel = typeof relPath === 'string' ? relPath.replace(/^[/\\]+/, '') : ''
+      const targetAbs = path.resolve(vaultRoot, safeRel)
+      if (!targetAbs.toLowerCase().startsWith(vaultRoot.toLowerCase()) || !fs.existsSync(targetAbs)) {
+        return { ok: false, root: vaultRoot, currentRel: '', folders: [], files: [], error: '目录不存在' }
+      }
+
+      const entries = fs.readdirSync(targetAbs, { withFileTypes: true })
+      const folders = []
+      const files = []
+      for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue
+        const fullPath = path.join(targetAbs, entry.name)
+        const childRel = safeRel ? `${safeRel}/${entry.name}` : entry.name
+        if (entry.isDirectory()) {
+          let itemCount = 0
+          try {
+            itemCount = fs.readdirSync(fullPath).filter((n) => !n.startsWith('.')).length
+          } catch {
+            // ignore
+          }
+          const stat = fs.statSync(fullPath)
+          folders.push({
+            name: entry.name,
+            relPath: childRel,
+            path: fullPath,
+            itemCount,
+            updatedAt: stat.mtime.toISOString(),
+          })
+        } else if (entry.isFile()) {
+          try {
+            files.push(buildLocalFileInfo(fullPath))
+          } catch {
+            // ignore
+          }
+        }
+      }
+      folders.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
+      files.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      return { ok: true, root: vaultRoot, currentRel: safeRel, folders, files }
+    } catch (err) {
+      return {
+        ok: false,
+        root: OBSIDIAN_VAULT_ROOT,
+        currentRel: '',
+        folders: [],
+        files: [],
+        error: err instanceof Error ? err.message : String(err),
+      }
     }
   })
 

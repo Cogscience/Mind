@@ -382,7 +382,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
     if (desktop && window.mindDesktop?.notebook?.pickAndParseFiles) {
       setImporting(true)
       try {
-        const res = await window.mindDesktop.notebook.pickAndParseFiles()
+        const res = await window.mindDesktop.notebook.pickAndParseFiles('F:\\Obsidian\\liushuo')
         if (res.canceled) return
         if (!res.ok) {
           toast(res.error || '导入文件失败', 'danger')

@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  BookOpen,
   Check,
   Code2,
   Database,
@@ -21,6 +22,7 @@ import {
   Pencil,
   Presentation,
   Search,
+  Sparkles,
   Table2,
   Trash2,
   Type,
@@ -28,13 +30,20 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { Note, Notebook } from '../types'
 import { useWorkspaceStore } from '../store/workspace'
 import { toast } from '../store/ui'
 import { relativeDayLabel, toLocalDate } from '../lib/date'
 import { summarizeCanvasNote } from '../lib/canvasNote'
 import { importFileAsCanvas } from '../lib/canvasFileSync'
-import { isDesktopHost, type LocalResourceFileItem } from '../lib/desktopBridge'
+import {
+  isDesktopHost,
+  type LocalResourceFileItem,
+  type ObsidianBrowseFolderItem,
+} from '../lib/desktopBridge'
+import { useNotebookLMStore } from '../lib/notebookLM'
+import { uid } from '../lib/utils'
 import { PageHeader } from '../components/layout/PageHeader'
 import { UniversalCanvasEditor } from '../components/notes/UniversalCanvasEditor'
 import { ConfirmDialog } from '../components/ui/Modal'
@@ -43,6 +52,7 @@ import { TextInput } from '../components/ui/form'
 import { ResourcesPage } from './ResourcesPage'
 
 const WEBSITES_FOLDER_ID = '__websites__'
+const OBSIDIAN_FOLDER_ID = '__obsidian__'
 const FOLDER_COLORS_STORAGE_KEY = 'mind:folder-colors:v1'
 
 const FOLDER_COLOR_PRESETS = [
@@ -185,15 +195,20 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
 
   const [localFiles, setLocalFiles] = useState<LocalResourceFileItem[]>([])
   const [folderFileCounts, setFolderFileCounts] = useState<Record<string, number>>({})
+  const [obsidianRelPath, setObsidianRelPath] = useState('')
+  const [obsidianFolders, setObsidianFolders] = useState<ObsidianBrowseFolderItem[]>([])
+  const [obsidianFiles, setObsidianFiles] = useState<LocalResourceFileItem[]>([])
+  const [obsidianRootCount, setObsidianRootCount] = useState(0)
   const [dragOverFolder, setDragOverFolder] = useState(false)
   const dragDepthRef = useRef(0)
   const importInputRef = useRef<HTMLInputElement>(null)
+  const navigate = useNavigate()
 
   const desktop = isDesktopHost()
 
   const activeFolder = useMemo(
     () =>
-      activeFolderId && activeFolderId !== WEBSITES_FOLDER_ID
+      activeFolderId && activeFolderId !== WEBSITES_FOLDER_ID && activeFolderId !== OBSIDIAN_FOLDER_ID
         ? notebooks.find((nb) => nb.id === activeFolderId) ?? null
         : null,
     [notebooks, activeFolderId],
@@ -227,7 +242,7 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
     void refreshActiveFolderFiles(activeFolder.name)
   }, [activeFolder, refreshActiveFolderFiles])
 
-  // 在文件夹总览页预统计各文件夹下的本地文件数量
+  // 在文件夹总览页预统计各文件夹下的本地文件数量 & Obsidian 根目录项数
   useEffect(() => {
     if (activeFolderId !== null || !desktop || !window.mindDesktop?.canvas?.listFiles) return
     let cancelled = false
@@ -239,11 +254,66 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
         if (res.ok) counts[nb.name] = res.files.length
       }
       if (!cancelled) setFolderFileCounts(counts)
+      if (window.mindDesktop?.obsidian?.browseDir) {
+        const obsRes = await window.mindDesktop.obsidian.browseDir('')
+        if (!cancelled && obsRes.ok) {
+          setObsidianRootCount(obsRes.folders.length + obsRes.files.length)
+        }
+      }
     })()
     return () => {
       cancelled = true
     }
   }, [activeFolderId, notebooks, desktop])
+
+  // 浏览 Obsidian 超级知识库目录
+  const refreshObsidianDir = useCallback(
+    async (rel: string) => {
+      if (!desktop || !window.mindDesktop?.obsidian?.browseDir) return
+      const res = await window.mindDesktop.obsidian.browseDir(rel)
+      if (res.ok) {
+        setObsidianRelPath(res.currentRel)
+        setObsidianFolders(res.folders)
+        setObsidianFiles(res.files)
+      } else if (res.error) {
+        toast(res.error, 'warning')
+      }
+    },
+    [desktop],
+  )
+
+  useEffect(() => {
+    if (activeFolderId !== OBSIDIAN_FOLDER_ID) return
+    void refreshObsidianDir(obsidianRelPath)
+  }, [activeFolderId, obsidianRelPath, refreshObsidianDir])
+
+  const sendFileToAINotebook = async (file: LocalResourceFileItem) => {
+    if (!desktop || !window.mindDesktop?.notebook?.parseFilePaths) return
+    const res = await window.mindDesktop.notebook.parseFilePaths([file.path])
+    if (!res.ok || res.files.length === 0 || (res.files[0].pages.length === 0 && !res.files[0].imageDataUrl)) {
+      toast(`暂无法解析「${file.name}」为文本或图片资料`, 'warning')
+      return
+    }
+    const parsed = res.files[0]
+    const nbStore = useNotebookLMStore.getState()
+    await nbStore.init()
+    const targetNbId = nbStore.activeNotebookId ?? nbStore.createNotebook('Obsidian 资料库')
+    nbStore.addSources(targetNbId, [
+      {
+        id: uid('src'),
+        name: parsed.name,
+        kind: parsed.kind,
+        filePath: parsed.path,
+        imageDataUrl: parsed.imageDataUrl,
+        checked: true,
+        addedAt: new Date().toISOString(),
+        charCount: parsed.totalChars,
+        pages: parsed.pages,
+      },
+    ])
+    toast(`已将「${file.name}」送入 AI 资料库`, 'success')
+    navigate('/ai')
+  }
 
   const handleSaveCanvas = useCallback(
     (noteId: string, serialized: string) => {
@@ -319,7 +389,7 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
     const total = importedCanvases + copiedCount
     if (total > 0) {
       toast(
-        `已导入 ${total} 个文件${copiedCount > 0 ? '（已存入 E:\\software\\Mind\\资源）' : ''}`,
+        `已导入 ${total} 个文件${copiedCount > 0 ? '（已存入 F:\\Obsidian\\liushuo\\资源）' : ''}`,
         'success',
       )
     }
@@ -446,6 +516,210 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
     )
   }
 
+  // 第二层 A2：直连 Obsidian 超级知识库浏览器（F:\Obsidian\liushuo）
+  if (activeFolderId === OBSIDIAN_FOLDER_ID) {
+    const crumbs = obsidianRelPath ? obsidianRelPath.split('/').filter(Boolean) : []
+    const visibleObsFolders = trimmedQuery
+      ? obsidianFolders.filter((f) => f.name.toLowerCase().includes(trimmedQuery))
+      : obsidianFolders
+    const visibleObsFiles = trimmedQuery
+      ? obsidianFiles.filter((f) => f.name.toLowerCase().includes(trimmedQuery))
+      : obsidianFiles
+
+    return (
+      <>
+        <PageHeader
+          title={crumbs.length > 0 ? crumbs[crumbs.length - 1] : 'Obsidian 知识库'}
+          description={`F:\\Obsidian\\liushuo${obsidianRelPath ? `\\${obsidianRelPath.replace(/\//g, '\\')}` : ''} · 点击 Markdown 在 Obsidian 中打开，其他文件默认程序打开，或一键送入 AI 资料库`}
+          actions={
+            <>
+              <Button
+                onClick={() => {
+                  if (crumbs.length > 0) {
+                    setObsidianRelPath(crumbs.slice(0, -1).join('/'))
+                  } else {
+                    setActiveFolderId(null)
+                    setQuery('')
+                  }
+                }}
+              >
+                <ArrowLeft size={14} />
+                {crumbs.length > 0 ? '上一级' : '返回文件夹'}
+              </Button>
+              {desktop ? (
+                <Button
+                  variant="primary"
+                  onClick={() => void window.mindDesktop?.obsidian?.open({ vaultName: 'liushuo' })}
+                >
+                  <BookOpen size={14} />
+                  打开 Obsidian
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <div className="relative w-full max-w-sm">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy-400" />
+            <TextInput
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索当前 Obsidian 目录..."
+              className="pl-8"
+            />
+          </div>
+          {crumbs.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1 text-[12px] text-navy-400 dark:text-ink-400">
+              <button
+                type="button"
+                onClick={() => setObsidianRelPath('')}
+                className="hover:text-accent-400 hover:underline"
+              >
+                Obsidian 根目录
+              </button>
+              {crumbs.map((c, idx) => (
+                <span key={idx} className="inline-flex items-center gap-1">
+                  <span>/</span>
+                  <button
+                    type="button"
+                    onClick={() => setObsidianRelPath(crumbs.slice(0, idx + 1).join('/'))}
+                    className="hover:text-accent-400 hover:underline"
+                  >
+                    {c}
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {visibleObsFolders.length === 0 && visibleObsFiles.length === 0 ? (
+          <div className="card p-10">
+            <EmptyState
+              icon={<BookOpen size={28} />}
+              title="当前目录为空"
+              description="你可以直接在 Obsidian（F:\Obsidian\liushuo）中存放任意笔记与数据文件，Mind 会自动实时读取。"
+            />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {visibleObsFolders.map((dir) => (
+              <div
+                key={dir.relPath}
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setObsidianRelPath(dir.relPath)
+                  setQuery('')
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setObsidianRelPath(dir.relPath)
+                    setQuery('')
+                  }
+                }}
+                className="card group flex min-h-[144px] cursor-pointer flex-col justify-between border border-navy-200/80 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 dark:border-white/15"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/15 text-violet-400">
+                    <Folder size={20} />
+                  </div>
+                  <Badge className="border-navy-100 bg-white/80 text-navy-500 dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
+                    {dir.itemCount} 项
+                  </Badge>
+                </div>
+                <div className="mt-3">
+                  <h3 className="truncate text-[15px] font-bold text-navy-900 dark:text-ink-50">{dir.name}</h3>
+                  <p className="mt-1 text-[11px] text-navy-400 dark:text-ink-500">点击进入目录 →</p>
+                </div>
+              </div>
+            ))}
+
+            {visibleObsFiles.map((file) => {
+              const vis = getFileVisual(file.ext)
+              const FileIcon = vis.icon
+              const isMd = file.ext.toLowerCase() === '.md'
+              const relForObs = obsidianRelPath ? `${obsidianRelPath}/${file.name}` : file.name
+              return (
+                <div
+                  key={file.path}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (isMd && window.mindDesktop?.obsidian?.open) {
+                      void window.mindDesktop.obsidian.open({ vaultName: 'liushuo', file: relForObs })
+                    } else {
+                      void window.mindDesktop?.canvas?.openFile(file.path)
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      if (isMd && window.mindDesktop?.obsidian?.open) {
+                        void window.mindDesktop.obsidian.open({ vaultName: 'liushuo', file: relForObs })
+                      } else {
+                        void window.mindDesktop?.canvas?.openFile(file.path)
+                      }
+                    }
+                  }}
+                  className="card group flex min-h-[144px] cursor-pointer flex-col justify-between border border-navy-200/80 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 dark:border-white/15"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${vis.colorClass}`}
+                      >
+                        <FileIcon size={11} />
+                        {vis.label}
+                      </span>
+                      <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                        <IconButton
+                          title="送入 AI 资料库进行有据问答"
+                          className="h-6 w-6 text-accent-400 hover:bg-accent-500/15"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void sendFileToAINotebook(file)
+                          }}
+                        >
+                          <Sparkles size={12} />
+                        </IconButton>
+                        <IconButton
+                          title="在文件夹中定位"
+                          className="h-6 w-6"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void window.mindDesktop?.canvas?.revealFile(file.path)
+                          }}
+                        >
+                          <FolderOpen size={12} />
+                        </IconButton>
+                      </div>
+                    </div>
+                    <h3
+                      title={file.name}
+                      className="mt-2.5 line-clamp-2 break-all text-[13.5px] font-bold text-navy-900 dark:text-ink-50"
+                    >
+                      {file.name}
+                    </h3>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between border-t border-navy-100/80 pt-2 text-[11px] text-navy-400 dark:border-white/10 dark:text-ink-500">
+                    <span>{formatFileSize(file.size)}</span>
+                    <span className="inline-flex items-center gap-1 group-hover:text-accent-500">
+                      <ExternalLink size={11} />
+                      {isMd ? 'Obsidian 打开' : '打开'}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </>
+    )
+  }
+
   // 第二层 B：普通资料文件夹（画布 + Word / Excel / PPT / PDF / TXT / 图片 / 任意文件）
   if (activeFolder) {
     const totalCount = folderNotes.length + filteredLocalFiles.length
@@ -503,7 +777,7 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
               </Button>
               {desktop ? (
                 <Button
-                  title="在资源管理器中打开 E:\software\Mind\资源 对应目录"
+                  title="在资源管理器中打开 F:\Obsidian\liushuo\资源 对应目录"
                   onClick={() => void window.mindDesktop?.canvas?.openDir(activeFolder.name)}
                 >
                   <FolderOpen size={14} />
@@ -753,7 +1027,7 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
         <ConfirmDialog
           open={Boolean(pendingDeleteLocalFile)}
           title="删除本地文件"
-          description={`确认从 E:\\software\\Mind\\资源 中永久删除「${pendingDeleteLocalFile?.name ?? ''}」？`}
+          description={`确认从 F:\\Obsidian\\liushuo\\资源 中永久删除「${pendingDeleteLocalFile?.name ?? ''}」？`}
           confirmText="确认删除"
           danger
           onCancel={() => setPendingDeleteLocalFile(null)}
@@ -779,17 +1053,26 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
     <>
       <PageHeader
         title="资料"
-        description="统一管理网站、无限画布与 Word / Excel / PPT / PDF / TXT 等各类文件，本地存放在 E:\software\Mind\资源。"
+        description="直连 Obsidian 超级知识库（F:\Obsidian\liushuo）· Mind 画布与资源统一存放在 Obsidian\资源 中，可直接调用全部资料。"
         actions={
           <>
             {desktop ? (
-              <Button
-                onClick={() => void window.mindDesktop?.canvas?.openDir()}
-                title="在文件资源管理器中打开 E:\software\Mind\资源"
-              >
-                <FolderOpen size={14} />
-                打开本地目录
-              </Button>
+              <>
+                <Button
+                  onClick={() => void window.mindDesktop?.obsidian?.open({ vaultName: 'liushuo' })}
+                  title="直接打开 Obsidian 超级知识库"
+                >
+                  <BookOpen size={14} />
+                  打开 Obsidian
+                </Button>
+                <Button
+                  onClick={() => void window.mindDesktop?.canvas?.openDir()}
+                  title="在文件资源管理器中打开 F:\Obsidian\liushuo\资源"
+                >
+                  <FolderOpen size={14} />
+                  打开本地目录
+                </Button>
+              </>
             ) : null}
             <Button variant="primary" onClick={handleCreateFolder}>
               <FolderPlus size={14} />
@@ -827,6 +1110,111 @@ export function NotesPage({ initialFolder }: { initialFolder?: 'websites' } = {}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {/* 直连 Obsidian 超级知识库入口（F:\Obsidian\liushuo） */}
+          {desktop && (!trimmedQuery || 'obsidian知识库超级库数据库'.includes(trimmedQuery)) ? (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setColorPickerFolderId(null)
+                setObsidianRelPath('')
+                setActiveFolderId(OBSIDIAN_FOLDER_ID)
+                setQuery('')
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  setObsidianRelPath('')
+                  setActiveFolderId(OBSIDIAN_FOLDER_ID)
+                  setQuery('')
+                }
+              }}
+              className="card group relative flex min-h-[184px] cursor-pointer flex-col justify-between border border-navy-200/80 p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-accent-400/80 hover:shadow-md dark:border-white/15 dark:hover:border-accent-400/70"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div
+                    style={getFolderIconStyle(folderColors[OBSIDIAN_FOLDER_ID] || '#a78bfa')}
+                    className="flex h-11 w-11 items-center justify-center rounded-2xl transition-colors"
+                  >
+                    <BookOpen size={22} />
+                  </div>
+                  <div className="relative flex items-center gap-1">
+                    <Badge className="border-navy-100 bg-white/80 text-navy-500 dark:border-white/10 dark:bg-white/5 dark:text-ink-300">
+                      {obsidianRootCount} 项
+                    </Badge>
+                    <IconButton
+                      title="自定义文件夹颜色"
+                      className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setColorPickerFolderId((cur) => (cur === OBSIDIAN_FOLDER_ID ? null : OBSIDIAN_FOLDER_ID))
+                      }}
+                    >
+                      <Palette size={13} />
+                    </IconButton>
+                    {colorPickerFolderId === OBSIDIAN_FOLDER_ID ? (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-0 top-8 z-30 w-48 rounded-2xl border border-navy-200/90 bg-white/95 p-2.5 shadow-2xl backdrop-blur-xl dark:border-white/15 dark:bg-[#1e2028]/95"
+                      >
+                        <div className="grid grid-cols-5 gap-2">
+                          {FOLDER_COLOR_PRESETS.map((c) => (
+                            <button
+                              key={c.hex}
+                              type="button"
+                              title={c.name}
+                              onClick={() => {
+                                setFolderColor(OBSIDIAN_FOLDER_ID, c.hex)
+                                setColorPickerFolderId(null)
+                              }}
+                              style={{ backgroundColor: c.hex }}
+                              className="h-6 w-6 rounded-full border-2 border-white/20 transition-transform hover:scale-110"
+                            />
+                          ))}
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between border-t border-navy-100 pt-2 text-[11px] dark:border-white/10">
+                          <label className="flex cursor-pointer items-center gap-1.5 text-navy-500 dark:text-ink-300">
+                            <span>自定义</span>
+                            <input
+                              type="color"
+                              value={folderColors[OBSIDIAN_FOLDER_ID] || '#a78bfa'}
+                              onChange={(e) => setFolderColor(OBSIDIAN_FOLDER_ID, e.target.value)}
+                              className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFolderColor(OBSIDIAN_FOLDER_ID, null)
+                              setColorPickerFolderId(null)
+                            }}
+                            className="text-navy-400 hover:text-navy-700 dark:text-ink-400 dark:hover:text-ink-100"
+                          >
+                            恢复默认
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <h3 className="truncate text-[16px] font-bold text-navy-900 dark:text-ink-50">Obsidian 知识库</h3>
+                  <div className="mt-2 space-y-1">
+                    <p className="truncate text-[12px] text-navy-400 dark:text-ink-400">· F:\Obsidian\liushuo</p>
+                    <p className="truncate text-[12px] text-navy-400 dark:text-ink-400">· 笔记、文献库与全格式文件</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-navy-100/80 pt-2.5 text-[11px] text-navy-400 dark:border-white/10 dark:text-ink-500">
+                <span>直连超级知识库</span>
+                <span className="font-medium group-hover:text-accent-500">点击浏览 →</span>
+              </div>
+            </div>
+          ) : null}
+
           {/* 内置「网站」文件夹（点开即原网站资源页面） */}
           {showWebsitesFolder ? (
             <div
