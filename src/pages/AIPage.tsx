@@ -276,6 +276,12 @@ export function AIPage() {
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null)
   const [showConfigModal, setShowConfigModal] = useState(false)
   const [notebookMode, setNotebookMode] = useState(false)
+
+  useEffect(() => {
+    const onOpenNotebook = () => setNotebookMode(true)
+    window.addEventListener('mind:open-ai-notebook', onOpenNotebook)
+    return () => window.removeEventListener('mind:open-ai-notebook', onOpenNotebook)
+  }, [])
   const [slashIndex, setSlashIndex] = useState(0)
   const [slashDismissed, setSlashDismissed] = useState(false)
   const recognitionRef = useRef<{ stop: () => void } | null>(null)

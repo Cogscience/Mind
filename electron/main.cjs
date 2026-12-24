@@ -1730,31 +1730,13 @@ public class MindVoiceKey {
     }
   })
 
-  // ---------------- 独立可读资源与画布文件存储（直连 Obsidian 仓库 F:\Obsidian\liushuo\资源） ----------------
+  // ---------------- Obsidian 知识库目录（F:\Obsidian\liushuo） ----------------
   const OBSIDIAN_VAULT_ROOT = 'F:\\Obsidian\\liushuo'
-  const CANVAS_ROOT_DIR = path.join(OBSIDIAN_VAULT_ROOT, '资源')
-  const LEGACY_MIND_RESOURCE_DIR = 'E:\\software\\Mind\\资源'
-  const LEGACY_CANVAS_DIR = 'E:\\software\\Mind\\画布'
-  const CANVAS_INDEX_FILE = path.join(CANVAS_ROOT_DIR, '.mind-index.json')
+  const CANVAS_ROOT_DIR = OBSIDIAN_VAULT_ROOT
 
   function ensureCanvasRoot() {
-    if (!fs.existsSync(CANVAS_ROOT_DIR)) {
-      if (fs.existsSync(LEGACY_MIND_RESOURCE_DIR)) {
-        try {
-          fs.cpSync(LEGACY_MIND_RESOURCE_DIR, CANVAS_ROOT_DIR, { recursive: true })
-        } catch {
-          // fallback to mkdir
-        }
-      } else if (fs.existsSync(LEGACY_CANVAS_DIR)) {
-        try {
-          fs.cpSync(LEGACY_CANVAS_DIR, CANVAS_ROOT_DIR, { recursive: true })
-        } catch {
-          // fallback to mkdir
-        }
-      }
-    }
-    if (!fs.existsSync(CANVAS_ROOT_DIR)) {
-      fs.mkdirSync(CANVAS_ROOT_DIR, { recursive: true })
+    if (!fs.existsSync(OBSIDIAN_VAULT_ROOT)) {
+      fs.mkdirSync(OBSIDIAN_VAULT_ROOT, { recursive: true })
     }
   }
 
@@ -1766,220 +1748,18 @@ public class MindVoiceKey {
     return cleaned || fallback
   }
 
-  function readCanvasIndex() {
-    ensureCanvasRoot()
+  // 已停用 Mind 自建画布落盘（全部笔记与文件交由 Obsidian 统一管理）
+  ipcMain.handle('mind:canvas:save-file', async () => ({ ok: true, filePath: '' }))
+  ipcMain.handle('mind:canvas:delete-file', async () => ({ ok: true }))
+  ipcMain.handle('mind:canvas:rename-folder', async () => ({ ok: true }))
+  ipcMain.handle('mind:canvas:delete-folder', async () => ({ ok: true }))
+  ipcMain.handle('mind:canvas:sync-all', async () => ({ ok: true, rootDir: OBSIDIAN_VAULT_ROOT, count: 0 }))
+
+  ipcMain.handle('mind:canvas:open-dir', async (_event, relPath) => {
     try {
-      if (fs.existsSync(CANVAS_INDEX_FILE)) {
-        const parsed = JSON.parse(fs.readFileSync(CANVAS_INDEX_FILE, 'utf8'))
-        return {
-          folders: parsed && typeof parsed.folders === 'object' && parsed.folders ? parsed.folders : {},
-          files: parsed && typeof parsed.files === 'object' && parsed.files ? parsed.files : {},
-        }
-      }
-    } catch {
-      // ignore corrupted index
-    }
-    return { folders: {}, files: {} }
-  }
-
-  function writeCanvasIndex(index) {
-    ensureCanvasRoot()
-    fs.writeFileSync(CANVAS_INDEX_FILE, JSON.stringify(index, null, 2), 'utf8')
-  }
-
-  function resolveUniqueCanvasRelPath(index, noteId, folderDirName, baseTitle) {
-    const ownerOf = new Map()
-    for (const [id, rel] of Object.entries(index.files)) {
-      ownerOf.set(String(rel).toLowerCase(), id)
-    }
-    for (let i = 0; i < 200; i += 1) {
-      const suffix = i === 0 ? '' : ` (${i + 1})`
-      const rel = path.join(folderDirName, `${baseTitle}${suffix}.canvas`)
-      const lower = rel.toLowerCase()
-      const owner = ownerOf.get(lower)
-      if (!owner || owner === noteId) {
-        const abs = path.join(CANVAS_ROOT_DIR, rel)
-        if (!fs.existsSync(abs) || owner === noteId) {
-          return rel
-        }
-      }
-    }
-    return path.join(folderDirName, `${baseTitle}_${noteId.slice(-6)}.canvas`)
-  }
-
-  function saveCanvasFileInternal(index, payload) {
-    ensureCanvasRoot()
-    const id = String(payload?.id || '').trim()
-    if (!id) return null
-    const folderId = String(payload?.folderId || 'default').trim()
-    const folderName = String(payload?.folderName || '未分类').trim() || '未分类'
-    const title = String(payload?.title || '未命名画布').trim() || '未命名画布'
-    const folderDirName = sanitizeWinName(folderName, '未分类')
-    const baseTitle = sanitizeWinName(title, '未命名画布')
-
-    const folderAbs = path.join(CANVAS_ROOT_DIR, folderDirName)
-    if (!fs.existsSync(folderAbs)) fs.mkdirSync(folderAbs, { recursive: true })
-    index.folders[folderId] = folderDirName
-
-    const prevRel = index.files[id]
-    const nextRel = resolveUniqueCanvasRelPath(index, id, folderDirName, baseTitle)
-    const nextAbs = path.join(CANVAS_ROOT_DIR, nextRel)
-
-    const doc = payload?.doc && typeof payload.doc === 'object' ? payload.doc : {}
-    const fileContent = {
-      format: 'mind-canvas',
-      version: 1,
-      id,
-      title,
-      folder: folderName,
-      updatedAt: payload?.updatedAt || new Date().toISOString(),
-      viewport: doc.viewport || { x: 0, y: 0, zoom: 1 },
-      blocks: Array.isArray(doc.blocks) ? doc.blocks : [],
-      connections: Array.isArray(doc.connections) ? doc.connections : [],
-    }
-    fs.writeFileSync(nextAbs, JSON.stringify(fileContent, null, 2), 'utf8')
-
-    if (prevRel && prevRel.toLowerCase() !== nextRel.toLowerCase()) {
-      const prevAbs = path.join(CANVAS_ROOT_DIR, prevRel)
-      try {
-        if (fs.existsSync(prevAbs)) fs.unlinkSync(prevAbs)
-      } catch {
-        // ignore old file cleanup error
-      }
-    }
-    index.files[id] = nextRel
-    return nextAbs
-  }
-
-  ipcMain.handle('mind:canvas:save-file', async (_event, payload) => {
-    try {
-      const index = readCanvasIndex()
-      const filePath = saveCanvasFileInternal(index, payload)
-      writeCanvasIndex(index)
-      return { ok: true, filePath: filePath || '' }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  })
-
-  ipcMain.handle('mind:canvas:delete-file', async (_event, payload) => {
-    try {
-      const id = String(payload?.id || '').trim()
-      if (!id) return { ok: true }
-      const index = readCanvasIndex()
-      const rel = index.files[id]
-      if (rel) {
-        const abs = path.join(CANVAS_ROOT_DIR, rel)
-        if (fs.existsSync(abs)) fs.unlinkSync(abs)
-        delete index.files[id]
-        writeCanvasIndex(index)
-      }
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  })
-
-  ipcMain.handle('mind:canvas:rename-folder', async (_event, payload) => {
-    try {
-      const folderId = String(payload?.folderId || '').trim()
-      const nextDirName = sanitizeWinName(payload?.folderName, '未分类')
-      if (!folderId) return { ok: true }
-      const index = readCanvasIndex()
-      const prevDirName = index.folders[folderId]
-      const nextAbs = path.join(CANVAS_ROOT_DIR, nextDirName)
-      if (prevDirName && prevDirName !== nextDirName) {
-        const prevAbs = path.join(CANVAS_ROOT_DIR, prevDirName)
-        if (fs.existsSync(prevAbs) && !fs.existsSync(nextAbs)) {
-          fs.renameSync(prevAbs, nextAbs)
-        } else if (!fs.existsSync(nextAbs)) {
-          fs.mkdirSync(nextAbs, { recursive: true })
-        }
-        const prefix = `${prevDirName}${path.sep}`.toLowerCase()
-        for (const [noteId, rel] of Object.entries(index.files)) {
-          if (String(rel).toLowerCase().startsWith(prefix)) {
-            index.files[noteId] = path.join(nextDirName, path.basename(rel))
-          }
-        }
-      } else if (!fs.existsSync(nextAbs)) {
-        fs.mkdirSync(nextAbs, { recursive: true })
-      }
-      index.folders[folderId] = nextDirName
-      writeCanvasIndex(index)
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  })
-
-  ipcMain.handle('mind:canvas:delete-folder', async (_event, payload) => {
-    try {
-      const folderId = String(payload?.folderId || '').trim()
-      const index = readCanvasIndex()
-      const dirName = index.folders[folderId] || (payload?.folderName ? sanitizeWinName(payload.folderName, '') : '')
-      if (dirName) {
-        const abs = path.join(CANVAS_ROOT_DIR, dirName)
-        if (fs.existsSync(abs)) {
-          fs.rmSync(abs, { recursive: true, force: true })
-        }
-        const prefix = `${dirName}${path.sep}`.toLowerCase()
-        for (const [noteId, rel] of Object.entries(index.files)) {
-          if (String(rel).toLowerCase().startsWith(prefix)) {
-            delete index.files[noteId]
-          }
-        }
-      }
-      if (folderId) delete index.folders[folderId]
-      writeCanvasIndex(index)
-      return { ok: true }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  })
-
-  ipcMain.handle('mind:canvas:sync-all', async (_event, payload) => {
-    try {
-      ensureCanvasRoot()
-      const index = readCanvasIndex()
-      const folders = Array.isArray(payload?.folders) ? payload.folders : []
-      const canvases = Array.isArray(payload?.canvases) ? payload.canvases : []
-
-      for (const f of folders) {
-        const dirName = sanitizeWinName(f?.name, '未分类')
-        const abs = path.join(CANVAS_ROOT_DIR, dirName)
-        if (!fs.existsSync(abs)) fs.mkdirSync(abs, { recursive: true })
-        if (f?.id) index.folders[f.id] = dirName
-      }
-
-      const activeIds = new Set()
-      for (const item of canvases) {
-        if (item?.id) {
-          activeIds.add(item.id)
-          saveCanvasFileInternal(index, item)
-        }
-      }
-
-      // 清理已删除画布的索引（保留磁盘上用户手动放入的未知文件）
-      for (const id of Object.keys(index.files)) {
-        if (!activeIds.has(id)) {
-          delete index.files[id]
-        }
-      }
-
-      writeCanvasIndex(index)
-      return { ok: true, rootDir: CANVAS_ROOT_DIR, count: canvases.length }
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
-    }
-  })
-
-  ipcMain.handle('mind:canvas:open-dir', async (_event, folderName) => {
-    try {
-      ensureCanvasRoot()
-      const target = folderName
-        ? path.join(CANVAS_ROOT_DIR, sanitizeWinName(folderName, '未分类'))
-        : CANVAS_ROOT_DIR
-      if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true })
+      const safeRel = typeof relPath === 'string' ? relPath.replace(/^[/\\]+/, '') : ''
+      const target = safeRel ? path.resolve(OBSIDIAN_VAULT_ROOT, safeRel) : OBSIDIAN_VAULT_ROOT
+      if (!fs.existsSync(target)) return { ok: false, error: '目录不存在' }
       await shell.openPath(target)
       return { ok: true }
     } catch (err) {

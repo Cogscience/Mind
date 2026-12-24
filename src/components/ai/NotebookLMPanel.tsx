@@ -7,10 +7,7 @@ import {
   ClipboardPaste,
   Copy,
   FileCode2,
-  FilePlus2,
-  FileText,
   Globe,
-  Layers,
   Loader2,
   Pencil,
   Plus,
@@ -35,11 +32,9 @@ import {
   useAIStore,
   type AIProvider,
 } from '../../lib/ai'
-import { serializeCanvasDocument } from '../../lib/canvasNote'
 import { isDesktopHost } from '../../lib/desktopBridge'
 import {
   buildGroundedContext,
-  mindCanvasNoteToSource,
   splitTextToSourcePages,
   stripCitationTags,
   useNotebookLMStore,
@@ -49,7 +44,6 @@ import {
 } from '../../lib/notebookLM'
 import { cn, uid } from '../../lib/utils'
 import { toast } from '../../store/ui'
-import { useWorkspaceStore } from '../../store/workspace'
 import { Modal } from '../ui/Modal'
 
 const NOTEBOOK_QUICK_PROMPTS = [
@@ -299,10 +293,6 @@ interface NotebookLMPanelProps {
 
 export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPanelProps) {
   const aiConfig = useAIStore((s) => s.config)
-  const canvasFolders = useWorkspaceStore((s) => s.notebooks)
-  const canvasNotes = useWorkspaceStore((s) => s.notes)
-  const createCanvasFolder = useWorkspaceStore((s) => s.createNotebook)
-  const createCanvasNote = useWorkspaceStore((s) => s.createNote)
 
   const hydrated = useNotebookLMStore((s) => s.hydrated)
   const notebooks = useNotebookLMStore((s) => s.notebooks)
@@ -338,8 +328,6 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
   const [showUrlModal, setShowUrlModal] = useState(false)
   const [urlInput, setUrlInput] = useState('')
   const [dragOverLeft, setDragOverLeft] = useState(false)
-  const [showCanvasPicker, setShowCanvasPicker] = useState(false)
-  const [pickedCanvasIds, setPickedCanvasIds] = useState<string[]>([])
   const [previewSource, setPreviewSource] = useState<ResearchSource | null>(null)
   const dragDepthRef = useRef(0)
 
@@ -637,30 +625,6 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
     toast('已加入资料库', 'success')
   }
 
-  const handleConfirmCanvasImport = () => {
-    if (pickedCanvasIds.length === 0) {
-      setShowCanvasPicker(false)
-      return
-    }
-    const nbId = ensureNotebook()
-    const folderMap = new Map(canvasFolders.map((f) => [f.id, f.name]))
-    const added: ResearchSource[] = []
-    for (const cid of pickedCanvasIds) {
-      const note = canvasNotes.find((n) => n.id === cid)
-      if (!note) continue
-      const src = mindCanvasNoteToSource(note, folderMap.get(note.notebookId))
-      if (src.pages.length > 0) added.push(src)
-    }
-    if (added.length > 0) {
-      addSources(nbId, added)
-      toast(`已从 Mind 画布导入 ${added.length} 份资料`, 'success')
-    } else {
-      toast('所选画布中没有可提取的文字内容', 'warning')
-    }
-    setPickedCanvasIds([])
-    setShowCanvasPicker(false)
-  }
-
   const handleStop = () => {
     abortRef.current?.()
     abortRef.current = null
@@ -763,45 +727,6 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
       controller.signal,
       images,
     )
-  }
-
-  const handleSaveToCanvas = (msg: NotebookMessage) => {
-    const cleanText = stripCitationTags(msg.content)
-    if (!cleanText) return
-    let targetFolder = canvasFolders[0]
-    if (!targetFolder) {
-      const newFolderId = createCanvasFolder('资料库摘录')
-      targetFolder = { id: newFolderId, name: '资料库摘录', createdAt: '', updatedAt: '' }
-    }
-    const title = `${activeNotebook?.title || '资料库'} · 问答摘录`
-    const lines = cleanText.split(/\r?\n/).length
-    const serialized = serializeCanvasDocument({
-      version: 1,
-      viewport: { x: 0, y: 0, zoom: 1 },
-      blocks: [
-        {
-          id: uid('blk'),
-          type: 'text',
-          x: 140,
-          y: 100,
-          width: 620,
-          height: Math.min(760, Math.max(240, lines * 26 + 80)),
-          zIndex: 1,
-          text: cleanText,
-          html: cleanText
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/\r?\n/g, '<br>'),
-          fontSize: 15,
-          lineHeight: 1.6,
-          tint: 'transparent',
-        },
-      ],
-      connections: [],
-    })
-    createCanvasNote(targetFolder.id, title, serialized)
-    toast(`已以无引用标签纯净版存入画布「${targetFolder.name}」`, 'success')
   }
 
   const allChecked =
@@ -960,42 +885,32 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
           </div>
 
           {/* 导入资料快捷按钮组 */}
-          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5">
             <button
               type="button"
               disabled={importing}
               onClick={() => void handleImportFiles()}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
+              title="从 Obsidian（F:\Obsidian\liushuo）或本地导入 PDF / Word / 图片 / Markdown / TXT"
+              className="flex flex-col items-center justify-center gap-1 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
             >
-              {importing ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+              {importing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
               <span>{importing ? '解析中' : '导入文件'}</span>
             </button>
             <button
               type="button"
               disabled={importing}
               onClick={() => setShowUrlModal(true)}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
+              className="flex flex-col items-center justify-center gap-1 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
             >
-              <Globe size={13} />
+              <Globe size={14} />
               <span>导入网页</span>
             </button>
             <button
               type="button"
-              onClick={() => {
-                setPickedCanvasIds([])
-                setShowCanvasPicker(true)
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
-            >
-              <Layers size={13} />
-              <span>引入画布</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setShowPasteModal(true)}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11.5px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
+              className="flex flex-col items-center justify-center gap-1 rounded-xl border border-navy-200/80 bg-white/70 px-2 py-2 text-[11px] font-medium text-navy-700 transition-colors hover:border-accent-400 hover:text-navy-900 dark:border-ink-700/80 dark:bg-ink-900/50 dark:text-ink-200 dark:hover:border-accent-400"
             >
-              <ClipboardPaste size={13} />
+              <ClipboardPaste size={14} />
               <span>粘贴文本</span>
             </button>
           </div>
@@ -1332,14 +1247,6 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
                                   {copiedId === `${msg.id}-raw` ? <Check size={12} className="text-emerald-500" /> : <FileCode2 size={12} />}
                                   带引用复制
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveToCanvas(msg)}
-                                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-navy-400 transition-colors hover:bg-navy-100/80 hover:text-navy-700 dark:text-ink-400 dark:hover:bg-white/10 dark:hover:text-ink-200"
-                                >
-                                  <FilePlus2 size={12} />
-                                  存为画布
-                                </button>
                                 {msg.model ? (
                                   <span className="ml-auto text-[10.5px] text-navy-400 dark:text-ink-500">
                                     {msg.engine === 'agent' ? 'Agent' : 'API'} · {msg.model}
@@ -1491,69 +1398,7 @@ export function NotebookLMPanel({ onSwitchMainTab, onOpenConfig }: NotebookLMPan
         </div>
       </Modal>
 
-      {/* 弹窗 2：从 Mind 画布引入资料 */}
-      <Modal
-        open={showCanvasPicker}
-        title="从 Mind 画布引入资料"
-        onClose={() => setShowCanvasPicker(false)}
-        width="max-w-lg"
-      >
-        <div className="space-y-3">
-          {canvasNotes.length === 0 ? (
-            <p className="py-6 text-center text-[13px] text-navy-400">当前还没有 Mind 画布</p>
-          ) : (
-            <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-              {canvasNotes.map((n) => {
-                const folder = canvasFolders.find((f) => f.id === n.notebookId)
-                const selected = pickedCanvasIds.includes(n.id)
-                return (
-                  <button
-                    key={n.id}
-                    type="button"
-                    onClick={() =>
-                      setPickedCanvasIds((prev) =>
-                        prev.includes(n.id) ? prev.filter((x) => x !== n.id) : [...prev, n.id],
-                      )
-                    }
-                    className={cn(
-                      'flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-[13px] transition-colors',
-                      selected
-                        ? 'border-accent-400 bg-accent-500/10 text-navy-900 dark:text-ink-50'
-                        : 'border-navy-200/70 hover:bg-navy-50/70 dark:border-ink-700 dark:hover:bg-white/5',
-                    )}
-                  >
-                    {selected ? (
-                      <CheckSquare size={15} style={{ color: 'var(--accent-strong)' }} />
-                    ) : (
-                      <Square size={15} className="text-navy-400" />
-                    )}
-                    <FileText size={14} className="shrink-0 text-navy-400" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{n.title || '未命名画布'}</p>
-                      <p className="text-[11px] text-navy-400">{folder?.name || '未分类'}</p>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setShowCanvasPicker(false)} className="btn btn-sm">
-              取消
-            </button>
-            <button
-              type="button"
-              disabled={pickedCanvasIds.length === 0}
-              onClick={handleConfirmCanvasImport}
-              className="btn btn-primary btn-sm disabled:opacity-40"
-            >
-              导入已选（{pickedCanvasIds.length}）
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* 弹窗 3：资料原文预览 */}
+      {/* 弹窗 2：资料原文预览 */}
       <Modal
         open={Boolean(previewSource)}
         title={
