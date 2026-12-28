@@ -99,6 +99,16 @@ function resolveAgentExecutable(vendor, customPath) {
   return trimmed
 }
 
+const OBSIDIAN_HIDDEN_DIRS = new Set(['_assets', 'assets', '_databases', '.obsidian', '.attachments', '.claudian'])
+const OBSIDIAN_HIDDEN_IMAGE_RE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i
+
+function isHiddenObsidianEntry(name, isDir) {
+  if (!name) return true
+  if (name.startsWith('.')) return true
+  if (isDir) return OBSIDIAN_HIDDEN_DIRS.has(name.toLowerCase())
+  return OBSIDIAN_HIDDEN_IMAGE_RE.test(name)
+}
+
 function detectObsidianInstallation(customCliPath) {
   const appData = process.env.APPDATA || ''
   const localAppData = process.env.LOCALAPPDATA || ''
@@ -170,7 +180,7 @@ function detectObsidianInstallation(customCliPath) {
     try {
       topFolders = fs
         .readdirSync(primaryVault.path, { withFileTypes: true })
-        .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+        .filter((d) => d.isDirectory() && !isHiddenObsidianEntry(d.name, true))
         .map((d) => d.name)
         .slice(0, 20)
     } catch {
@@ -1177,7 +1187,7 @@ public class MindVoiceKey {
     try {
       const folders = fs
         .readdirSync(vaultPath, { withFileTypes: true })
-        .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+        .filter((d) => d.isDirectory() && !isHiddenObsidianEntry(d.name, true))
         .map((d) => d.name)
         .slice(0, 24)
       return { ok: true, folders }
@@ -1261,15 +1271,141 @@ public class MindVoiceKey {
     const exePath = exeCandidates.find((p) => fs.existsSync(p)) || ''
 
     const custom = typeof customCliPath === 'string' ? customCliPath.trim() : ''
-    const cliPath = custom && fs.existsSync(custom) ? custom : resolveBundledCli('zotero-cli.cmd')
+    const mcpPath = resolveZoteroMcpCommand(custom)
+    const mcpCfg = readAntigravityMcpConfig()
+    const mcpRegistered = Boolean(mcpCfg.mcpServers && mcpCfg.mcpServers.zotero)
 
     return {
       dataDir,
       dbExists: Boolean(dataDir && fs.existsSync(path.join(dataDir, 'zotero.sqlite'))),
       exePath,
-      cliPath,
-      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+      mcpCommand: mcpPath.command,
+      mcpArgs: mcpPath.args,
+      mcpInstalled: mcpPath.installed,
+      mcpRegistered,
+      mcpConfigPath: getAntigravityMcpConfigPath(),
     }
+  }
+
+  function getAntigravityMcpConfigPath() {
+    return path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json')
+  }
+
+  function readAntigravityMcpConfig() {
+    const cfgPath = getAntigravityMcpConfigPath()
+    try {
+      if (fs.existsSync(cfgPath)) {
+        const raw = fs.readFileSync(cfgPath, 'utf8').trim()
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed && typeof parsed === 'object') {
+            return {
+              ...parsed,
+              mcpServers: parsed.mcpServers && typeof parsed.mcpServers === 'object' ? { ...parsed.mcpServers } : {},
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore malformed file
+    }
+    return { mcpServers: {} }
+  }
+
+  function syncAntigravityMcpServer(serverKey, enabled, serverEntry) {
+    const cfgPath = getAntigravityMcpConfigPath()
+    const cfgDir = path.dirname(cfgPath)
+    if (!fs.existsSync(cfgDir)) fs.mkdirSync(cfgDir, { recursive: true })
+    const current = readAntigravityMcpConfig()
+    const prevSerialized = JSON.stringify(current.mcpServers[serverKey] ?? null)
+
+    if (enabled && serverEntry) {
+      current.mcpServers[serverKey] = serverEntry
+    } else {
+      delete current.mcpServers[serverKey]
+    }
+
+    const nextSerialized = JSON.stringify(current.mcpServers[serverKey] ?? null)
+    const changed = prevSerialized !== nextSerialized
+    fs.writeFileSync(cfgPath, `${JSON.stringify(current, null, 2)}\n`, 'utf8')
+    if (changed) {
+      destroyWarmAgyWorker()
+    }
+    return { ok: true, changed, registered: Boolean(current.mcpServers[serverKey]), configPath: cfgPath }
+  }
+
+  function resolveZoteroMcpCommand(customCmd) {
+    if (customCmd) {
+      return { command: customCmd, args: [], installed: true }
+    }
+    const home = os.homedir()
+    const localAppData = process.env.LOCALAPPDATA || ''
+    const candidates = [
+      path.join(home, '.local', 'bin', 'zotero-mcp.exe'),
+      path.join(home, '.local', 'bin', 'zotero-mcp.cmd'),
+      path.join(localAppData, 'Programs', 'Python', 'Python312', 'Scripts', 'zotero-mcp.exe'),
+      'E:\\software\\Anaconda\\anaconda\\Scripts\\zotero-mcp.exe',
+    ]
+    const direct = candidates.find((p) => fs.existsSync(p))
+    if (direct) {
+      return { command: direct, args: [], installed: true }
+    }
+    // Check PATH via where.exe
+    try {
+      const out = execFileSync('where.exe', ['zotero-mcp'], { encoding: 'utf8', timeout: 2500, windowsHide: true })
+      const first = out
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .find((s) => s && fs.existsSync(s))
+      if (first) return { command: first, args: [], installed: true }
+    } catch {
+      // fallback to uvx
+    }
+    const uvxCandidates = [
+      'E:\\software\\Anaconda\\anaconda\\Scripts\\uvx.exe',
+      path.join(home, '.local', 'bin', 'uvx.exe'),
+      path.join(home, '.cargo', 'bin', 'uvx.exe'),
+    ]
+    const uvx = uvxCandidates.find((p) => fs.existsSync(p))
+    if (uvx) {
+      return { command: uvx, args: ['--from', 'zotero-mcp-server', 'zotero-mcp'], installed: true }
+    }
+    return { command: 'zotero-mcp', args: [], installed: false }
+  }
+
+  function resolveChromeDevtoolsMcpCommand(customCmd) {
+    if (customCmd) {
+      return { command: customCmd, baseArgs: [], installed: true }
+    }
+    const appData = process.env.APPDATA || ''
+    const candidates = [
+      path.join(appData, 'npm', 'chrome-devtools-mcp.cmd'),
+      'E:\\software\\其他\\chrome-devtools-mcp.cmd',
+    ]
+    const direct = candidates.find((p) => fs.existsSync(p))
+    if (direct) {
+      return { command: direct, baseArgs: [], installed: true }
+    }
+    try {
+      const out = execFileSync('where.exe', ['chrome-devtools-mcp.cmd'], {
+        encoding: 'utf8',
+        timeout: 2500,
+        windowsHide: true,
+      })
+      const first = out
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .find((s) => s && fs.existsSync(s))
+      if (first) return { command: first, baseArgs: [], installed: true }
+    } catch {
+      // fallback to npx
+    }
+    const npxCandidates = ['E:\\software\\其他\\npx.cmd', 'C:\\Program Files\\nodejs\\npx.cmd']
+    const npx = npxCandidates.find((p) => fs.existsSync(p))
+    if (npx) {
+      return { command: npx, baseArgs: ['-y', 'chrome-devtools-mcp@latest'], installed: true }
+    }
+    return { command: 'npx.cmd', baseArgs: ['-y', 'chrome-devtools-mcp@latest'], installed: false }
   }
 
   async function checkZoteroLocalApi() {
@@ -1284,10 +1420,27 @@ public class MindVoiceKey {
     }
   }
 
-  ipcMain.handle('mind:zotero:detect', async (_event, customCliPath) => {
-    const info = detectZoteroInstallation(customCliPath)
+  ipcMain.handle('mind:zotero:detect', async (_event, customMcpCommand) => {
+    const info = detectZoteroInstallation(customMcpCommand)
     const localApiOnline = await checkZoteroLocalApi()
     return { ok: true, ...info, localApiOnline }
+  })
+
+  ipcMain.handle('mind:zotero:sync-mcp', async (_event, payload) => {
+    const enabled = Boolean(payload?.enabled)
+    const customCmd = typeof payload?.mcpCommand === 'string' ? payload.mcpCommand.trim() : ''
+    const resolved = resolveZoteroMcpCommand(customCmd)
+    const entry = enabled
+      ? {
+          command: resolved.command,
+          args: resolved.args,
+          env: {
+            ZOTERO_LOCAL: 'true',
+          },
+        }
+      : null
+    const res = syncAntigravityMcpServer('zotero', enabled, entry)
+    return { ...res, command: resolved.command, args: resolved.args, installed: resolved.installed }
   })
 
   ipcMain.handle('mind:zotero:open', async (_event, payload) => {
@@ -1413,12 +1566,17 @@ public class MindVoiceKey {
       .filter((b) => b.exePath)
 
     const custom = typeof customCliPath === 'string' ? customCliPath.trim() : ''
-    const cliPath = custom && fs.existsSync(custom) ? custom : resolveBundledCli('browser-cli.cmd')
+    const mcpInfo = resolveChromeDevtoolsMcpCommand(custom)
+    const mcpCfg = readAntigravityMcpConfig()
+    const mcpRegistered = Boolean(mcpCfg.mcpServers && mcpCfg.mcpServers['chrome-devtools'])
+
     return {
       installed,
       defaultBrowserId: installed.find((b) => b.id === 'chrome')?.id || installed[0]?.id || 'auto',
-      cliPath,
-      cliExists: Boolean(cliPath && fs.existsSync(cliPath)),
+      mcpCommand: mcpInfo.command,
+      mcpInstalled: mcpInfo.installed,
+      mcpRegistered,
+      mcpConfigPath: getAntigravityMcpConfigPath(),
     }
   }
 
@@ -1438,11 +1596,33 @@ public class MindVoiceKey {
   }
 
   ipcMain.handle('mind:browser:detect', async (_event, payload) => {
-    const customCliPath = typeof payload?.cliPath === 'string' ? payload.cliPath : ''
+    const customMcpCommand = typeof payload?.mcpCommand === 'string' ? payload.mcpCommand : ''
     const port = Number(payload?.cdpPort) || 9222
-    const info = detectBrowsersInstallation(customCliPath)
+    const info = detectBrowsersInstallation(customMcpCommand)
     const cdp = await checkBrowserCdp(port)
     return { ok: true, ...info, cdpOnline: cdp.online, cdpTabCount: cdp.tabCount }
+  })
+
+  ipcMain.handle('mind:browser:sync-mcp', async (_event, payload) => {
+    const enabled = Boolean(payload?.enabled)
+    const customCmd = typeof payload?.mcpCommand === 'string' ? payload.mcpCommand.trim() : ''
+    const connectionMode = payload?.connectionMode === 'cdp' ? 'cdp' : 'auto'
+    const cdpPort = Number(payload?.cdpPort) || 9222
+    const resolved = resolveChromeDevtoolsMcpCommand(customCmd)
+
+    const extraArgs =
+      connectionMode === 'cdp'
+        ? [`--browserUrl=http://127.0.0.1:${cdpPort}`]
+        : ['--channel=stable']
+
+    const entry = enabled
+      ? {
+          command: resolved.command,
+          args: [...resolved.baseArgs, ...extraArgs],
+        }
+      : null
+    const res = syncAntigravityMcpServer('chrome-devtools', enabled, entry)
+    return { ...res, command: resolved.command, installed: resolved.installed }
   })
 
   ipcMain.handle('mind:browser:launch-debug', async (_event, payload) => {
@@ -1812,7 +1992,7 @@ public class MindVoiceKey {
       const files = []
       for (const entry of entries) {
         if (!entry.isFile()) continue
-        if (entry.name.startsWith('.')) continue
+        if (isHiddenObsidianEntry(entry.name, false)) continue
         if (entry.name.toLowerCase().endsWith('.canvas')) continue
         const fullPath = path.join(dirAbs, entry.name)
         try {
@@ -2056,13 +2236,15 @@ public class MindVoiceKey {
       const folders = []
       const files = []
       for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue
+        if (isHiddenObsidianEntry(entry.name, entry.isDirectory())) continue
         const fullPath = path.join(targetAbs, entry.name)
         const childRel = safeRel ? `${safeRel}/${entry.name}` : entry.name
         if (entry.isDirectory()) {
           let itemCount = 0
           try {
-            itemCount = fs.readdirSync(fullPath).filter((n) => !n.startsWith('.')).length
+            itemCount = fs
+              .readdirSync(fullPath, { withFileTypes: true })
+              .filter((d) => !isHiddenObsidianEntry(d.name, d.isDirectory())).length
           } catch {
             // ignore
           }

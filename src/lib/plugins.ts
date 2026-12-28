@@ -20,7 +20,10 @@ export interface ObsidianPluginConfig {
 
 export interface ZoteroPluginConfig {
   dataDir: string
-  cliPath: string
+  mcpCommand: string
+  mcpInstalled: boolean
+  mcpRegistered: boolean
+  mcpConfigPath: string
   exePath: string
   localApiOnline: boolean
 }
@@ -33,7 +36,11 @@ export interface NeoReadPluginConfig {
 
 export interface BrowserPluginConfig {
   preferredBrowser: 'auto' | 'chrome' | 'edge' | 'brave' | 'firefox'
-  cliPath: string
+  connectionMode: 'auto' | 'cdp'
+  mcpCommand: string
+  mcpInstalled: boolean
+  mcpRegistered: boolean
+  mcpConfigPath: string
   cdpPort: number
   cdpOnline: boolean
   installedNames: string[]
@@ -117,18 +124,18 @@ export const MIND_PLUGINS: MindPluginMeta[] = [
   },
   {
     id: 'zotero-bridge',
-    name: 'Zotero 文献库连接',
-    tagline: '内置 Zotero CLI 与本地文献库挂载，让 Agent 直接检索文献、笔记与高亮',
-    version: '1.0.0',
+    name: 'Zotero 文献库连接 (MCP)',
+    tagline: '接入社区主流 zotero-mcp 服务，让 Agent 通过标准 MCP 检索文献、全文、批注与语义搜索',
+    version: '2.0.0',
     description:
-      '为 Mind 内置 Agent 提供专属 Zotero CLI 工具（zotero-cli.cmd）并挂载 Zotero 文献目录。采用只读快照直连 + 本地 API（127.0.0.1:23119）双通道，无论 Zotero 是否打开，Agent 都能安全检索你的文献、合集、标签、笔记、PDF 高亮标注与 BibTeX，并可一键定位打开文献。',
+      '将 Zotero 从旧版 CLI 升级为标准 MCP 服务（zotero-mcp / 54yyyu/zotero-mcp），自动注册到本机 Antigravity 全局 MCP 配置（~/.gemini/config/mcp_config.json）。开启后，Agent 可直接调用原生 MCP 工具检索文献、合集、标签、PDF 全文与批注高亮，支持本地只读与 Zotero Local API 双通道。',
     features: [
-      '自动读取 Zotero 配置定位本地文献库（zotero.sqlite 与 storage PDF 附件目录）',
-      '内置 Zotero CLI 支持 status / collections / tags / recent / search / get / notes / annotations / bibtex / open',
-      '采用只读临时快照查询，绝不锁库或影响正在运行的 Zotero',
-      '支持在 Mind 对话中直接把 Zotero 文献、高亮与笔记整理写入 Obsidian 或学习计划',
+      '标准 MCP 协议接入（zotero-mcp），开关即自动同步写入/移除 ~/.gemini/config/mcp_config.json',
+      '支持关键词检索、语义搜索、按合集/标签筛选、读取论文全文、PDF 高亮批注与笔记',
+      '默认启用本地模式（ZOTERO_LOCAL=true），直接对接本机 Zotero 文献库，安全不锁库',
+      '可与 Obsidian、NeoRead 联动，把 Zotero 文献与批注一键沉淀到你的知识库与学习计划',
     ],
-    where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
+    where: 'AI 页面（Agent 模式 · 原生 MCP 工具）+ 桌面端本地联动',
     desktopOnly: true,
   },
   {
@@ -149,18 +156,18 @@ export const MIND_PLUGINS: MindPluginMeta[] = [
   },
   {
     id: 'browser-bridge',
-    name: '默认浏览器连接',
-    tagline: '连接 Chrome / Edge 等本地浏览器，联网搜索、抓取网页、查书签历史与操控页面',
-    version: '1.0.0',
+    name: 'Chrome 浏览器连接 (MCP)',
+    tagline: '接入 Google 官方 chrome-devtools-mcp，让 Agent 原生操控 Chrome 浏览、搜索、截图与抓数',
+    version: '2.0.0',
     description:
-      '为 Mind 内置 Agent 提供专属浏览器 CLI 工具（browser-cli.cmd），直连你电脑上的默认浏览器（支持 Chrome、Edge、Brave、Firefox）。Agent 可联网搜索、抓取网页正文、检索本地书签与浏览历史、一键打开网页，并在开启调试端口（CDP）后读取或操作实时标签页。',
+      '将默认浏览器插件从旧版 CLI 升级为 Google 官方维护的 Chrome DevTools MCP 服务（chrome-devtools-mcp），自动注册到本机 Antigravity 全局 MCP 配置（~/.gemini/config/mcp_config.json）。Agent 可直接通过原生 MCP 工具打开网页、点击表单、抓取动态渲染页面、截图与查看网络请求。',
     features: [
-      '联网搜索与网页抓取：支持 Google / Bing / DuckDuckGo / 百度 / Google Scholar 检索并提取干净网页正文（自动适配本机系统代理）',
-      '本地浏览器联动：直接读取 Chrome / Edge 书签与浏览历史（只读快照不锁浏览器），并可用指定浏览器打开任意链接',
-      '实时页面操控（CDP）：支持一键启动调试窗口，Agent 可列出标签页、读取动态渲染网页内容与执行页面操作',
-      '可与 Mind 计划、笔记、Obsidian 联动：查完资料直接整理进笔记或生成学习任务',
+      'Google 官方维护的标准 MCP（chrome-devtools-mcp），开关即自动同步 ~/.gemini/config/mcp_config.json',
+      '原生页面操控：支持打开链接、多标签页管理、点击、输入、滚动、表单填写与实时截图',
+      '支持「自动托管 Chrome」与「直连调试端口（CDP 9222）」两种模式，开箱即用',
+      '可与 Zotero MCP、Obsidian 联动：在 Chrome 查完文献/网页资料后直接整理入库',
     ],
-    where: 'AI 页面（Agent 模式）+ 桌面端本地联动',
+    where: 'AI 页面（Agent 模式 · 原生 MCP 工具）+ 桌面端本地联动',
     desktopOnly: true,
   },
   {
@@ -235,7 +242,10 @@ function createDefaultPluginsData(): MindPluginsStateData {
     },
     zotero: {
       dataDir: '',
-      cliPath: '',
+      mcpCommand: '',
+      mcpInstalled: false,
+      mcpRegistered: false,
+      mcpConfigPath: '',
       exePath: '',
       localApiOnline: false,
     },
@@ -246,7 +256,11 @@ function createDefaultPluginsData(): MindPluginsStateData {
     },
     browser: {
       preferredBrowser: 'chrome',
-      cliPath: '',
+      connectionMode: 'auto',
+      mcpCommand: '',
+      mcpInstalled: false,
+      mcpRegistered: false,
+      mcpConfigPath: '',
       cdpPort: 9222,
       cdpOnline: false,
       installedNames: [],
@@ -365,6 +379,43 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
     }
     savePluginsData(updated)
     set({ enabled: updated.enabled })
+
+    // 开关 Zotero / Chrome MCP 插件时，实时同步 ~/.gemini/config/mcp_config.json
+    if (isDesktopHost()) {
+      if (id === 'zotero-bridge' && window.mindDesktop?.zotero?.syncMcp) {
+        void window.mindDesktop.zotero
+          .syncMcp({ enabled: value, mcpCommand: cur.zotero.mcpCommand })
+          .then((res) => {
+            if (res?.ok) {
+              get().setZoteroConfig({
+                mcpCommand: res.command || cur.zotero.mcpCommand,
+                mcpInstalled: res.installed,
+                mcpRegistered: res.registered,
+                mcpConfigPath: res.configPath,
+              })
+            }
+          })
+      }
+      if (id === 'browser-bridge' && window.mindDesktop?.browser?.syncMcp) {
+        void window.mindDesktop.browser
+          .syncMcp({
+            enabled: value,
+            mcpCommand: cur.browser.mcpCommand,
+            connectionMode: cur.browser.connectionMode,
+            cdpPort: cur.browser.cdpPort,
+          })
+          .then((res) => {
+            if (res?.ok) {
+              get().setBrowserConfig({
+                mcpCommand: res.command || cur.browser.mcpCommand,
+                mcpInstalled: res.installed,
+                mcpRegistered: res.registered,
+                mcpConfigPath: res.configPath,
+              })
+            }
+          })
+      }
+    }
   },
 
   setObsidianConfig: (patch) => {
@@ -513,23 +564,39 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
 
   autoDetectZotero: async () => {
     if (!isDesktopHost() || !window.mindDesktop?.zotero) {
-      return { ok: false, message: '仅桌面端 Mind.exe 支持自动检测本地 Zotero 文献库与 CLI' }
+      return { ok: false, message: '仅桌面端 Mind.exe 支持自动检测本地 Zotero 与 MCP 配置' }
     }
     const cur = get().zotero
-    const res = await window.mindDesktop.zotero.detect(cur.cliPath)
+    const isEnabled = Boolean(get().enabled['zotero-bridge'])
+    const res = await window.mindDesktop.zotero.detect(cur.mcpCommand)
     const nextDataDir = cur.dataDir.trim() || res.dataDir || ''
-    const nextCliPath = res.cliPath || cur.cliPath.trim() || ''
+    const nextMcpCmd = cur.mcpCommand.trim() || res.mcpCommand || ''
+    let mcpRegistered = res.mcpRegistered
+    let mcpConfigPath = res.mcpConfigPath
+
+    if (isEnabled && !mcpRegistered && res.mcpInstalled && window.mindDesktop.zotero.syncMcp) {
+      const syncRes = await window.mindDesktop.zotero.syncMcp({ enabled: true, mcpCommand: nextMcpCmd })
+      if (syncRes?.ok) {
+        mcpRegistered = syncRes.registered
+        mcpConfigPath = syncRes.configPath
+      }
+    }
+
     get().setZoteroConfig({
       dataDir: nextDataDir,
-      cliPath: nextCliPath,
+      mcpCommand: nextMcpCmd,
+      mcpInstalled: res.mcpInstalled,
+      mcpRegistered,
+      mcpConfigPath,
       exePath: res.exePath || cur.exePath,
       localApiOnline: res.localApiOnline,
     })
-    if (!nextDataDir) {
-      return { ok: false, message: '未自动找到 Zotero 数据目录（zotero.sqlite），请手动选择目录' }
+    if (!res.mcpInstalled) {
+      return { ok: false, message: '未检测到 zotero-mcp 服务，请先运行 uv tool install zotero-mcp-server' }
     }
-    const apiNote = res.localApiOnline ? '本地 API 在线' : '只读快照直连就绪'
-    return { ok: true, message: `已连接 Zotero 文献库（${nextDataDir}），${apiNote}` }
+    const apiNote = res.localApiOnline ? '本地 API 在线' : '本地库就绪'
+    const mcpNote = mcpRegistered ? '已注册到 Antigravity MCP' : 'MCP 已检测到'
+    return { ok: true, message: `Zotero MCP 已就绪（${mcpNote}，${apiNote}）` }
   },
 
   autoDetectNeoRead: async () => {
@@ -553,23 +620,43 @@ export const usePluginsStore = create<PluginsStore>((set, get) => ({
 
   autoDetectBrowser: async () => {
     if (!isDesktopHost() || !window.mindDesktop?.browser) {
-      return { ok: false, message: '仅桌面端 Mind.exe 支持检测本地浏览器与 CLI' }
+      return { ok: false, message: '仅桌面端 Mind.exe 支持检测本地 Chrome 与 MCP 配置' }
     }
     const cur = get().browser
-    const res = await window.mindDesktop.browser.detect({ cliPath: cur.cliPath, cdpPort: cur.cdpPort })
-    const nextCli = res.cliPath || cur.cliPath.trim() || ''
+    const isEnabled = Boolean(get().enabled['browser-bridge'])
+    const res = await window.mindDesktop.browser.detect({ mcpCommand: cur.mcpCommand, cdpPort: cur.cdpPort })
+    const nextMcpCmd = cur.mcpCommand.trim() || res.mcpCommand || ''
     const names = res.installed.map((b) => b.name)
+    let mcpRegistered = res.mcpRegistered
+    let mcpConfigPath = res.mcpConfigPath
+
+    if (isEnabled && !mcpRegistered && res.mcpInstalled && window.mindDesktop.browser.syncMcp) {
+      const syncRes = await window.mindDesktop.browser.syncMcp({
+        enabled: true,
+        mcpCommand: nextMcpCmd,
+        connectionMode: cur.connectionMode,
+        cdpPort: cur.cdpPort,
+      })
+      if (syncRes?.ok) {
+        mcpRegistered = syncRes.registered
+        mcpConfigPath = syncRes.configPath
+      }
+    }
+
     get().setBrowserConfig({
-      cliPath: nextCli,
+      mcpCommand: nextMcpCmd,
+      mcpInstalled: res.mcpInstalled,
+      mcpRegistered,
+      mcpConfigPath,
       cdpOnline: res.cdpOnline,
       installedNames: names,
     })
-    if (res.installed.length === 0) {
-      return { ok: false, message: '未自动检测到 Chrome / Edge / Brave / Firefox 浏览器' }
+    if (!res.mcpInstalled) {
+      return { ok: false, message: '未检测到 chrome-devtools-mcp，请先运行 npm install -g chrome-devtools-mcp' }
     }
     return {
       ok: true,
-      message: `已检测到浏览器：${names.join('、')}${res.cdpOnline ? `（CDP 在线，${res.cdpTabCount} 个标签页）` : ''}`,
+      message: `Chrome DevTools MCP 已就绪（${mcpRegistered ? '已注册到 Antigravity MCP' : '待同步'}${res.cdpOnline ? `，CDP 在线 ${res.cdpTabCount} 标签页` : ''}）`,
     }
   },
 
@@ -667,20 +754,18 @@ export function buildObsidianAgentContext(): string {
   return lines.join('\n')
 }
 
-/** 当 Zotero 插件开启时，构造注入给 Agent 的 Zotero CLI 上下文 */
+/** 当 Zotero MCP 插件开启时，构造注入给 Agent 的 Zotero MCP 上下文 */
 export function buildZoteroAgentContext(): string {
   const state = usePluginsStore.getState()
   if (!state.enabled['zotero-bridge']) return ''
-  const { dataDir, cliPath } = state.zotero
-  if (!dataDir.trim() && !cliPath.trim()) return ''
+  const { dataDir, mcpRegistered, mcpInstalled } = state.zotero
+  if (!dataDir.trim() && !mcpRegistered && !mcpInstalled) return ''
 
   const lines = [
-    `[Mind 插件：Zotero 文献库 CLI 已连接]`,
-    dataDir ? `- Zotero 数据目录（含 zotero.sqlite 与 storage PDF）：${dataDir}` : '',
-    cliPath
-      ? `- Zotero CLI 命令（可直接通过终端调用，无论 Zotero 是否打开均可安全只读查询）："${cliPath}"`
-      : '',
-    `- 常用子命令：status | collections | tags | recent [--limit 15] | search <关键词> [--collection 名] [--tag 标签] | get <itemKey> | notes [--item <key>] [--query <关键词>] | annotations [--item <key>] [--query <关键词>] | bibtex <itemKey> | import-item --title <标题> [--authors <作者>] [--year <年份>] [--doi <DOI>] [--journal <期刊>] [--collection <标签/合集>] [--pdf <本地PDF路径>] | open <itemKey> [--pdf]（均支持 --json 输出）`,
+    `[Mind 插件：Zotero 文献库 MCP（zotero-mcp）已启用]`,
+    `- 协议类型：标准 MCP Server（服务名：zotero，已在 ~/.gemini/config/mcp_config.json 注册，ZOTERO_LOCAL=true）`,
+    dataDir ? `- Zotero 本地数据目录（含 zotero.sqlite 与 storage PDF）：${dataDir}` : '',
+    `- 调用指引：请优先直接调用原生 zotero MCP 工具执行文献关键词/语义检索、列出合集与标签、读取条目元数据、提取 PDF 全文与高亮批注及笔记；无需再调用旧版 zotero-cli。`,
   ].filter(Boolean)
   return lines.join('\n')
 }
@@ -701,18 +786,22 @@ export function buildNeoReadAgentContext(): string {
   return lines.join('\n')
 }
 
-/** 当浏览器插件开启时，构造注入给 Agent 的 Browser CLI 上下文 */
+/** 当 Chrome 浏览器 MCP 插件开启时，构造注入给 Agent 的 Chrome DevTools MCP 上下文 */
 export function buildBrowserAgentContext(): string {
   const state = usePluginsStore.getState()
   if (!state.enabled['browser-bridge']) return ''
-  const { preferredBrowser, cliPath, cdpPort } = state.browser
-  if (!cliPath.trim()) return ''
+  const { connectionMode, cdpPort, mcpRegistered, mcpInstalled } = state.browser
+  if (!mcpRegistered && !mcpInstalled) return ''
 
+  const modeHint =
+    connectionMode === 'cdp'
+      ? `直连调试 Chrome（CDP http://127.0.0.1:${cdpPort}）`
+      : '自动托管本机 Google Chrome（稳定版）'
   const lines = [
-    `[Mind 插件：默认浏览器连接 CLI 已启用]`,
-    `- 首选浏览器：${preferredBrowser}（支持 chrome / edge / brave / firefox / auto）`,
-    `- Browser CLI 命令（可直接通过终端调用，已自动走系统代理）："${cliPath}"`,
-    `- 常用子命令：status | search <关键词> [--engine bing|google|baidu|duckduckgo|scholar] [--limit 8] [--open] | scholar <学术关键词> [--limit 8] [--oa-only] [--open] | download <url> --out <本地路径> | fetch <url> [--max-chars 12000] | open <url> [--browser ${preferredBrowser}] | bookmarks [--query <关键词>] | history [--query <关键词>] | tabs [--port ${cdpPort}] | active-tab [--port ${cdpPort}] | eval <js> [--port ${cdpPort}] | launch-debug [--browser ${preferredBrowser}] [--port ${cdpPort}]`,
+    `[Mind 插件：Chrome 浏览器 MCP（Google 官方 chrome-devtools-mcp）已启用]`,
+    `- 协议类型：标准 MCP Server（服务名：chrome-devtools，已在 ~/.gemini/config/mcp_config.json 注册）`,
+    `- 连接模式：${modeHint}`,
+    `- 调用指引：需要打开网页、访问谷歌学术/搜索结果、点击表单、提取动态渲染页面内容或网页截图时，请优先直接调用原生 chrome-devtools MCP 工具；无需再调用旧版 browser-cli。`,
   ]
   return lines.join('\n')
 }
@@ -797,7 +886,7 @@ export function buildPluginSynergyContext(): string {
     `[Mind 跨插件多软件协同编排准则]`,
     `你已被用户完全授权操控本机电脑及以下已启用的全部插件：${activeNames.join('、')}。`,
     `当用户的目标涉及多个环节时，请主动串联多个插件一站式完成，而不是只停留在口头建议：`,
-    `1. 科研排障与文献闭环：先结合 Mind 项目/子项目卡点 → 用 browser-cli scholar 检索学术论文与开放 PDF → 用 browser-cli download 下载 PDF → 用 zotero-cli import-item 导入 Zotero（若 Zotero 已开）→ 用 office-cli pdf-read（或 neoread-cli）快速精读核心方法与公式 → 在 Obsidian 仓库中自动生成【表格化文献综述总表】+【每篇论文的独立精读 .md 笔记】并互相双链。`,
+    `1. 科研排障与文献闭环：先结合 Mind 项目/子项目卡点 → 用 chrome-devtools MCP 访问谷歌学术检索论文与开放 PDF → 下载 PDF 并用 zotero MCP 检索/整理文献与批注 → 用 office-cli pdf-read（或 neoread-cli）快速精读核心方法与公式 → 在 Obsidian 仓库中自动生成【表格化文献综述总表】+【每篇论文的独立精读 .md 笔记】并互相双链。`,
     `2. 汇报与成果交付闭环：从 Mind 进展 + Obsidian 笔记 + Zotero/NeoRead 数据汇总内容 → 用 office-cli 直接生成 Word 报告 / Excel 统计表 / PPT 组会幻灯片 → 若用户需要发给导师或同学，先用 social-cli draft-create 生成待审核草稿（含附件路径）请用户确认，确认后立即发出。`,
     `3. 效率优先：能并行或一条脚本完成的步骤尽量合并执行，减少无谓来回，直接交付落地结果与文件路径。`,
   ].join('\n')

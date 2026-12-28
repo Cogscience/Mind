@@ -1262,7 +1262,7 @@ export async function streamAgentChat(
   }
   if (
     initialPluginState.enabled['zotero-bridge'] &&
-    (!initialPluginState.zotero.dataDir.trim() || !initialPluginState.zotero.cliPath.trim())
+    (!initialPluginState.zotero.dataDir.trim() || !initialPluginState.zotero.mcpRegistered)
   ) {
     detectTasks.push(initialPluginState.autoDetectZotero())
   }
@@ -1272,7 +1272,7 @@ export async function streamAgentChat(
   ) {
     detectTasks.push(initialPluginState.autoDetectNeoRead())
   }
-  if (initialPluginState.enabled['browser-bridge'] && !initialPluginState.browser.cliPath.trim()) {
+  if (initialPluginState.enabled['browser-bridge'] && !initialPluginState.browser.mcpRegistered) {
     detectTasks.push(initialPluginState.autoDetectBrowser())
   }
   if (initialPluginState.enabled['social-bridge'] && !initialPluginState.social.cliPath.trim()) {
@@ -1291,13 +1291,16 @@ export async function streamAgentChat(
   const pluginState = usePluginsStore.getState()
   const obsidianEnabled = Boolean(pluginState.enabled['obsidian-bridge'] && pluginState.obsidian.vaultPath.trim())
   const zoteroEnabled = Boolean(
-    pluginState.enabled['zotero-bridge'] && (pluginState.zotero.dataDir.trim() || pluginState.zotero.cliPath.trim()),
+    pluginState.enabled['zotero-bridge'] &&
+      (pluginState.zotero.dataDir.trim() || pluginState.zotero.mcpRegistered || pluginState.zotero.mcpInstalled),
   )
   const neoreadEnabled = Boolean(
     pluginState.enabled['neoread-bridge'] &&
       (pluginState.neoread.libraryDir.trim() || pluginState.neoread.cliPath.trim()),
   )
-  const browserEnabled = Boolean(pluginState.enabled['browser-bridge'] && pluginState.browser.cliPath.trim())
+  const browserEnabled = Boolean(
+    pluginState.enabled['browser-bridge'] && (pluginState.browser.mcpRegistered || pluginState.browser.mcpInstalled),
+  )
   const socialEnabled = Boolean(pluginState.enabled['social-bridge'] && pluginState.social.cliPath.trim())
   const officeEnabled = Boolean(pluginState.enabled['office-bridge'] && pluginState.office.cliPath.trim())
   const computerEnabled = Boolean(pluginState.enabled['computer-use'] && pluginState.computer.cliPath.trim())

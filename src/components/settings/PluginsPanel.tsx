@@ -94,9 +94,9 @@ export function PluginsPanel() {
   useEffect(() => {
     if (!desktop) return
     if (!obsidian.vaultPath) void autoDetectObsidian()
-    if (!zotero.dataDir || !zotero.cliPath) void autoDetectZotero()
+    if (!zotero.dataDir || !zotero.mcpRegistered) void autoDetectZotero()
     if (!neoread.libraryDir || !neoread.cliPath) void autoDetectNeoRead()
-    if (!browser.cliPath) void autoDetectBrowser()
+    if (!browser.mcpRegistered) void autoDetectBrowser()
     if (!social.cliPath) void autoDetectSocial()
     if (!office.cliPath) void autoDetectOffice()
     if (!computer.cliPath) void autoDetectComputerUse()
@@ -104,10 +104,10 @@ export function PluginsPanel() {
     desktop,
     obsidian.vaultPath,
     zotero.dataDir,
-    zotero.cliPath,
+    zotero.mcpRegistered,
     neoread.libraryDir,
     neoread.cliPath,
-    browser.cliPath,
+    browser.mcpRegistered,
     social.cliPath,
     office.cliPath,
     computer.cliPath,
@@ -254,10 +254,18 @@ export function PluginsPanel() {
 
   const getStatusBadge = (id: MindPluginId) => {
     if (id === 'obsidian-bridge' && obsidian.vaultName) return obsidian.vaultName
-    if (id === 'zotero-bridge' && zotero.dataDir) return zotero.localApiOnline ? 'API 在线' : '已连接'
+    if (id === 'zotero-bridge' && (zotero.mcpRegistered || zotero.dataDir)) {
+      return zotero.mcpRegistered ? (zotero.localApiOnline ? 'MCP · API 在线' : 'MCP 已注册') : 'MCP 待同步'
+    }
     if (id === 'neoread-bridge' && neoread.libraryDir) return '已连接'
-    if (id === 'browser-bridge' && browser.cliPath) {
-      return browser.cdpOnline ? 'CDP 在线' : browser.preferredBrowser.toUpperCase()
+    if (id === 'browser-bridge' && (browser.mcpRegistered || browser.mcpInstalled)) {
+      return browser.mcpRegistered
+        ? browser.connectionMode === 'cdp'
+          ? browser.cdpOnline
+            ? 'MCP · CDP 在线'
+            : 'MCP · CDP 模式'
+          : 'MCP 已注册'
+        : 'MCP 待同步'
     }
     if (id === 'social-bridge' && (social.wechatExe || social.qqExe)) {
       return [social.wechatExe ? '微信' : null, social.qqExe ? 'QQ' : null].filter(Boolean).join(' / ')
@@ -468,12 +476,12 @@ export function PluginsPanel() {
                   </div>
                 ) : null}
 
-                {/* Zotero 文献库连接插件专属配置区 */}
+                {/* Zotero 文献库连接插件专属配置区（MCP） */}
                 {plugin.id === 'zotero-bridge' ? (
                   <div className="mt-3.5 space-y-3 rounded-xl border border-navy-100 bg-white/70 p-3.5 dark:border-ink-800 dark:bg-ink-900/50">
                     {!desktop ? (
                       <p className="text-[12px] text-amber-600 dark:text-amber-300">
-                        当前为浏览器/手机端，仅桌面端 Mind.exe 可调用本地 Zotero CLI 与访问 Zotero 文献库。
+                        当前为浏览器/手机端，仅桌面端 Mind.exe 可自动管理本地 Zotero MCP 配置与访问文献库。
                       </p>
                     ) : null}
 
@@ -499,12 +507,12 @@ export function PluginsPanel() {
                         </div>
                       </Field>
 
-                      <Field label="Zotero CLI 路径（Mind 内置）">
+                      <Field label="Zotero MCP 启动命令（zotero-mcp）">
                         <div className="flex gap-2">
                           <TextInput
-                            value={zotero.cliPath}
-                            onChange={(e) => setZoteroConfig({ cliPath: e.target.value })}
-                            placeholder="自动定位 zotero-cli.cmd"
+                            value={zotero.mcpCommand}
+                            onChange={(e) => setZoteroConfig({ mcpCommand: e.target.value })}
+                            placeholder="自动定位 zotero-mcp.exe"
                             className="min-w-0 flex-1"
                           />
                           <Button
@@ -519,7 +527,7 @@ export function PluginsPanel() {
                             ) : (
                               <CheckCircle2 size={13} />
                             )}
-                            自动检测
+                            检测并同步
                           </Button>
                         </div>
                       </Field>
@@ -528,7 +536,9 @@ export function PluginsPanel() {
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <p className="flex items-center gap-1.5 text-[11px] text-navy-400 dark:text-ink-400">
                         <Terminal size={12} />
-                        开启后，Agent 可直接用 Zotero CLI 检索论文、合集、笔记、PDF 标注并导出 BibTeX。
+                        {zotero.mcpRegistered
+                          ? `已自动注册到 Antigravity MCP（zotero · ZOTERO_LOCAL=true）`
+                          : '开启后自动注册 zotero MCP 到 ~/.gemini/config/mcp_config.json。'}
                       </p>
                       <Button
                         type="button"
@@ -620,39 +630,53 @@ export function PluginsPanel() {
                   </div>
                 ) : null}
 
-                {/* 默认浏览器连接插件专属配置区 */}
+                {/* Chrome 浏览器连接插件专属配置区（Google 官方 chrome-devtools-mcp） */}
                 {plugin.id === 'browser-bridge' ? (
                   <div className="mt-3.5 space-y-3 rounded-xl border border-navy-100 bg-white/70 p-3.5 dark:border-ink-800 dark:bg-ink-900/50">
                     {!desktop ? (
                       <p className="text-[12px] text-amber-600 dark:text-amber-300">
-                        当前为浏览器/手机端，仅桌面端 Mind.exe 可连接本机浏览器并运行 Browser CLI。
+                        当前为浏览器/手机端，仅桌面端 Mind.exe 可连接本机 Chrome 并运行 Chrome DevTools MCP。
                       </p>
                     ) : null}
 
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      <Field label="首选本地浏览器">
+                      <Field label="Chrome MCP 连接模式">
                         <Select
-                          value={browser.preferredBrowser}
-                          onChange={(e) =>
-                            setBrowserConfig({
-                              preferredBrowser: e.target.value as 'auto' | 'chrome' | 'edge' | 'brave' | 'firefox',
-                            })
-                          }
+                          value={browser.connectionMode || 'auto'}
+                          onChange={(e) => {
+                            const nextMode = e.target.value as 'auto' | 'cdp'
+                            setBrowserConfig({ connectionMode: nextMode })
+                            if (desktop && enabled['browser-bridge'] && window.mindDesktop?.browser?.syncMcp) {
+                              void window.mindDesktop.browser
+                                .syncMcp({
+                                  enabled: true,
+                                  mcpCommand: browser.mcpCommand,
+                                  connectionMode: nextMode,
+                                  cdpPort: browser.cdpPort,
+                                })
+                                .then((res) => {
+                                  if (res?.ok) {
+                                    setBrowserConfig({ mcpRegistered: res.registered })
+                                    toast(
+                                      `Chrome MCP 已切换为${nextMode === 'cdp' ? `调试端口 (CDP ${browser.cdpPort})` : '自动托管 Chrome'}`,
+                                      'success',
+                                    )
+                                  }
+                                })
+                            }
+                          }}
                         >
-                          <option value="chrome">Google Chrome（推荐）</option>
-                          <option value="edge">Microsoft Edge</option>
-                          <option value="brave">Brave</option>
-                          <option value="firefox">Mozilla Firefox</option>
-                          <option value="auto">自动检测系统默认</option>
+                          <option value="auto">自动托管 Chrome（推荐，开箱即用）</option>
+                          <option value="cdp">连接已开启的调试 Chrome（CDP {browser.cdpPort}）</option>
                         </Select>
                       </Field>
 
-                      <Field label="Browser CLI 路径（Mind 内置）">
+                      <Field label="Chrome DevTools MCP 启动命令">
                         <div className="flex gap-2">
                           <TextInput
-                            value={browser.cliPath}
-                            onChange={(e) => setBrowserConfig({ cliPath: e.target.value })}
-                            placeholder="自动定位 browser-cli.cmd"
+                            value={browser.mcpCommand}
+                            onChange={(e) => setBrowserConfig({ mcpCommand: e.target.value })}
+                            placeholder="自动定位 chrome-devtools-mcp.cmd"
                             className="min-w-0 flex-1"
                           />
                           <Button
@@ -667,7 +691,7 @@ export function PluginsPanel() {
                             ) : (
                               <CheckCircle2 size={13} />
                             )}
-                            自动检测
+                            检测并同步
                           </Button>
                         </div>
                       </Field>
@@ -675,15 +699,16 @@ export function PluginsPanel() {
 
                     {browser.installedNames.length > 0 ? (
                       <p className="text-[11.5px] text-navy-500 dark:text-ink-300">
-                        已检测到本机浏览器：{browser.installedNames.join('、')} · CDP 端口 {browser.cdpPort}（
-                        {browser.cdpOnline ? '在线' : '未开启，联网搜索/抓取/书签/历史仍直接可用'}）
+                        已检测到本机浏览器：{browser.installedNames.join('、')} ·{' '}
+                        {browser.mcpRegistered ? '已注册到 Antigravity MCP（chrome-devtools）' : '待同步 MCP 配置'}
+                        {browser.cdpOnline ? ` · CDP ${browser.cdpPort} 在线` : ''}
                       </p>
                     ) : null}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <p className="flex items-center gap-1.5 text-[11px] text-navy-400 dark:text-ink-400">
                         <Terminal size={12} />
-                        如需让 Agent 直接读取/操作动态网页标签页，可点击右侧一键开启 CDP 调试窗口。
+                        默认「自动托管」无需手动开端口；若切换为 CDP 模式，可点右侧一键启动调试 Chrome。
                       </p>
                       <Button
                         type="button"
@@ -693,7 +718,7 @@ export function PluginsPanel() {
                         disabled={!desktop}
                       >
                         <ExternalLink size={13} />
-                        启动调试浏览器
+                        启动调试 Chrome
                       </Button>
                     </div>
                   </div>

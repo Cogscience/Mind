@@ -119,13 +119,24 @@ export interface ZoteroDetectResult {
   dataDir: string
   dbExists: boolean
   exePath: string
-  cliPath: string
-  cliExists: boolean
+  mcpCommand: string
+  mcpArgs: string[]
+  mcpInstalled: boolean
+  mcpRegistered: boolean
+  mcpConfigPath: string
   localApiOnline: boolean
 }
 
 export interface MindDesktopZoteroBridge {
-  detect: (customCliPath?: string) => Promise<ZoteroDetectResult>
+  detect: (customMcpCommand?: string) => Promise<ZoteroDetectResult>
+  syncMcp: (payload: { enabled: boolean; mcpCommand?: string }) => Promise<{
+    ok: boolean
+    changed: boolean
+    registered: boolean
+    configPath: string
+    command: string
+    installed: boolean
+  }>
   open: (payload?: { itemKey?: string }) => Promise<{ ok: boolean; error?: string }>
 }
 
@@ -153,14 +164,29 @@ export interface BrowserDetectResult {
   ok: boolean
   installed: BrowserInfoItem[]
   defaultBrowserId: string
-  cliPath: string
-  cliExists: boolean
+  mcpCommand: string
+  mcpInstalled: boolean
+  mcpRegistered: boolean
+  mcpConfigPath: string
   cdpOnline: boolean
   cdpTabCount: number
 }
 
 export interface MindDesktopBrowserBridge {
-  detect: (payload?: { cliPath?: string; cdpPort?: number }) => Promise<BrowserDetectResult>
+  detect: (payload?: { mcpCommand?: string; cdpPort?: number }) => Promise<BrowserDetectResult>
+  syncMcp: (payload: {
+    enabled: boolean
+    mcpCommand?: string
+    connectionMode?: 'auto' | 'cdp'
+    cdpPort?: number
+  }) => Promise<{
+    ok: boolean
+    changed: boolean
+    registered: boolean
+    configPath: string
+    command: string
+    installed: boolean
+  }>
   launchDebug: (payload?: { browserId?: string; cdpPort?: number }) => Promise<{
     ok: boolean
     browserName?: string

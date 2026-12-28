@@ -66,7 +66,7 @@ export const BUILTIN_MIND_SKILLS: MindSkill[] = [
       '请执行「项目卡点诊断与文献破局」Skill：',
       '1. 基于 Mind 实时项目数据，找出进度落后于时间线或最临近截止日期的子项目与任务。',
       '2. 分析卡点成因，并给出按优先级排序的 3 条可立即执行的破局动作。',
-      '3. 如果用户描述了具体科研方法/技术卡点，请主动调用 browser-cli scholar / zotero-cli / Obsidian 插件检索最新文献与已有笔记，直接给出带参考文献依据的技术解决路径。',
+      '3. 如果用户描述了具体科研方法/技术卡点，请主动调用 chrome-devtools MCP / zotero MCP / Obsidian 插件检索最新文献与已有笔记，直接给出带参考文献依据的技术解决路径。',
     ].join('\n'),
   },
   {
@@ -85,7 +85,7 @@ export const BUILTIN_MIND_SKILLS: MindSkill[] = [
     ],
     instructions: [
       '请执行「论文精读与 Obsidian 笔记沉淀」Skill：',
-      '1. 若用户提供了论文标题、DOI、本地 PDF 路径或 Zotero/NeoRead 文献名，优先使用已启用的 zotero-cli / neoread-cli / office-cli pdf-read / browser-cli 获取原文内容。',
+      '1. 若用户提供了论文标题、DOI、本地 PDF 路径或 Zotero/NeoRead 文献名，优先使用已启用的 zotero MCP / neoread-cli / office-cli pdf-read / chrome-devtools MCP 获取原文内容。',
       '2. 按以下结构输出严谨的中文精读框架：【核心一句话总结】【科学问题与创新点】【实验设计与方法细节】【核心结果与关键图表解读】【局限性与对当前课题的启发】。',
       '3. 若用户要求写入 Obsidian，请先读取其仓库中已有精读笔记的格式规范，再直接写入对应的 Markdown 文件并汇报路径。',
     ].join('\n'),

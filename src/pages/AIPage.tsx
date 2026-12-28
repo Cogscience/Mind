@@ -412,13 +412,13 @@ export function AIPage() {
     if (obsidianPluginEnabled && !obsidianConfig.vaultPath) {
       void autoDetectObsidian()
     }
-    if (zoteroPluginEnabled && (!zoteroConfig.dataDir || !zoteroConfig.cliPath)) {
+    if (zoteroPluginEnabled && (!zoteroConfig.dataDir || !zoteroConfig.mcpRegistered)) {
       void autoDetectZotero()
     }
     if (neoreadPluginEnabled && (!neoreadConfig.libraryDir || !neoreadConfig.cliPath)) {
       void autoDetectNeoRead()
     }
-    if (browserPluginEnabled && !browserConfig.cliPath) {
+    if (browserPluginEnabled && !browserConfig.mcpRegistered) {
       void autoDetectBrowser()
     }
     if (socialPluginEnabled && !socialConfig.cliPath) {
@@ -439,12 +439,12 @@ export function AIPage() {
     obsidianConfig.vaultPath,
     zoteroPluginEnabled,
     zoteroConfig.dataDir,
-    zoteroConfig.cliPath,
+    zoteroConfig.mcpRegistered,
     neoreadPluginEnabled,
     neoreadConfig.libraryDir,
     neoreadConfig.cliPath,
     browserPluginEnabled,
-    browserConfig.cliPath,
+    browserConfig.mcpRegistered,
     socialPluginEnabled,
     socialConfig.cliPath,
     officePluginEnabled,

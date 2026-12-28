@@ -28,7 +28,8 @@ contextBridge.exposeInMainWorld('mindDesktop', {
     open: (payload) => ipcRenderer.invoke('mind:obsidian:open', payload),
   },
   zotero: {
-    detect: (customCliPath) => ipcRenderer.invoke('mind:zotero:detect', customCliPath),
+    detect: (customMcpCommand) => ipcRenderer.invoke('mind:zotero:detect', customMcpCommand),
+    syncMcp: (payload) => ipcRenderer.invoke('mind:zotero:sync-mcp', payload),
     open: (payload) => ipcRenderer.invoke('mind:zotero:open', payload),
   },
   neoread: {
@@ -37,6 +38,7 @@ contextBridge.exposeInMainWorld('mindDesktop', {
   },
   browser: {
     detect: (payload) => ipcRenderer.invoke('mind:browser:detect', payload),
+    syncMcp: (payload) => ipcRenderer.invoke('mind:browser:sync-mcp', payload),
     launchDebug: (payload) => ipcRenderer.invoke('mind:browser:launch-debug', payload),
   },
   social: {

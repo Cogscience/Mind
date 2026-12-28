@@ -285,9 +285,9 @@ export function SettingsPage() {
             pluginEnabled['obsidian-bridge']
               ? `Obsidian${obsidianConfig.vaultName ? ` (${obsidianConfig.vaultName})` : ''}`
               : null,
-            pluginEnabled['zotero-bridge'] ? 'Zotero CLI' : null,
+            pluginEnabled['zotero-bridge'] ? 'Zotero MCP' : null,
             pluginEnabled['neoread-bridge'] ? 'NeoRead CLI' : null,
-            pluginEnabled['browser-bridge'] ? '浏览器' : null,
+            pluginEnabled['browser-bridge'] ? 'Chrome MCP' : null,
             pluginEnabled['social-bridge'] ? '微信/QQ' : null,
             pluginEnabled['office-bridge'] ? 'Office' : null,
             pluginEnabled['computer-use'] ? 'Computer Use' : null,
