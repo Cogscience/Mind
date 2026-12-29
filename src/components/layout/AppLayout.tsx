@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { useCheckInReminder } from '../../hooks/useCheckInReminder'
 import { useCloudSync } from '../../hooks/useCloudSync'
 import { useReminderNotifications } from '../../hooks/useReminderNotifications'
+import { useWorkspaceStore } from '../../store/workspace'
 import { AIPage } from '../../pages/AIPage'
 import { Dashboard } from '../../pages/Dashboard'
 import { NotesPage } from '../../pages/NotesPage'
@@ -28,6 +29,26 @@ export function AppLayout() {
   useCheckInReminder()
   useReminderNotifications()
   useCloudSync()
+
+  const hydrated = useWorkspaceStore((s) => s.hydrated)
+  const pruneExpiredUnassignedTasks = useWorkspaceStore((s) => s.pruneExpiredUnassignedTasks)
+
+  // 未归属项目的已完成任务在满 3 天后自动清理（启动、切回窗口及每 10 分钟检查一次）
+  useEffect(() => {
+    if (!hydrated) return
+    pruneExpiredUnassignedTasks()
+    const timer = window.setInterval(() => {
+      pruneExpiredUnassignedTasks()
+    }, 10 * 60 * 1000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pruneExpiredUnassignedTasks()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [hydrated, pruneExpiredUnassignedTasks])
 
   const location = useLocation()
   const activeTab = resolveTabKey(location.pathname)

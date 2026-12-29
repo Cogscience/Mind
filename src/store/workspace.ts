@@ -160,6 +160,7 @@ export interface WorkspaceState extends WorkspaceData {
   createTask: (draft: TaskDraft) => string
   updateTask: (id: string, patch: Partial<Task>) => void
   deleteTask: (id: string) => void
+  pruneExpiredUnassignedTasks: () => number
   setTaskStatus: (id: string, status: TaskStatus) => void
   toggleTaskDone: (id: string) => void
   moveTask: (id: string, date: string | null, slot: SlotId) => void
@@ -632,6 +633,45 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           })
         })
         toast('任务已删除', 'warning')
+      },
+
+      pruneExpiredUnassignedTasks: () => {
+        const TTL_MS = 3 * 24 * 60 * 60 * 1000
+        const nowMs = Date.now()
+        const state = get()
+        const projectIds = new Set(state.projects.map((p) => p.id))
+        const expiredIds = new Set<string>()
+
+        for (const task of state.tasks) {
+          if (isDailyLiteratureTask(task)) continue
+          if (task.projectId && projectIds.has(task.projectId)) continue
+          if (task.status !== 'done') continue
+          const refIso = task.completedAt || task.updatedAt || task.scheduledDate || task.dueDate
+          if (!refIso) continue
+          const refMs = /^\d{4}-\d{2}-\d{2}$/.test(refIso)
+            ? new Date(`${refIso}T00:00:00`).getTime()
+            : Date.parse(refIso)
+          if (Number.isFinite(refMs) && nowMs - refMs >= TTL_MS) {
+            expiredIds.add(task.id)
+          }
+        }
+
+        if (expiredIds.size === 0) return 0
+
+        set((s) => {
+          let nextTimer = s.taskFocusTimer
+          for (const id of expiredIds) {
+            nextTimer = removeTimerForTask(nextTimer, id)
+          }
+          return {
+            tasks: s.tasks.filter((t) => !expiredIds.has(t.id)),
+            learningItems: s.learningItems.map((li) =>
+              li.taskId && expiredIds.has(li.taskId) ? { ...li, taskId: null } : li,
+            ),
+            taskFocusTimer: nextTimer,
+          }
+        })
+        return expiredIds.size
       },
 
       setTaskStatus: (id, status) => {
@@ -1690,6 +1730,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           useWorkspaceStore.setState({ pomodoro: { ...state.pomodoro, status: 'paused', lastTickAt: null } })
         }
         useWorkspaceStore.setState({ hydrated: true })
+        useWorkspaceStore.getState().pruneExpiredUnassignedTasks()
         void hydrateNoteBodies(true)
       },
     },
